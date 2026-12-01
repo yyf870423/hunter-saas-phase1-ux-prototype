@@ -15,6 +15,7 @@ import {
   StatusBadge,
   Tabs,
   TextArea,
+  TextInput,
   useToast,
 } from "./asset-ui";
 
@@ -328,12 +329,14 @@ export function PositionInterviewMaterials() {
   const [records, setRecords] = useState(initialRecords);
   const [activeRecord, setActiveRecord] = useState(null);
   const [newRecordOpen, setNewRecordOpen] = useState(false);
+  const [editingRecordId, setEditingRecordId] = useState(null);
   const [recordSubmitted, setRecordSubmitted] = useState(false);
   const [recordDraft, setRecordDraft] = useState({
     content: "",
     round: "",
     candidate: "",
     date: "",
+    source: "",
     files: [],
   });
   const [query, setQuery] = useState("");
@@ -387,7 +390,21 @@ export function PositionInterviewMaterials() {
     sourceCount: records.filter((item) => item.status !== "已失效").length,
   };
 
-  const saveNewRecord = () => {
+  const openRecordEditor = (record = null) => {
+    setEditingRecordId(record?.id || null);
+    setRecordDraft({
+      content: record?.content || "",
+      round: record?.round || "",
+      candidate: record?.candidate || "",
+      date: record?.date || "",
+      source: record?.source || "",
+      files: [...(record?.files || [])],
+    });
+    setRecordSubmitted(false);
+    setNewRecordOpen(true);
+  };
+
+  const saveRecord = () => {
     setRecordSubmitted(true);
     if (!recordDraft.content.trim()) return;
     const title =
@@ -399,30 +416,41 @@ export function PositionInterviewMaterials() {
       林昊: "candidate-linhao",
       赵星羽: "candidate-zhaoxingyu",
       陈楚宁: "candidate-chenchuning",
+      周明远: "candidate-zhoumingyuan",
     };
-    setRecords((current) => [
-      {
+    const existing = editingRecordId
+      ? records.find((record) => record.id === editingRecordId)
+      : null;
+    if (editingRecordId && !existing) {
+      notify("原记录已不可用，请关闭后重新打开", "error");
+      return;
+    }
+    const nextRecord = {
+      ...(existing || {
         id: `record-${Date.now()}`,
-        title,
-        content: recordDraft.content.trim(),
-        round: recordDraft.round || "综合记录",
-        candidate: recordDraft.candidate,
-        candidateId: candidateMap[recordDraft.candidate] || "",
-        date: recordDraft.date || "2026-09-01",
-        source: "猎头手动记录",
         status: "仍适用",
         included: false,
-        files: recordDraft.files.map((file) => file.name || file),
-      },
-      ...current,
-    ]);
-    setRecordDraft({
-      content: "",
-      round: "",
-      candidate: "",
-      date: "",
-      files: [],
-    });
+      }),
+      title,
+      content: recordDraft.content.trim(),
+      round: recordDraft.round || "综合记录",
+      candidate: recordDraft.candidate,
+      candidateId:
+        existing?.candidate === recordDraft.candidate
+          ? existing.candidateId
+          : candidateMap[recordDraft.candidate] || "",
+      date: recordDraft.date || (existing ? "" : "2026-09-01"),
+      source: recordDraft.source.trim() || "猎头手动记录",
+      files: recordDraft.files.map((file) => file.name || file),
+    };
+    setRecords((current) =>
+      existing
+        ? current.map((record) =>
+            record.id === existing.id ? nextRecord : record,
+          )
+        : [nextRecord, ...current],
+    );
+    if (existing) setActiveRecord(nextRecord);
     setRecordSubmitted(false);
     setNewRecordOpen(false);
     notify("沟通记录已保存", "success");
@@ -498,7 +526,7 @@ export function PositionInterviewMaterials() {
             <Button
               tone="primary"
               icon="plus"
-              onClick={() => setNewRecordOpen(true)}
+              onClick={() => openRecordEditor()}
             >
               新增记录
             </Button>
@@ -642,7 +670,9 @@ export function PositionInterviewMaterials() {
 
       <Drawer
         open={Boolean(activeRecord)}
-        close={() => setActiveRecord(null)}
+        close={() => {
+          if (!newRecordOpen) setActiveRecord(null);
+        }}
         title="沟通记录详情"
         className="s4-interview-record-drawer"
       >
@@ -714,6 +744,9 @@ export function PositionInterviewMaterials() {
               </section>
             ) : null}
             <footer>
+              <Button onClick={() => openRecordEditor(activeRecord)}>
+                编辑
+              </Button>
               <Button
                 onClick={() => {
                   const nextStatus =
@@ -751,12 +784,12 @@ export function PositionInterviewMaterials() {
         open={newRecordOpen}
         close={() => setNewRecordOpen(false)}
         size="lg"
-        title="新增沟通记录"
+        title={editingRecordId ? "编辑沟通记录" : "新增沟通记录"}
         description="记录候选人回访、客户沟通或猎头获得的面试信息。"
         footer={
           <>
             <Button onClick={() => setNewRecordOpen(false)}>取消</Button>
-            <Button tone="primary" onClick={saveNewRecord}>
+            <Button tone="primary" onClick={saveRecord}>
               保存记录
             </Button>
           </>
@@ -797,13 +830,31 @@ export function PositionInterviewMaterials() {
             <SelectMenu
               label="可选关联候选人"
               value={recordDraft.candidate}
-              options={["林昊", "赵星羽", "陈楚宁"]}
+              options={[
+                ...new Set(
+                  ["林昊", "赵星羽", "陈楚宁", recordDraft.candidate].filter(
+                    Boolean,
+                  ),
+                ),
+              ]}
               searchable
               onChange={(candidate) =>
                 setRecordDraft((current) => ({ ...current, candidate }))
               }
             />
           </FormField>
+          {editingRecordId ? (
+            <FormField label="信息来源">
+              <TextInput
+                value={recordDraft.source}
+                ariaLabel="信息来源"
+                onChange={(source) =>
+                  setRecordDraft((current) => ({ ...current, source }))
+                }
+                placeholder="猎头手动记录"
+              />
+            </FormField>
+          ) : null}
           <FormField label="获知时间">
             <DatePicker
               label="选择获知时间"
