@@ -9,6 +9,7 @@ import {
   FloatingPanel,
   Modal,
   SelectMenu,
+  TagList,
   useToast,
 } from "./asset-ui";
 import { candidateFavoriteTree, candidateIndustryTree } from "./data";
@@ -318,6 +319,7 @@ export function FavoritePickerModal({
   close,
   onConfirm,
   tree = candidateFavoriteTree,
+  existingFolders = [],
 }) {
   const [selected, setSelected] = useState([]);
   const [query, setQuery] = useState("");
@@ -349,6 +351,12 @@ export function FavoritePickerModal({
       }
     >
       <div className="s4-favorite-picker">
+        {existingFolders.length ? (
+          <div className="s4-favorite-existing" aria-label="已有收藏夹">
+            <p>已在收藏夹：</p>
+            <TagList items={existingFolders} />
+          </div>
+        ) : null}
         <label className="s4-cascade-search">
           <Icon name="search" />
           <input

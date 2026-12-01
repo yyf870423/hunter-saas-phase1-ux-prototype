@@ -353,7 +353,7 @@ export function AutomationWorkspace() {
   const applyCandidateReview = (selected, text, summary, event) => {
     try {
       const result = runOpportunityCommand("recruiting.legacy-review", { positionId: "position-vla", taskId: "position-vla", reviewIds: selected, authMode, expectedVersion: reviewPositionVersion });
-      completeDecision(text, `已应用审核决定：${summary || `${result.candidateIds.length} 位候选人已加入或保留在岗位流程`}，岗位人才梳理同步更新为 v${result.talentMapVersion}。已有推进阶段不会回退；未选择的人选继续保留在本轮审核结果中，尚未对外联系。\n\n[查看岗位储备](#/positions/position-vla?tab=pipeline) · [查看人才梳理](#/positions/position-vla?tab=talent-map)`, event);
+      completeDecision(text, `已应用审核决定：${summary || `${result.candidateIds.length} 位候选人已加入或保留在岗位流程`}。已有推进阶段不会回退；未选择的人选继续保留在本轮审核结果中，尚未对外联系。\n\n[查看岗位储备](#/positions/position-vla?tab=pipeline)`, event);
       return true;
     } catch (error) { notify(error.message, "danger"); return false; }
   };
@@ -917,7 +917,7 @@ export function AutomationWorkspace() {
 > 可以补充新的渠道或调整岗位边界后重做受影响步骤；Hunter 不会为了凑数量放宽已经确认的硬门槛。`}
               />
             ) : null}
-            {phase >= 4 && talentResult && !userDecisions.length ? <HunterReply markdown={`## 岗位找人结果已保存\n\n岗位人才梳理 v${talentResult.version} 已保留 ${talentResult.rows.length} 位已审核人选的匹配依据、风险和来源；岗位流程状态同步显示。\n\n[查看岗位储备](#/positions/position-vla?tab=pipeline) · [查看人才梳理](#/positions/position-vla?tab=talent-map)`} /> : null}
+            {phase >= 4 && talentResult && !userDecisions.length ? <HunterReply markdown={`## 岗位找人结果已保存\n\n已保留 ${talentResult.rows.length} 位已审核人选的匹配依据、风险和来源；岗位流程状态同步显示。\n\n[查看岗位储备](#/positions/position-vla?tab=pipeline)`} /> : null}
             {userDecisions.map((decision, index) => (
               <div
                 className="s2-decision-thread"

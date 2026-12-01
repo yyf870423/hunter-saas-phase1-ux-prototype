@@ -63,8 +63,7 @@ export { PositionCreatePage } from "./PositionCreatePage";
 const tabs = [
   { value: "profile", label: "岗位资料" },
   { value: "pipeline", label: "候选人流程", count: 11 },
-  { value: "matching", label: "匹配结果", count: 128 },
-  { value: "talent-map", label: "人才梳理", count: 23 },
+  { value: "matching", label: "匹配结果" },
   { value: "interview", label: "面试资料" },
   { value: "work", label: "关联任务" },
   { value: "history", label: "处理与记录" },
@@ -1555,7 +1554,12 @@ function CandidatePipeline({ position }) {
     return { ...record.person, id: record.id, title: record.person.title || record.person.role, enteredAt: "本轮审核", note: record.person.risk || "待联系核实" };
   };
   const pipelineCandidateSeed = { ...legacyPipelineCandidateSeed, ...Object.fromEntries(incoming.map((record) => [record.id, cardFor(record)])) };
-  const initialStages = initialPipelineStages.map((stage) => ({ ...stage,
+  const configuredStages = position?.stages?.map((stage) => {
+    const id = stage.id === "offer" ? "salary" : stage.id;
+    const original = initialPipelineStages.find((item) => item.id === id);
+    return { ...original, ...stage, id, people: original?.people || [] };
+  }) || initialPipelineStages;
+  const initialStages = configuredStages.map((stage) => ({ ...stage,
     people: [...(seeded ? [] : stage.people.filter((id) => !incoming.some((record) => record.id === id))), ...incoming.filter((record) => record.stage === (stage.id === "salary" ? "offer" : stage.id)).map((record) => record.id)] }));
   const notify = useToast();
   const boardRef = useRef(null);
@@ -1872,6 +1876,10 @@ function CandidatePipeline({ position }) {
         close={() => setStageModal(false)}
         initialStages={stages}
         onSave={(nextStages) => {
+          try {
+            runOpportunityCommand("pipeline.configure", { positionId: position.id,
+              stages: nextStages.map((stage) => ({ ...stage, id: stage.id === "salary" ? "offer" : stage.id })) });
+          } catch (error) { notify(error.message, "danger"); return; }
           setStages(nextStages);
           setStageModal(false);
           notify("岗位推进阶段已保存");
@@ -1931,6 +1939,7 @@ function PipelineList({ stages, onOpen }) {
 
 function StageConfigModal({ open, close, initialStages, onSave }) {
   const [stages, setStages] = useState(initialStages);
+  useEffect(() => { if (open) setStages(initialStages); }, [open, initialStages]);
   const [dragging, setDragging] = useState(null);
   const [dropTarget, setDropTarget] = useState(null);
   const reorder = (targetId) => {
@@ -2316,28 +2325,43 @@ const matchingCatalog = Array.from({ length: 128 }, (_, index) => {
 
 const matchTabs = [
   { value: "all", label: "全部结果" },
-  { value: "passed", label: "角色适配通过" },
-  { value: "conditional", label: "有条件匹配" },
-  { value: "rejected", label: "硬门槛拒绝" },
-  { value: "pending", label: "未完成匹配" },
-  { value: "removed", label: "已移除" },
+  { value: "passed", label: "匹配" },
+  { value: "conditional", label: "可考虑" },
+  { value: "removed", label: "不合适" },
 ];
 
+// Prototype fixtures only; production must use the validated final evaluation, not recall scores.
+const eligibleMatch = (item) => Number.isFinite(item.score) && item.score >= 60 &&
+  ["通过", "有条件"].includes(item.roleGate) && !item.evaluationFailed;
+const matchLabel = (item) => item.roleGate === "有条件" ? "可考虑" : "匹配";
+
 function MatchingResults() {
+  const { positionId } = useParams();
   const navigate = useNavigate();
   const notify = useToast();
   const [params, setParams] = useSearchParams();
   const startedAfterCreate = params.get("state") === "running";
+  const returnViewKey = `hunter-prototype-match-return:${positionId}`;
+  const [returnView] = useState(() => {
+    try {
+      const value = JSON.parse(sessionStorage.getItem(returnViewKey) || "null");
+      return value && matchingCatalog.some((item) => item.id === value.id) ? value : {};
+    } catch { return {}; }
+  });
+  useEffect(() => { sessionStorage.removeItem(returnViewKey); }, [returnViewKey]);
   const [selected, setSelected] = useState(
-    () =>
-      sessionStorage.getItem("hunter-matching-selected-candidate") ||
-      matchingCatalog[0]?.id,
+    returnView.id || matchingCatalog[0]?.id,
   );
-  const [scope, setScope] = useState("all");
-  const [query, setQuery] = useState("");
-  const [page, setPage] = useState(1);
+  const [scope, setScope] = useState(matchTabs.some((item) => item.value === returnView.scope) ? returnView.scope : "all");
+  const [query, setQuery] = useState(typeof returnView.query === "string" ? returnView.query : "");
+  const [page, setPage] = useState(Number.isInteger(returnView.page) && returnView.page > 0 ? returnView.page : 1);
+  const [pageSize, setPageSize] = useState([10, 20, 50].includes(returnView.pageSize) ? returnView.pageSize : 10);
+  const exclusionKey = `hunter-prototype-match-exclusions:${positionId}`;
   const [removed, setRemoved] = useState(
-    () => new Set([matchingCatalog[17].id]),
+    () => {
+      try { return new Set(JSON.parse(localStorage.getItem(exclusionKey) || "null") || [matchingCatalog[17].id]); }
+      catch { return new Set([matchingCatalog[17].id]); }
+    },
   );
   const [removedReasons, setRemovedReasons] = useState({
     [matchingCatalog[17].id]: "用户判断当前阶段不适合该岗位",
@@ -2382,20 +2406,17 @@ function MatchingResults() {
   const [reportPrompt, setReportPrompt] = useState("");
   const counts = useMemo(
     () => ({
-      all: matchingCatalog.length - removed.size,
+      all: matchingCatalog.filter((item) => eligibleMatch(item) && !removed.has(item.id)).length,
       passed: matchingCatalog.filter(
-        (item) => item.roleGate === "通过" && !removed.has(item.id),
+        (item) => eligibleMatch(item) && item.roleGate === "通过" && !removed.has(item.id),
       ).length,
       conditional: matchingCatalog.filter(
-        (item) => item.roleGate === "有条件" && !removed.has(item.id),
-      ).length,
-      rejected: matchingCatalog.filter(
-        (item) => item.roleGate === "拒绝" && !removed.has(item.id),
+        (item) => eligibleMatch(item) && item.roleGate === "有条件" && !removed.has(item.id),
       ).length,
       pending: matchingCatalog.filter(
         (item) => item.roleGate === "未匹配" && !removed.has(item.id),
       ).length,
-      removed: removed.size,
+      removed: matchingCatalog.filter((item) => eligibleMatch(item) && removed.has(item.id)).length,
     }),
     [removed],
   );
@@ -2405,58 +2426,46 @@ function MatchingResults() {
       const isRemoved = removed.has(item.id);
       const inScope =
         scope === "removed"
-          ? isRemoved
-          : !isRemoved &&
+          ? isRemoved && eligibleMatch(item)
+          : eligibleMatch(item) && !isRemoved &&
             (scope === "all" ||
               (scope === "passed" && item.roleGate === "通过") ||
-              (scope === "conditional" && item.roleGate === "有条件") ||
-              (scope === "rejected" && item.roleGate === "拒绝") ||
-              (scope === "pending" && item.roleGate === "未匹配"));
+              (scope === "conditional" && item.roleGate === "有条件"));
       return (
         inScope &&
         (!keyword ||
-          `${item.name} ${item.company} ${item.title}`
-            .toLowerCase()
-            .includes(keyword))
+          keyword.split(/\s+/).some((word) => `${item.name} ${item.company} ${item.title}`
+            .toLowerCase().includes(word)))
       );
     });
   }, [query, removed, scope]);
-  const pages = Math.max(1, Math.ceil(rows.length / 10));
-  const visibleRows = rows.slice((page - 1) * 10, page * 10);
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const visibleRows = rows.slice((page - 1) * pageSize, page * pageSize);
   const current =
-    rows.find((item) => item.id === selected) ||
-    visibleRows[0] ||
-    matchingCatalog[0];
+    visibleRows.find((item) => item.id === selected) || visibleRows[0] || null;
+  useEffect(() => { if (page > pages) setPage(pages); }, [page, pages]);
   const changeScope = (value) => {
     setScope(value);
     setPage(1);
-    const next = matchingCatalog.find((item) => {
-      if (value === "removed") return removed.has(item.id);
-      if (removed.has(item.id)) return false;
-      return (
-        value === "all" ||
-        (value === "passed" && item.roleGate === "通过") ||
-        (value === "conditional" && item.roleGate === "有条件") ||
-        (value === "rejected" && item.roleGate === "拒绝") ||
-        (value === "pending" && item.roleGate === "未匹配")
-      );
-    });
-    if (next) setSelected(next.id);
+    setSelected(null);
   };
   const removeCandidate = (reason) => {
-    setRemoved((currentSet) => new Set([...currentSet, current.id]));
+    const next = new Set([...removed, current.id]);
+    try { localStorage.setItem(exclusionKey, JSON.stringify([...next])); }
+    catch { notify("本地保存失败，不合适标记未改变", "error"); return; }
+    setRemoved(next);
     setRemovedReasons((currentReasons) => ({
       ...currentReasons,
       [current.id]: reason,
     }));
-    notify(`${current.name} 已移到“已移除”`);
+    notify(`${current.name} 已标记为当前岗位不合适`);
   };
   const restoreCandidate = () => {
-    setRemoved((currentSet) => {
-      const next = new Set(currentSet);
-      next.delete(current.id);
-      return next;
-    });
+    const next = new Set(removed);
+    next.delete(current.id);
+    try { localStorage.setItem(exclusionKey, JSON.stringify([...next])); }
+    catch { notify("本地保存失败，未恢复结果", "error"); return; }
+    setRemoved(next);
     notify(`${current.name} 已恢复到匹配结果`);
     changeScope("all");
   };
@@ -2472,7 +2481,7 @@ function MatchingResults() {
       "hunter-recommendation-candidate-record",
       JSON.stringify(candidate),
     );
-    sessionStorage.setItem("hunter-matching-selected-candidate", candidate.id);
+    sessionStorage.setItem(returnViewKey, JSON.stringify({ id: candidate.id, scope, query, page, pageSize }));
     navigate(
       `/positions/position-vla?tab=matching&report=${encodeURIComponent(candidate.id)}`,
     );
@@ -2482,8 +2491,9 @@ function MatchingResults() {
       <header className="s4-match-overview">
         <span>
           <small>匹配结果</small>
-          <b>128 位候选人完成本轮处理</b>
+          <b>{counts.all} 位候选人可供查看</b>
           <p>岗位资料 v3 · 匹配策略 v12 · 结果按综合分倒序</p>
+          <p>{counts.pending} 位评估未完成 · 单独显示在匹配过程中，不计入推荐结果</p>
         </span>
         <div>
           <Button
@@ -2540,6 +2550,7 @@ function MatchingResults() {
                 onChange={(event) => {
                   setQuery(event.target.value);
                   setPage(1);
+                  setSelected(null);
                 }}
               />
             </label>
@@ -2549,12 +2560,11 @@ function MatchingResults() {
             {visibleRows.map((item) => (
               <button
                 type="button"
-                className={`${item.id === current.id ? "is-active" : ""} is-${scoreTone(item.score)}`}
+                className={`${item.id === current?.id ? "is-active" : ""} is-${scoreTone(item.score)}`}
                 key={item.id}
                 onClick={() => setSelected(item.id)}
               >
-                <MatchScore score={item.score} compact />
-                <span>
+                <span className="s4-match-person-copy">
                   <span className="s4-match-person-heading">
                     <b>{item.name}</b>
                     {pipelineStages[item.id] ? (
@@ -2568,15 +2578,10 @@ function MatchingResults() {
                     {item.company} · {item.title}
                   </small>
                   <em className={`is-${item.roleGate}`}>
-                    {item.roleGate === "拒绝"
-                      ? "硬门槛拒绝"
-                      : item.roleGate === "有条件"
-                        ? "有条件匹配"
-                        : item.roleGate === "未匹配"
-                          ? "等待匹配"
-                          : "角色适配通过"}
+                    {scope === "removed" ? "用户标记不合适" : matchLabel(item)}
                   </em>
                 </span>
+                <MatchScore score={item.score} />
                 <Icon name="chevronRight" />
               </button>
             ))}
@@ -2584,11 +2589,14 @@ function MatchingResults() {
           <Pagination
             page={page}
             pages={pages}
-            pageSize={10}
-            onChange={setPage}
+            pageSize={pageSize}
+            pageSizeOptions={[10, 20, 50]}
+            onPageSizeChange={(value) => { setPageSize(value); setPage(1); setSelected(null); }}
+            onChange={(value) => { setPage(value); setSelected(null); }}
           />
         </aside>
         <section>
+          {!current ? <StateBanner title="暂无候选人结果" description={scope === "removed" ? "还没有标记为当前岗位不合适的候选人。" : "可以调整搜索或筛选条件。"} /> : <>
           <header className="s4-match-detail-head">
             <span>
               <small>候选人匹配详情</small>
@@ -2606,7 +2614,7 @@ function MatchingResults() {
           </header>
           <MatchGateSummary
             item={current}
-            removedReason={removedReasons[current.id]}
+            removedReason={removed.has(current.id) ? removedReasons[current.id] || "用户判断当前阶段不适合该岗位" : ""}
           />
           {current.score === null ? (
             <div className="s4-match-pending-detail">
@@ -2715,17 +2723,11 @@ function MatchingResults() {
               <>
                 <Button
                   tone="danger-outline"
-                  onClick={() => removeCandidate("从当前人岗匹配结果中移除")}
-                >
-                  从结果移除
-                </Button>
-                <Button
-                  tone="danger-outline"
                   onClick={() =>
                     removeCandidate("用户判断当前阶段不适合该岗位")
                   }
                 >
-                  标记不合适
+                  不合适
                 </Button>
                 {!pipelineStages[current.id] ? (
                   <Button
@@ -2747,6 +2749,7 @@ function MatchingResults() {
               </>
             )}
           </footer>
+          </>}
         </section>
       </div>
       <MatchRunModal
@@ -2800,11 +2803,11 @@ function MatchGateSummary({ item, removedReason }) {
     return (
       <div className="s4-match-gate is-removed">
         <i>
-          <Icon name="trash" />
+          <Icon name="x" />
         </i>
         <span>
-          <b>已从当前结果中移除</b>
-          <p>{removedReason}。可以随时恢复，不会删除候选人档案。</p>
+          <b>用户标记：当前岗位不合适</b>
+          <p>{removedReason}。本岗位后续匹配不会再次推荐，恢复后重新按准入规则判断；不会删除候选人或改变其他岗位及流程。</p>
         </span>
       </div>
     );
@@ -2821,7 +2824,7 @@ function MatchGateSummary({ item, removedReason }) {
         ? [
             "warning",
             "warning",
-            "有条件匹配",
+            "可考虑",
             "能力经历匹配，但当前职级或管理跨度偏高，综合分已做折扣。",
           ]
         : item.roleGate === "未匹配"
@@ -2829,7 +2832,7 @@ function MatchGateSummary({ item, removedReason }) {
           : [
               "success",
               "check",
-              "角色适配通过",
+              "匹配",
               "当前职责与岗位目标在管理范围、交付责任和技术方向上匹配。",
             ];
   return (
@@ -2861,7 +2864,7 @@ function MatchRunModal({ open, mode, close }) {
       <div className="s4-match-run-process">
         <ProgressBar
           value={running ? 58 : 100}
-          label={running ? "已处理 74 / 128 位候选人" : "128 位候选人处理完成"}
+          label={running ? "已处理 74 / 128 位候选人" : "本轮已结束：120 位完成评估，8 位未完成"}
         />
         {[
           [
@@ -2873,7 +2876,7 @@ function MatchRunModal({ open, mode, close }) {
           [
             "执行硬门槛检查",
             "已完成",
-            "学历、工作年限与角色硬门槛已完成代码校验。",
+            "已完成有效评估的候选人按学历、工作年限、角色门槛与最终分数准入。",
             "success",
           ],
           [
@@ -2881,7 +2884,7 @@ function MatchRunModal({ open, mode, close }) {
             running ? "运行中" : "已完成",
             running
               ? "正在处理第 75 位候选人。"
-              : "88 位角色适配通过，21 位有条件匹配，10 位被硬门槛拒绝。",
+              : "匹配与可考虑按最终有效评估区分；低于60分或明确硬冲突者不进入推荐列表。",
             running ? "info" : "success",
           ],
           [
@@ -2889,7 +2892,7 @@ function MatchRunModal({ open, mode, close }) {
             running ? "等待" : "已完成",
             running
               ? "将在全部校验完成后统一交付。"
-              : "8 位资料不足的候选人保留在未完成匹配中，1 位已由用户移除。",
+              : "8 位评估未完成，不产生可靠分数或推荐分类；用户标记不合适只作用于当前岗位，可单独恢复。",
             running ? "neutral" : "success",
           ],
         ].map(([title, status, detail, tone]) => (
@@ -3157,9 +3160,9 @@ function LegacyPositionDetailPage() {
         />
       ) : null}
       {tab === "pipeline" ? <CandidatePipeline position={item} /> : null}
-      {tab === "matching" ? <MatchingResults /> : null}
+      {tab === "matching" ? <MatchingResults key={positionId} /> : null}
       {tab === "talent-map" ? <PositionTalentMap position={item} /> : null}
-      {tab === "interview" ? <PositionInterviewMaterials /> : null}
+      {tab === "interview" ? <PositionInterviewMaterials key={positionId} position={item} /> : null}
       {tab === "work" ? (
         <AssetRelatedTasks assetType="position" assetId={positionId} />
       ) : null}

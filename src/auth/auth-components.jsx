@@ -28,14 +28,14 @@ export function AuthBrand({ compact = false }) {
   );
 }
 
-export function AuthField({ id, label, error, action, ...inputProps }) {
+export function AuthField({ id, label, error, action, control, ...inputProps }) {
   return (
     <div className={`auth-field ${error ? "has-error" : ""}`}>
       <label className="auth-field-label" htmlFor={id}>
         {label}
       </label>
       <span className="auth-input-wrap">
-        <input id={id} aria-invalid={Boolean(error)} {...inputProps} />
+        {control || <input id={id} aria-invalid={Boolean(error)} {...inputProps} />}
         {action}
       </span>
       {error ? <small role="alert">{error}</small> : null}

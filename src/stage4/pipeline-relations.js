@@ -61,14 +61,16 @@ export function candidateRelations(state, candidateId) {
   return rows.map(({ position, entry }) => {
     const seed = seedRelation(candidateId, position?.id);
     const move = lastMove(entry);
-    const stage = stageNameById[entry.stage] || entry.stage;
+    const configuredStage = position?.stages?.find((stage) => stage.id === entry.stage);
+    const stage = configuredStage?.name || stageNameById[entry.stage] || entry.stage;
     return {
       positionId: position?.id,
       positionName: position?.name || "已删除的岗位",
       company: position?.company || "",
       stage,
       stageId: entry.stage,
-      active: activeStageIds.includes(entry.stage),
+      stageTone: configuredStage?.tone || PIPELINE_STAGES.find((stage) => stage.id === entry.stage)?.tone || "reserve",
+      active: configuredStage ? configuredStage.tone === "active" : activeStageIds.includes(entry.stage),
       note: move ? move.note || "" : seed?.note || "",
       summary: move
         ? `今天从${stageNameById[move.from] || "上一阶段"}进入${stage}${move.note ? ` · ${move.note}` : ""}`
@@ -83,6 +85,7 @@ export function candidateRelations(state, candidateId) {
 export function candidatePipelineLabel(state, candidateId, fallback) {
   const relation = candidateRelations(state, candidateId)[0];
   return relation
-    ? { pipeline: relation.stage, pipelineActive: relation.active }
-    : { pipeline: fallback?.pipeline || "未进入流程", pipelineActive: Boolean(fallback?.pipelineActive) };
+    ? { pipeline: relation.stage, pipelineActive: relation.active, pipelineTone: relation.stageTone }
+    : { pipeline: fallback?.pipeline || "未进入流程", pipelineActive: Boolean(fallback?.pipelineActive),
+        pipelineTone: PIPELINE_STAGES.find((stage) => stage.name === fallback?.pipeline)?.tone || "reserve" };
 }

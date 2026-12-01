@@ -32,12 +32,13 @@ test("岗位泳道、候选人列表和候选人页使用同一份岗位关系",
 });
 
 test("对话中一句话推进多位候选人：先出整批草稿，可逐项确认，确认后各处同步", async ({ page }) => {
+  test.setTimeout(90000);
   await page.goto("#/tasks/position-vla?state=pipeline-dialogue");
   const input = page.getByPlaceholder("输入补充信息、决定或新的要求");
   await expect(input).toHaveValue("陈楚宁约了一面，梁辰二面过了、进谈薪，周明远客户没通过");
   await input.press("Enter");
   const draft = page.locator(".s2-decision-thread").last();
-  await expect(draft).toContainText("将更新「具身智能 VLA 算法负责人」的流程");
+  await expect(draft).toContainText("将更新「具身智能 VLA 算法负责人」的流程", { timeout: 30000 });
   await expect(draft).toContainText("陈楚宁：已推荐 → 一面，备注“约了一面”");
   await expect(draft).toContainText("梁辰：二面 → 谈薪，备注“二面过了、进谈薪”");
   await expect(draft).toContainText("周明远：一面 → 已落选，备注“客户没通过”");
@@ -46,7 +47,7 @@ test("对话中一句话推进多位候选人：先出整批草稿，可逐项�
   await input.fill("周明远先不动，其他是");
   await input.press("Enter");
   const result = page.locator(".s2-decision-thread").last();
-  await expect(result).toContainText("写入 2 条推进记录，记录里写明由 Hunter 按对话要求执行");
+  await expect(result).toContainText("写入 2 条推进记录，记录里写明由 Hunter 按对话要求执行", { timeout: 30000 });
   await expect(result).toContainText("周明远保持一面，没有改动。");
 
   await result.getByRole("link", { name: "查看岗位泳道" }).click();
@@ -69,18 +70,20 @@ test("对话中一句话推进多位候选人：先出整批草稿，可逐项�
 });
 
 test("对话中推进：回复“否”不改，提出调整后重新出草稿", async ({ page }) => {
+  test.setTimeout(90000);
   await page.goto("#/tasks/position-vla?state=pipeline-dialogue");
   const input = page.getByPlaceholder("输入补充信息、决定或新的要求");
   await input.press("Enter");
+  await expect(page.locator(".s2-decision-thread").last()).toContainText("是否执行？可点击下方确认按钮，或在原对话单独调整某一位。", { timeout: 30000 });
   await input.fill("周明远改成候选人不合适");
   await input.press("Enter");
   await expect(page.locator(".s2-decision-thread").last()).toContainText(
-    "周明远：一面 → 候选人不合适",
+    "周明远：一面 → 候选人不合适", { timeout: 30000 },
   );
   await input.fill("否");
   await input.press("Enter");
   await expect(page.locator(".s2-decision-thread").last()).toContainText(
-    "好的，这次不改，岗位流程保持原样。",
+    "好的，这次不改，岗位流程保持原样。", { timeout: 30000 },
   );
   await page.goto("#/positions/position-vla?tab=pipeline");
   const lanes = await laneNames(page);

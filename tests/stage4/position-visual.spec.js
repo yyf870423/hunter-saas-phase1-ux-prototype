@@ -102,19 +102,20 @@ test("岗位资料、流程、匹配与处理记录桌面视觉门禁", async ({
     .getByRole("button", { name: "关闭", exact: true })
     .first()
     .click();
-  await page.getByRole("tab", { name: /有条件匹配/ }).click();
+  await page.getByRole("tab", { name: /可考虑/ }).click();
   await page.screenshot({
     path: `${output}/matching-conditional.png`,
     fullPage: true,
   });
-  await page.getByRole("tab", { name: /硬门槛拒绝/ }).click();
+  await expect(page.getByRole("tab", { name: /硬门槛拒绝/ })).toHaveCount(0);
+  await page.getByRole("tab", { name: /不合适/ }).click();
   await page.screenshot({
-    path: `${output}/matching-rejected.png`,
+    path: `${output}/matching-user-excluded.png`,
     fullPage: true,
   });
-  await page.getByRole("tab", { name: /未完成匹配/ }).click();
+  await expect(page.getByRole("tab", { name: /未完成匹配/ })).toHaveCount(0);
   await page.screenshot({
-    path: `${output}/matching-pending.png`,
+    path: `${output}/matching-evaluation-state.png`,
     fullPage: true,
   });
   await page.getByRole("button", { name: "查看匹配过程" }).click();

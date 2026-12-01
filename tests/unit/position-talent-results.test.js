@@ -115,7 +115,7 @@ test("公司地图保留未知关键岗位，不将拓界任职人挂在星澜�
   );
 });
 
-test("只兼容首次客户草稿确认显示，保留原文及后续是/否", () => {
+test("草稿确认显示保留历史原文，不把用户的“是”改写为“确认”", () => {
   const messages = [
     { id: "1", role: "user", sourceKind: "decision", content: "是" },
     { id: "2", role: "user", sourceKind: "followup", content: "是" },
@@ -124,7 +124,7 @@ test("只兼容首次客户草稿确认显示，保留原文及后续是/否", (
   const task = { id: "client-xinglan", messages };
   assert.deepEqual(
     messages.map((message) => displayDraftConfirmation(task, message)),
-    ["确认", "是", "是"],
+    ["是", "是", "是"],
   );
   assert.equal(messages[0].content, "是");
   assert.equal(

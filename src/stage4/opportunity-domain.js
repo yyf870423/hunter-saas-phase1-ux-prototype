@@ -22,8 +22,8 @@ export const PIPELINE_STAGES = [
   { id: "interview-2", name: "二面", tone: "active" },
   { id: "offer", name: "谈薪", tone: "active" },
   { id: "joined", name: "已入职", tone: "success" },
-  { id: "withdrawn", name: "候选人放弃", tone: "danger" },
   { id: "rejected", name: "已落选", tone: "danger" },
+  { id: "withdrawn", name: "候选人放弃", tone: "danger" },
   { id: "unsuitable", name: "候选人不合适", tone: "danger" },
 ];
 
@@ -693,6 +693,18 @@ export function applyOpportunityCommand(current, command, context = {}) {
     const talentMap = updatePositionTalentMap(position, people, data.taskId, now);
     position.updatedAt = now;
     result = { positionId: position.id, candidateIds: people.map((person) => person.id), talentMapVersion: talentMap.version };
+  } else if (command.type === "pipeline.configure") {
+    const position = getPosition(state, data.positionId);
+    if (!Array.isArray(data.stages) || !data.stages.length ||
+      data.stages.some((stage) => !stage || !text(stage.id) || !text(stage.name) || !["reserve", "active", "success", "danger"].includes(stage.tone)) ||
+      new Set(data.stages.map((stage) => stage.id)).size !== data.stages.length ||
+      new Set(data.stages.map((stage) => text(stage.name))).size !== data.stages.length)
+      fail("阶段名称不能为空或重复。", "VALIDATION");
+    if ((position.pipeline || []).some((entry) => !data.stages.some((stage) => stage.id === entry.stage)))
+      fail("仍有候选人的阶段不能删除。", "STATE");
+    position.stages = data.stages.map(({ id, name, tone }) => ({ id, name: text(name), tone }));
+    position.updatedAt = now;
+    result.positionId = position.id;
   } else if (command.type === "pipeline.add" || command.type === "pipeline.move") {
     const position = getPosition(state, data.positionId);
     position.pipeline ||= [];

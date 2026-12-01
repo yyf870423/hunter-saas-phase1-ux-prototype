@@ -55,8 +55,8 @@ for (const width of [1440, 871]) {
     await expect(detail(page)).toBeVisible();
     await expect(form.locator("textarea")).toHaveValue(original);
     await expect(
-      form.getByRole("button", { name: "面试轮次", exact: true }),
-    ).toHaveText("技术二面");
+      form.getByRole("button", { name: "流程阶段", exact: true }),
+    ).toHaveText("二面");
     await expect(
       form.getByRole("button", { name: "关联候选人", exact: true }),
     ).toHaveText("林昊");
@@ -76,10 +76,10 @@ for (const width of [1440, 871]) {
     await form
       .getByRole("textbox", { name: "信息来源" })
       .fill("客户回访 · 人工修正");
-    await form.getByRole("button", { name: "面试轮次", exact: true }).click();
+    await form.getByRole("button", { name: "流程阶段", exact: true }).click();
     await page
       .locator(".s4-select-panel")
-      .getByRole("button", { name: "综合记录", exact: true })
+      .getByRole("button", { name: "谈薪", exact: true })
       .click();
     await form.getByRole("button", { name: "关联候选人", exact: true }).click();
     await page
@@ -91,7 +91,7 @@ for (const width of [1440, 871]) {
     await expect(detail(page)).toContainText("已核对的项目复盘");
     await expect(detail(page)).toContainText("客户回访 · 人工修正");
     await expect(detail(page)).toContainText("陈楚宁");
-    await expect(detail(page)).toContainText("综合记录 · 2026-08-29");
+    await expect(detail(page)).toContainText("谈薪 · 2026-08-29");
     await expect(detail(page)).toContainText("仍适用");
     await expect(detail(page)).toContainText("林昊-技术二面回访.md");
     await expect(recordButtons(page)).toHaveCount(8);
@@ -201,7 +201,7 @@ test("编辑时Escape先关闭下拉菜单，再退出编辑，最后才关闭�
   await recordButtons(page).first().click();
   await detail(page).getByRole("button", { name: "编辑", exact: true }).click();
   await editor(page)
-    .getByRole("button", { name: "面试轮次", exact: true })
+    .getByRole("button", { name: "流程阶段", exact: true })
     .click();
   await expect(page.locator(".s4-select-panel")).toBeVisible();
   await page.keyboard.press("Escape");

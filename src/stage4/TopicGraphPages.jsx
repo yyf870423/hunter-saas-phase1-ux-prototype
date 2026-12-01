@@ -13,6 +13,8 @@ import { useGraphHistory } from "../components/useGraphHistory";
 import { getDescendantIds, graphCanvasMinimumBounds, expandGraphCanvasBounds, placeMovedGraphNodes } from "../components/topic-graph-geometry";
 import { createGraphStressSample, createGraphInteractionSample } from "./graph-acceptance-sample";
 import { contactRoute, useCompanyContacts } from "./company-contact-store";
+import { candidates } from "./data";
+import { useOpportunityState } from "./opportunity-store";
 import {
   AssetListState,
   AssetPageHeader,
@@ -1316,7 +1318,7 @@ function GraphDetailPanel({
         <div className="tg-asset-reference is-unlinked">
           <Icon name="link" />
           <span>
-            <b>未关联正式资产</b>
+            <b>未关联资产</b>
             <small>可以保留自由节点或关联已有资产</small>
           </span>
         </div>
@@ -1447,11 +1449,11 @@ function NodeEditor({ open, node, pages, close, onSave, onCreateAsset }) {
           <span>
             <Icon name="link" />
             <span>
-              <b>{unlinkAsset ? "将转为图谱本地节点" : "关联正式资产"}</b>
+              <b>{unlinkAsset ? "将转为图谱本地节点" : "关联已有资产"}</b>
               <small>
                 {unlinkAsset
                   ? "保存后不再自动同步原资产；节点内容仍保留在当前图页"
-                  : "搜索候选人、公司、岗位、联系人、论文或专利"}
+                  : "搜索公司、联系人、招聘机会、岗位或候选人"}
               </small>
             </span>
           </span>
@@ -1476,8 +1478,10 @@ function NodeEditor({ open, node, pages, close, onSave, onCreateAsset }) {
 }
 
 function AssetLinkDialog({ open, close, onSelect }) {
-  const { contacts } = useCompanyContacts();
+  const { contacts, companies } = useCompanyContacts();
+  const lifecycle = useOpportunityState();
   const [query, setQuery] = useState("");
+  const [assetType, setAssetType] = useState("");
   if (!open) return null;
   const options = [
     ...contacts
@@ -1488,50 +1492,36 @@ function AssetLinkDialog({ open, close, onSelect }) {
         `公司联系人 · ${contact.company} · ${contact.role}`,
         contactRoute(contact),
       ]),
-    [
-      "candidate-zhaoxingyu",
-      "赵星羽",
-      "候选人 · 星澜机器人 VLA 算法负责人",
-      "/candidates/candidate-zhaoxingyu",
-    ],
-    [
-      "candidate-linhao",
-      "林昊",
-      "候选人 · 拓界机器人学习负责人",
-      "/candidates/candidate-linhao",
-    ],
-    [
-      "company-xinglan",
-      "星澜机器人",
-      "公司 · 具身智能",
-      "/companies/company-xinglan",
-    ],
-    [
-      "position-vla",
-      "具身智能 VLA 算法负责人",
-      "岗位 · 星澜机器人",
-      "/positions/position-vla",
-    ],
-  ].filter((item) => item.slice(1).join(" ").includes(query));
+    ...candidates.map((item) => [item.id, item.name, `候选人 · ${item.company} · ${item.title}`, `/candidates/${item.id}`]),
+    ...companies.filter((item) => !item.deletedAt).map((item) => [item.id, item.name, `公司 · ${item.industry || item.location || ""}`, `/companies/${item.id}`]),
+    ...lifecycle.positions.filter((item) => !item.deletedAt).map((item) => [item.id, item.name, `岗位 · ${item.company || "未关联公司"}`, `/positions/${item.id}`]),
+    ...lifecycle.opportunities.filter((item) => !item.deletedAt).map((item) => [item.id, item.title, `招聘机会 · ${item.company || companies.find((company) => company.id === item.companyId)?.name || "未关联公司"}`, `/opportunities/${item.id}`]),
+  ].filter((item) => (!assetType || item[2].split(" · ")[0] === assetType) &&
+    (!query.trim() || query.trim().toLocaleLowerCase().split(/\s+/).some((word) => item.slice(1).join(" ").toLocaleLowerCase().includes(word))));
   return (
     <Modal
       open={open}
       close={close}
       size="lg"
-      title="关联正式资产"
+      title="关联已有资产"
       description="只有充分证据对应同一对象时才建立关联；仅姓名相同不会自动关联。"
       footer={<Button onClick={close}>取消</Button>}
     >
+      <div className="tg-asset-picker-toolbar s4-filter-scope">
+      <SelectMenu label="资产类型" ariaLabel="资产类型" value={assetType || "全部类型"} onChange={(value) => setAssetType(value === "全部类型" ? "" : value)}
+        options={["全部类型", "公司", "公司联系人", "招聘机会", "岗位", "候选人"]} />
       <div className="tg-asset-picker-search">
         <Icon name="search" />
         <input
-          aria-label="搜索正式资产"
+          aria-label="搜索已有资产"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="搜索姓名、公司或岗位"
+          placeholder="搜索资产名称、公司或编号"
         />
       </div>
+      </div>
       <div className="tg-asset-picker-list">
+        {!options.length ? <StateBanner title="未找到已有资产" description="可以调整资产类型或搜索词。" /> : null}
         {options.map(([id, title, meta, path]) => (
           <button
             type="button"
@@ -1540,11 +1530,7 @@ function AssetLinkDialog({ open, close, onSelect }) {
           >
             <Icon
               name={
-                id.startsWith("company")
-                  ? "building"
-                  : id.startsWith("position")
-                    ? "briefcase"
-                    : "user"
+                { company: "building", position: "briefcase", opportunity: "target", paper: "paper", patent: "patent" }[id.split("-")[0]] || "user"
               }
             />
             <span>
@@ -2578,7 +2564,7 @@ function GraphContent({
             }}
           >
             <Icon name="link" />
-            关联正式资产
+            关联已有资产
           </button>
           <button
             type="button"
@@ -2657,7 +2643,7 @@ function GraphContent({
                   ? "company"
                   : asset.id.startsWith("position")
                     ? "position"
-                    : "person",
+                    : /^(paper|patent|opportunity)-/.test(asset.id) ? "note" : "person",
                 assetPath: asset.path,
                 assetType: asset.meta.split(" · ")[0],
                 sourceType: "asset",

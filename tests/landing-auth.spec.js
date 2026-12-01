@@ -186,7 +186,7 @@ test("demo request dialog exposes errors without sending data", async ({
   await expect(page.getByText(/请输入工作邮箱或手机号/)).toBeVisible();
 });
 
-test("user auth supports validation, QR login and registration", async ({
+test("user auth supports validation, email login and phone registration", async ({
   page,
 }) => {
   await page.goto("./#/login");
@@ -200,18 +200,17 @@ test("user auth supports validation, QR login and registration", async ({
 
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page.getByText("请输入有效的 11 位手机号")).toBeVisible();
-  await expect(page.getByText("请输入 4–6 位数字验证码")).toBeVisible();
+  await expect(page.getByText("请先获取当前手机号的验证码")).toBeVisible();
 
   const phoneTab = page.getByRole("tab", { name: /手机号登录/ });
-  const wechatTab = page.getByRole("tab", { name: /微信扫码/ });
+  const emailTab = page.getByRole("tab", { name: /邮箱登录/ });
   await phoneTab.focus();
   await phoneTab.press("ArrowRight");
-  await expect(wechatTab).toBeFocused();
-  await expect(wechatTab).toHaveAttribute("aria-selected", "true");
-  const qr = page.getByRole("img", { name: "Hunter 微信登录演示二维码" });
-  await expect(qr).toBeVisible();
-  await expect(qr).toHaveAttribute("src", /^data:image\/png;base64,/);
-  await expect(page.getByText("未接入微信开放平台")).toBeVisible();
+  await expect(emailTab).toBeFocused();
+  await expect(emailTab).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByLabel("邮箱", { exact: true })).toBeVisible();
+  await expect(page.locator('input[autocomplete="current-password"]')).toHaveAttribute("type", "password");
+  await expect(page.getByRole("tab", { name: /微信/ })).toHaveCount(0);
 
   await page.getByRole("button", { name: "注册账号" }).click();
   await expect(
@@ -220,28 +219,26 @@ test("user auth supports validation, QR login and registration", async ({
   await expect(
     page.getByRole("checkbox", { name: /服务条款.*数据处理协议.*隐私政策/ }),
   ).toBeVisible();
-  await expect(page.getByRole("tab", { name: /微信扫码注册/ })).toBeVisible();
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
 });
 
 test("phone login hands off to the existing console", async ({ page }) => {
   await page.goto("./#/login");
   await page.getByLabel("手机号").fill("13800138000");
   await page.getByRole("button", { name: "获取验证码" }).click();
-  await expect(page.getByText(/未发送真实短信/)).toBeVisible();
-  await page.getByLabel("验证码").fill("123456");
+  await expect(page.getByText(/未发送短信/)).toBeVisible();
+  await page.getByLabel("验证码").fill("246810");
   await page.getByRole("button", { name: "登录", exact: true }).click();
 
   await expect(page).toHaveURL(/#\/home$/);
 });
 
-test("wechat login hands off to the existing console", async ({ page }) => {
+test("email password login hands off to the existing console", async ({ page }) => {
   await page.goto("./#/login");
-  await page.getByRole("tab", { name: /微信扫码/ }).click();
-  const confirmButton = page.getByRole("button", {
-    name: "模拟已在手机确认",
-  });
-  await expect(confirmButton).toBeEnabled();
-  await confirmButton.click();
+  await page.getByRole("tab", { name: /邮箱登录/ }).click();
+  await page.getByLabel("邮箱", { exact: true }).fill("demo@example.com");
+  await page.getByLabel("密码", { exact: true }).fill("HunterDemo2026!");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
 
   await expect(page).toHaveURL(/#\/home$/);
 });
@@ -253,31 +250,33 @@ test("phone registration hands off to the existing console", async ({
   await page.getByRole("button", { name: "注册账号" }).click();
   await page.getByLabel("姓名").fill("林昊");
   await page.getByLabel("手机号").fill("13800138000");
-  await page.getByLabel("验证码").fill("123456");
+  await page.getByRole("button", { name: "获取验证码" }).click();
+  await page.getByLabel("验证码").fill("246810");
   await page.getByRole("checkbox", { name: /服务条款.*数据处理协议.*隐私政策/ }).check();
   await page.getByRole("button", { name: "注册并进入 Hunter" }).click();
 
   await expect(page).toHaveURL(/#\/home$/);
 });
 
-test("wechat registration validates consent and hands off to the console", async ({
+test("phone registration validates consent without requiring a password", async ({
   page,
 }) => {
   await page.goto("./#/login");
   await page.getByRole("button", { name: "注册账号" }).click();
-  await page.getByRole("tab", { name: /微信扫码注册/ }).click();
-  await expect(
-    page.getByRole("img", { name: "Hunter 微信注册演示二维码" }),
-  ).toBeVisible();
+  await page.getByLabel("姓名").fill("林昊");
+  await page.getByLabel("手机号").fill("13800138000");
+  await page.getByRole("button", { name: "获取验证码" }).click();
+  await page.getByLabel("验证码").fill("246810");
 
   const confirm = page.getByRole("button", {
-    name: "模拟已在手机确认并注册",
+    name: "注册并进入 Hunter",
   });
   await confirm.click();
   await expect(
-    page.getByText("注册前需要勾选同意《服务条款》《数据处理协议》并确认《隐私政策》"),
+    page.getByText("注册前需要同意《服务条款》《数据处理协议》并确认《隐私政策》"),
   ).toBeVisible();
   await page.getByRole("checkbox", { name: /服务条款.*数据处理协议.*隐私政策/ }).check();
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
   await confirm.click();
 
   await expect(page).toHaveURL(/#\/home$/);

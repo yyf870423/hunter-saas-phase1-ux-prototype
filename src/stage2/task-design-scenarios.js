@@ -48,7 +48,7 @@ export const taskDesignScenarios = [
   ["position-create", "资料形成单个岗位", "/tasks/task-create-position?state=position-ingestion", "待确认的岗位"],
   ["report", "推荐报告与多版文件", "/positions/position-vla?tab=matching&report=linhao", "客户推荐报告"],
   ["report-preview", "推荐报告文件阅读及继续对话", "/positions/position-vla?tab=matching&report=linhao", "客户推荐报告"],
-  ["position-map-asset", "任务成果同步岗位人才梳理", "/positions/position-vla?tab=talent-map", "人才梳理"],
+  ["position-map-asset", "任务成果同步岗位储备", "/positions/position-vla?tab=pipeline", "候选人流程"],
   ["position-pipeline-asset", "任务成果同步岗位储备", "/positions/position-vla?tab=pipeline", "候选人流程"],
   ["opportunity-demo", "招聘机会到岗位闭环", "/demo/opportunities", null],
   ["periodic", "周期配置与真实确认配置", "/tasks/periodic", "周期性任务"],

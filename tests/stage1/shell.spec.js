@@ -191,7 +191,7 @@ test("桌面页面没有横向溢出或控制台错误", async ({ page }) => {
 });
 
 for (const width of [390, 320]) {
-  test(`手机${width}px更多账号区复用四项菜单，关闭上层保留抽屉`, async ({ page }) => {
+  test(`手机${width}px更多账号区复用三项菜单，关闭上层保留抽屉`, async ({ page }) => {
     const assertNoConsoleErrors = trackConsoleErrors(page);
     await page.setViewportSize({ width, height: 844 });
     await page.getByRole("navigation", { name: "移动端主导航" }).getByRole("button", { name: "更多", exact: true }).click();
@@ -199,7 +199,7 @@ for (const width of [390, 320]) {
     const entry = more.getByRole("button", { name: "打开用户菜单", exact: true });
     await entry.click();
     const menu = page.getByRole("menu", { name: "用户菜单" });
-    await expect(menu.getByRole("menuitem")).toHaveCount(4);
+    await expect(menu.getByRole("menuitem")).toHaveCount(3);
     await expect(menu.getByRole("menuitem", { name: /退出登录/ })).toBeInViewport();
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();

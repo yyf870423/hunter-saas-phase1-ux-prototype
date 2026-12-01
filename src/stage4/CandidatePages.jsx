@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PublicProfileLinksEditor, publicProfileUrl } from "./PublicProfileLinks";
 import {
   useLocation,
   useNavigate,
@@ -8,6 +9,8 @@ import {
 import { Icon } from "../components/Icon";
 import { RelationshipCanvas } from "../stage3/RelationshipCanvas";
 import { CandidateBatchImport } from "./CandidateBatchImport";
+import { FavoritePickerModal } from "./CandidateFilters";
+import { setCandidateFolders, useCandidateFavorites } from "./candidate-favorites-store";
 import {
   ActivityTimeline,
   AssetPageHeader,
@@ -640,26 +643,6 @@ function CandidateSectionEditModal({ section, close, candidate }) {
         </>
       ),
     },
-    links: {
-      title: "编辑公开资料链接",
-      description: "系统根据域名自动识别链接类型",
-      body: (
-        <>
-          {candidate.links.map(([type, url]) => (
-            <FormField label={type} key={url}>
-              <TextInput value={`https://${url}`} onChange={() => {}} />
-            </FormField>
-          ))}
-          <FormField label="新增链接" span={2}>
-            <TextInput
-              value=""
-              onChange={() => {}}
-              placeholder="粘贴公开资料 URL"
-            />
-          </FormField>
-        </>
-      ),
-    },
   };
   const active = config[section];
   return (
@@ -702,6 +685,17 @@ function ProfileTab({
   const navigate = useNavigate();
   const notify = useToast();
   const [editSection, setEditSection] = useState(null);
+  const linksKey = `hunter-prototype-public-links:${candidate.id}`;
+  const [publicLinks, setPublicLinks] = useState(candidate.links);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(linksKey) || "null");
+      if (saved && (!Array.isArray(saved) || !saved.every((link) => Array.isArray(link) && link.length === 3 && link.every((value) => typeof value === "string") && publicProfileUrl(link[1]))))
+        throw new Error("Invalid prototype links");
+      setPublicLinks(saved || candidate.links);
+    }
+    catch { setPublicLinks(candidate.links); }
+  }, [linksKey, candidate.links]);
   // Pending updates found by tasks stay in the candidate's own review (design review topic 14).
   const pending = pendingGroup(candidate?.id === "candidate-linhao" || !candidate?.id ? "candidate-linhao" : candidate.id);
   return (
@@ -956,11 +950,11 @@ function ProfileTab({
         }
       >
         <div className="s4-link-list">
-          {candidate.links.map(([type, url, status]) => (
+          {publicLinks.map(([type, url, status]) => (
             <button
               type="button"
               key={url}
-              onClick={() => window.open(`https://${url}`, "_blank")}
+              onClick={() => window.open(publicProfileUrl(url).href, "_blank", "noopener,noreferrer")}
             >
               <i>
                 <Icon name="link" />
@@ -969,17 +963,25 @@ function ProfileTab({
                 <b>{type}</b>
                 <small>{url}</small>
               </span>
-              <StatusBadge tone="success">{status}</StatusBadge>
+              <StatusBadge tone={status === "用户提供" ? "neutral" : "success"}>{status}</StatusBadge>
               <Icon name="chevronRight" />
             </button>
           ))}
         </div>
       </FieldGroup>
       <CandidateSectionEditModal
-        section={editSection}
+        section={editSection === "links" ? null : editSection}
         close={() => setEditSection(null)}
         candidate={candidate}
       />
+      {editSection === "links" ? <PublicProfileLinksEditor links={publicLinks} close={() => setEditSection(null)}
+        onSave={(links) => {
+          try { localStorage.setItem(linksKey, JSON.stringify(links)); }
+          catch { notify("本地保存失败，链接未改变", "error"); return; }
+          setPublicLinks(links);
+          setEditSection(null);
+          notify("公开资料链接已保存");
+        }} /> : null}
     </div>
   );
 }
@@ -2365,6 +2367,8 @@ export function CandidateDetailPage() {
       : candidates.find((item) => item.id === candidateId);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [rematchOpen, setRematchOpen] = useState(false);
+  const [favoriteOpen, setFavoriteOpen] = useState(false);
+  const favorites = useCandidateFavorites();
   const [checkingDuplicates, setCheckingDuplicates] = useState(false);
   const [refreshing, setRefreshing] = useState(state === "matching-running");
   const updateQuery = (changes) => {
@@ -2538,7 +2542,25 @@ export function CandidateDetailPage() {
         <Button icon="sparkles" onClick={() => setAiState("setup")}>
           信息补全
         </Button>
+        <Button icon="folder" onClick={() => setFavoriteOpen(true)}>
+          加入收藏夹
+        </Button>
       </DetailHeader>
+      <FavoritePickerModal
+        open={favoriteOpen}
+        count={1}
+        tree={favorites.tree}
+        existingFolders={favorites.folders[candidate.id] || []}
+        close={() => setFavoriteOpen(false)}
+        onConfirm={(folders) => {
+          setCandidateFolders((current) => ({
+            ...current,
+            [candidate.id]: [...new Set([...(current[candidate.id] || []), ...folders])],
+          }));
+          setFavoriteOpen(false);
+          notify(`已将 ${candidate.name} 加入 ${folders.length} 个收藏夹`);
+        }}
+      />
       <nav
         className="s4-candidate-attention-index"
         aria-label="候选人待处理区域"

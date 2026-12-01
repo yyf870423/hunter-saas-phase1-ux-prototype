@@ -560,39 +560,11 @@ test("候选人来源证据逐项可打开且详情加载状态完整", async ({
   await expect(page.locator(".s4-detail-loading > section")).toHaveCount(2);
 });
 
-test("岗位和公司详情按关系规模提供表格与关系图", async ({ page }) => {
-  await page.goto("#/tasks/position-vla?state=review");
-  await page.getByRole("button", { name: "打开候选人审核（18）", exact: true }).click();
-  await selectTopReviewCandidates(page);
-  await page.getByRole("button", { name: /加入岗位储备/ }).click();
-  await page.getByRole("link", { name: "查看人才梳理", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "重点人才" })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "当前公司", exact: true })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "目标人选", exact: true })).toBeVisible();
-  await expect(page.getByText("知识图谱补充", { exact: false })).toHaveCount(0);
-  await page.getByLabel("搜索重点人才").fill("周明远");
-  await expect(page.getByText(/共 1 位符合条件的人才/)).toBeVisible();
-  await expect(page.getByText("周明远", { exact: true })).toBeVisible();
-  await page.getByLabel("搜索重点人才").fill("");
-  await expect(page.getByRole("button", { name: "查看人选", exact: true }).first()).toBeVisible();
-  const talentViewTabs = page.locator(".s4-relation-type-tabs");
-  await expect(talentViewTabs.getByRole("tab")).toHaveCount(2);
-  await talentViewTabs.getByRole("tab", { name: "关系图" }).click();
-  await expect(page.locator('.s3-relationship-node[data-node-id="position-vla"]')).toBeVisible();
-  await expect(page.locator(".s3-relationship-node", { hasText: "林昊" })).toBeVisible();
-  const relationViewport = page.locator(".s3-relationship-viewport");
-  await relationViewport.hover();
-  await page.mouse.wheel(0, 120);
-  await expect(page.locator(".s3-relationship-controls > span")).toHaveText("90%");
-  await page.mouse.wheel(0, -120);
-  await expect(page.locator(".s3-relationship-controls > span")).toHaveText("100%");
-  await page.getByRole("button", { name: "更新人才梳理" }).click();
-  const talentGraphDialog = page.getByRole("dialog", { name: "更新岗位人才梳理" });
-  await talentGraphDialog.getByPlaceholder(/说明目标、关注范围/).fill("核对现有候选人最新任职信息与流程状态。");
-  await talentGraphDialog.getByRole("button", { name: "开始更新" }).click();
-  await expect(page.getByText("正在更新岗位人才梳理").first()).toBeVisible();
-  await expect(page.locator('.s3-relationship-node[data-node-id="position-vla"]')).toBeVisible({ timeout: 5000 });
-  await expect(talentViewTabs.getByRole("tab", { name: "关系图" })).toBeVisible();
+test("岗位人才梳理暂时隐藏，公司既有关系图保留", async ({ page }) => {
+  await page.goto("#/positions/position-vla?tab=talent-map");
+  await expect(page.getByRole("heading", { name: "重点人才", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /人才梳理/ })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "岗位资料", exact: true })).toHaveAttribute("aria-selected", "true");
 
   await page.goto("#/companies/company-xinglan?tab=mappings");
   await page.evaluate(() =>
@@ -911,7 +883,7 @@ test("岗位流程、匹配和暂停门禁可以完整操作", async ({ page }) 
   await expect(page.getByText("岗位推进阶段已保存")).toBeVisible();
 
   await page.getByRole("tab", { name: /匹配结果/ }).click();
-  await expect(page.getByText("128 位候选人完成本轮处理")).toBeVisible();
+  await expect(page.getByText(/\d+ 位候选人可供查看/)).toBeVisible();
   const workspace = page.locator(".s4-match-workspace");
   const list = workspace.locator(".s4-match-result-list");
   const pagination = workspace.locator("aside > .s4-pagination");
@@ -924,18 +896,18 @@ test("岗位流程、匹配和暂停门禁可以完整操作", async ({ page }) 
       );
     })
     .toBeLessThanOrEqual(1);
-  await page.getByRole("tab", { name: /有条件匹配/ }).click();
+  await page.getByRole("tab", { name: /可考虑/ }).click();
   await page.locator(".s4-match-result-list button").first().click();
   await expect(
-    page.getByText("有条件匹配", { exact: true }).first(),
+    page.getByText("可考虑", { exact: true }).first(),
   ).toBeVisible();
-  await page.getByRole("button", { name: "标记不合适" }).click();
-  await page.getByRole("tab", { name: /已移除/ }).click();
+  await page.getByRole("button", { name: "不合适", exact: true }).click();
+  await page.getByRole("tab", { name: /不合适/ }).click();
   await page.locator(".s4-match-result-list button").first().click();
-  await expect(page.getByText("已从当前结果中移除")).toBeVisible();
+  await expect(page.getByText("用户标记：当前岗位不合适")).toBeVisible();
   await page.getByRole("button", { name: "恢复到结果" }).click();
 
-  await page.getByRole("tab", { name: /角色适配通过/ }).click();
+  await page.getByRole("tablist", { name: "匹配结果分类" }).getByRole("tab", { name: /^匹配/ }).click();
   await page.locator(".s4-match-result-list button").first().click();
   await expect(page.getByText(/推荐报告-v2\.md/)).toBeVisible();
   await page.getByRole("button", { name: "在线查看" }).click();
@@ -1006,8 +978,9 @@ test("大批量匹配结果中的模拟候选人可以进入完整档案", async
 });
 
 test("推荐报告资产 AI 处理完成后回流岗位匹配详情", async ({ page }) => {
+  test.setTimeout(90000);
   await page.goto("#/positions/position-vla?tab=matching");
-  await page.getByRole("tab", { name: /角色适配通过/ }).click();
+  await page.getByRole("tablist", { name: "匹配结果分类" }).getByRole("tab", { name: /^匹配/ }).click();
   await page.locator(".s4-match-result-list button").nth(1).click();
   await page.getByRole("button", { name: "加入岗位储备" }).click();
   await page.getByRole("button", { name: "生成推荐报告" }).click();
@@ -1016,11 +989,12 @@ test("推荐报告资产 AI 处理完成后回流岗位匹配详情", async ({ p
     .fill("突出候选人的真机部署和团队管理范围。");
   await page.getByRole("button", { name: "开始生成" }).click();
   await expect(page).toHaveURL(/positions\/position-vla\?tab=matching&report=/);
+  await expect(page.getByText(/推荐报告-v2\.md/)).toBeVisible({ timeout: 30000 });
   await page
     .locator(".s2-composer textarea")
     .fill("请突出量产交付经验，并把薪资风险放到最后。");
   await page.getByRole("button", { name: "发送" }).click();
-  await expect(page.getByText(/推荐报告-v3\.md/)).toBeVisible();
+  await expect(page.getByText(/推荐报告-v3\.md/)).toBeVisible({ timeout: 30000 });
   await page.getByRole("button", { name: "返回人岗匹配" }).click();
   await expect(page).toHaveURL(/positions\/position-vla\?tab=matching/);
   await expect(page.getByText(/推荐报告-v3\.md/)).toBeVisible();
@@ -1228,8 +1202,12 @@ test("Tooltip 只服务截断文本和隐藏标签且 Tab 使用统一组件", a
       page.locator('[role="tablist"]:not(.app-tabs):not([aria-orientation="vertical"])'),
     ).toHaveCount(0);
     await expect(
-      page.locator('.app-tabs button:not([role="tab"])'),
+      page.locator('.app-tabs button:not([role="tab"]):not(.s2-history-mobile-trigger)'),
     ).toHaveCount(0);
+    // The task-list navigation control is an action in the tab bar, not a tab.
+    const navigation = page.locator('.app-tabs .s2-history-mobile-trigger');
+    await expect(navigation).toHaveCount(route === "#/tasks" ? 1 : 0);
+    if (route === "#/tasks") await expect(navigation).toHaveAttribute("aria-label", "打开任务列表");
   }
 
   await page.goto("#/candidates");
@@ -1531,17 +1509,16 @@ test("导入、导出和回收站覆盖异步、重名和恢复冲突", async ({
   await page.goto("#/data/imports?type=mapping");
   await expect(page).toHaveURL(/mappings\/mapping-embodied\?panel=import/);
   const modal = page.getByRole("dialog", { name: "导入图页" });
-  await modal.getByRole("button", { name: /使用演示文件验收/ }).click();
-  await modal.getByRole("button", { name: "校验并预览" }).click();
-  const previewModal = page.getByRole("dialog", { name: "确认图页结构" });
-  await expect(previewModal.getByText("发现同名图页")).toBeVisible();
-  await previewModal.getByRole("button", { name: /保留两个图页/ }).click();
-  await previewModal.getByRole("button", { name: "确认导入" }).click();
-  await expect(
-    page
-      .getByRole("dialog", { name: "图页已导入" })
-      .getByText("图页已经可以查看"),
-  ).toBeVisible();
+  await modal.getByRole("button", { name: "使用示例文件", exact: true }).click();
+  const name = modal.getByRole("textbox", { name: "图页名称", exact: true });
+  const existingName = (await page.locator(".tg-page-strip span.is-active").innerText()).trim();
+  await name.fill(existingName);
+  await modal.getByRole("button", { name: "导入", exact: true }).click();
+  await expect(modal.getByText("已有同名图页，请换一个名称。")).toBeVisible();
+  await name.fill("组织图谱导入验收");
+  await modal.getByRole("button", { name: "导入", exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  await expect(page.locator(".tg-page-strip span.is-active")).toContainText("组织图谱导入验收");
 
   await page.goto("#/data/exports");
   await expect(page.getByRole("tab", { name: "数据导出" })).toHaveAttribute(

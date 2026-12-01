@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { LandingPage } from "./landing/LandingPage";
 import { UserAuthPage } from "./auth/UserAuthPage";
+import { ForgotPasswordPage } from "./auth/ForgotPasswordPage";
 import { OpsLoginPage } from "./auth/OpsLoginPage";
 import { ComponentsPage } from "./stage1/ComponentsPage";
 import { Dashboard, NotActivatedPage } from "./stage1/Dashboard";
@@ -89,6 +90,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<UserAuthPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/ops/login" element={<OpsLoginPage />} />
       {/* 产品决策 2026-11-22：文件预览在新标签页打开，独立页面不带侧栏。 */}
       <Route path="/files/preview" element={<FilePreviewPage />} />

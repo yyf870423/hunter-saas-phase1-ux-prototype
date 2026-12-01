@@ -1,153 +1,138 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import QRCode from "qrcode";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
+import { PasswordInput } from "../components/PasswordInput";
 import { AuthBrand, AuthField, AuthStatus } from "./auth-components";
+import { demoAccount, validEmail, verifyDemoPassword } from "./auth-demo";
 import "./auth.css";
 
 const phonePattern = /^1[3-9]\d{9}$/;
-
-
 const legalLinks = {
   terms: "https://www.boseekai.com/terms/",
   privacy: "https://www.boseekai.com/privacy/",
   dpa: "https://www.boseekai.com/dpa/",
 };
 
-// Registration consent (design 11 §8.4): 同意《服务条款》《数据处理协议》，并确认《隐私政策》.
 function LegalConsentText() {
   return (
     <span>
       我已阅读并同意
-      <a href={legalLinks.terms} target="_blank" rel="noreferrer">《服务条款》</a>
-      <a href={legalLinks.dpa} target="_blank" rel="noreferrer">《数据处理协议》</a>
+      <a href={legalLinks.terms} target="_blank" rel="noreferrer">
+        《服务条款》
+      </a>
+      <a href={legalLinks.dpa} target="_blank" rel="noreferrer">
+        《数据处理协议》
+      </a>
       ，并确认
-      <a href={legalLinks.privacy} target="_blank" rel="noreferrer">《隐私政策》</a>
+      <a href={legalLinks.privacy} target="_blank" rel="noreferrer">
+        《隐私政策》
+      </a>
     </span>
   );
 }
 
 export function UserAuthPage() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState("phone");
+  const [params] = useSearchParams();
+  const [mode, setMode] = useState(
+    params.get("method") === "email" ? "email" : "phone",
+  );
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [errors, setErrors] = useState({});
   const [status, setStatus] = useState("idle");
   const [notice, setNotice] = useState("");
   const [countdown, setCountdown] = useState(0);
-  const [qrState, setQrState] = useState({ status: "idle", src: "" });
-  const isRegister = mode.startsWith("register");
-  const isWechat = mode === "wechat" || mode === "register-wechat";
-  const authMethod = isWechat ? "wechat" : "phone";
+  const [resendAt, setResendAt] = useState(0);
+  const [challenge, setChallenge] = useState(null);
+  const timer = useRef(null);
+  const isRegister = mode === "register-phone";
+  const isEmail = mode === "email";
 
   useEffect(() => {
-    const previousTitle = document.title;
+    const title = document.title;
     document.title = "登录 Hunter";
     return () => {
-      document.title = previousTitle;
+      document.title = title;
+      window.clearTimeout(timer.current);
     };
   }, []);
-
   useEffect(() => {
-    if (countdown <= 0) return undefined;
-    const timer = window.setTimeout(
-      () => setCountdown((value) => value - 1),
+    if (!countdown) return;
+    const timeout = window.setTimeout(
+      () =>
+        setCountdown(Math.max(0, Math.ceil((resendAt - Date.now()) / 1000))),
       1000,
     );
-    return () => window.clearTimeout(timer);
-  }, [countdown]);
-
-  useEffect(() => {
-    if (!isWechat || qrState.src) return undefined;
-    let cancelled = false;
-    setQrState({ status: "loading", src: "" });
-    QRCode.toDataURL(
-      "https://hunter.example/auth/wechat-demo?source=prototype",
-      {
-        width: 240,
-        margin: 2,
-        errorCorrectionLevel: "M",
-        color: { dark: "#06193A", light: "#FFFFFF" },
-      },
-    )
-      .then((src) => {
-        if (!cancelled) setQrState({ status: "ready", src });
-      })
-      .catch(() => {
-        if (!cancelled) setQrState({ status: "error", src: "" });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isWechat, qrState.src]);
-
-  const switchMode = (nextMode) => {
-    setMode(nextMode);
+    return () => window.clearTimeout(timeout);
+  }, [countdown, resendAt]);
+  const switchMode = (next) => {
+    setMode(next);
     setErrors({});
     setNotice("");
+    setPassword("");
     setStatus("idle");
   };
-
-  const handleAuthTabKeyDown = (event) => {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
-      return;
-    }
-    event.preventDefault();
-    const method =
-      event.key === "ArrowLeft" || event.key === "Home" ? "phone" : "wechat";
-    const nextMode = isRegister ? `register-${method}` : method;
-    switchMode(nextMode);
-    window.requestAnimationFrame(() => {
-      document.getElementById(`auth-tab-${method}`)?.focus();
-    });
-  };
-
   const requestCode = () => {
     if (!phonePattern.test(phone)) {
-      setErrors((current) => ({
-        ...current,
-        phone: "请输入有效的 11 位手机号",
-      }));
+      setErrors({ phone: "请输入有效的 11 位手机号" });
       return;
     }
-    setErrors((current) => ({ ...current, phone: "" }));
+    setErrors({});
     setCountdown(60);
-    setNotice("演示验证码已生成，请输入任意 4–6 位数字。未发送真实短信。 ");
+    setResendAt(Date.now() + 60_000);
+    setChallenge({ phone, expires: Date.now() + 5 * 60_000 });
+    setNotice(
+      `【原型说明，正式实现不展示】未发送短信，演示验证码为 ${demoAccount.code}。`,
+    );
   };
-
-  const completeAuth = () => {
+  const submit = async (event) => {
+    event.preventDefault();
+    if (status === "submitting") return;
+    const next = {};
+    if (isEmail) {
+      if (!validEmail(email)) next.email = "请输入有效的邮箱地址";
+      if (!password) next.password = "请输入密码";
+      if (
+        !Object.keys(next).length &&
+        (email.trim().toLowerCase() !== demoAccount.email ||
+          !(await verifyDemoPassword(password)))
+      )
+        next.password = "邮箱或密码不正确，请重试";
+    } else {
+      if (!phonePattern.test(phone)) next.phone = "请输入有效的 11 位手机号";
+      if (!challenge || challenge.phone !== phone)
+        next.code = "请先获取当前手机号的验证码";
+      else if (Date.now() >= challenge.expires)
+        next.code = "验证码已过期，请重新获取";
+      else if (code !== demoAccount.code) next.code = "验证码不正确，请重试";
+      if (isRegister && !name.trim()) next.name = "请输入你的姓名";
+      if (isRegister && !agreed)
+        next.agreed =
+          "注册前需要同意《服务条款》《数据处理协议》并确认《隐私政策》";
+    }
+    setErrors(next);
+    if (Object.keys(next).length) return;
     setStatus("submitting");
-    window.setTimeout(() => {
-      setStatus("success");
+    timer.current = window.setTimeout(() => {
+      setPassword("");
+      setChallenge(null);
       navigate("/home");
     }, 650);
   };
-
-  const completeWechatAuth = () => {
-    if (isRegister && !agreed) {
-      setErrors({ agreed: "注册前需要勾选同意《服务条款》《数据处理协议》并确认《隐私政策》" });
-      return;
-    }
-    setErrors({});
-    completeAuth();
-  };
-
-  const submitPhone = (event) => {
+  const tabKey = (event) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
-    const nextErrors = {};
-    if (!phonePattern.test(phone))
-      nextErrors.phone = "请输入有效的 11 位手机号";
-    if (!/^\d{4,6}$/.test(code)) nextErrors.code = "请输入 4–6 位数字验证码";
-    if (isRegister && !name.trim()) nextErrors.name = "请输入你的姓名";
-    if (isRegister && !agreed)
-      nextErrors.agreed = "注册前需要勾选同意《服务条款》《数据处理协议》并确认《隐私政策》";
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length === 0) completeAuth();
+    const next = ["ArrowLeft", "Home"].includes(event.key) ? "phone" : "email";
+    switchMode(next);
+    window.requestAnimationFrame(() =>
+      document.getElementById(`auth-tab-${next}`)?.focus(),
+    );
   };
-
   return (
     <main className="auth-page auth-user-page">
       <AuthBrand />
@@ -159,7 +144,8 @@ export function UserAuthPage() {
               className="auth-back"
               onClick={() => switchMode("phone")}
             >
-              <Icon name="chevronLeft" /> 返回登录
+              <Icon name="chevronLeft" />
+              返回登录
             </button>
           ) : null}
           <div className="auth-heading">
@@ -175,216 +161,174 @@ export function UserAuthPage() {
                 : "选择一种方式回到你的任务。"}
             </p>
           </div>
-
-          <div
-            className="auth-tabs"
-            role="tablist"
-            aria-label={isRegister ? "注册方式" : "登录方式"}
-            data-mode={authMethod}
-          >
-            <button
-              id="auth-tab-phone"
-              type="button"
-              role="tab"
-              aria-selected={authMethod === "phone"}
-              aria-controls="auth-panel-phone"
-              tabIndex={authMethod === "phone" ? 0 : -1}
-              className={authMethod === "phone" ? "is-active" : ""}
-              onClick={() =>
-                switchMode(isRegister ? "register-phone" : "phone")
-              }
-              onKeyDown={handleAuthTabKeyDown}
-            >
-              <span className="auth-tab-icon">
-                <Icon name="phone" />
-              </span>
-              <span className="auth-tab-copy">
-                <strong>{isRegister ? "手机号注册" : "手机号登录"}</strong>
-                <small>手机号 + 验证码</small>
-              </span>
-            </button>
-            <button
-              id="auth-tab-wechat"
-              type="button"
-              role="tab"
-              aria-selected={authMethod === "wechat"}
-              aria-controls="auth-panel-wechat"
-              tabIndex={authMethod === "wechat" ? 0 : -1}
-              className={authMethod === "wechat" ? "is-active" : ""}
-              onClick={() =>
-                switchMode(isRegister ? "register-wechat" : "wechat")
-              }
-              onKeyDown={handleAuthTabKeyDown}
-            >
-              <span className="auth-tab-icon">
-                <Icon name="qrCode" />
-              </span>
-              <span className="auth-tab-copy">
-                <strong>{isRegister ? "微信扫码注册" : "微信扫码"}</strong>
-                <small>微信扫一扫</small>
-              </span>
-            </button>
-          </div>
-
-          {isWechat ? (
+          {params.get("password") === "changed" ? (
+            <AuthStatus tone="success">
+              密码已更新，请重新登录。原有所有设备需重新登录，并向登记邮箱发送安全通知。
+            </AuthStatus>
+          ) : null}
+          {!isRegister ? (
             <div
-              className="auth-wechat"
-              id="auth-panel-wechat"
-              role="tabpanel"
-              aria-labelledby="auth-tab-wechat"
+              className="auth-tabs"
+              role="tablist"
+              aria-label="登录方式"
+              data-mode={isEmail ? "email" : "phone"}
             >
-              <div
-                className={`auth-qr ${qrState.status === "loading" ? "is-loading" : ""}`}
-              >
-                {qrState.src ? (
-                  <img
-                    src={qrState.src}
-                    alt={`Hunter 微信${isRegister ? "注册" : "登录"}演示二维码`}
-                  />
-                ) : (
-                  <Icon name="qrCode" size={54} />
-                )}
-                <span>演示二维码</span>
-              </div>
-              <h3>使用微信扫码{isRegister ? "注册" : "登录"}</h3>
-              <p>
-                打开微信扫一扫，在手机端确认后
-                {isRegister ? "创建账号" : "继续"}。
-              </p>
-              {qrState.status === "error" ? (
-                <AuthStatus tone="error">
-                  二维码生成失败，请刷新页面重试。
-                </AuthStatus>
-              ) : null}
-              <button
-                type="button"
-                className="auth-submit auth-ghost-submit"
-                disabled={qrState.status !== "ready" || status === "submitting"}
-                onClick={completeWechatAuth}
-              >
-                {status === "submitting"
-                  ? "正在确认…"
-                  : isRegister
-                    ? "模拟已在手机确认并注册"
-                    : "模拟已在手机确认"}
-              </button>
-              {isRegister ? (
-                <label
-                  className={`auth-consent auth-wechat-consent ${errors.agreed ? "has-error" : ""}`}
+              {[
+                ["phone", "phone", "手机号登录", "手机号 + 验证码"],
+                ["email", "mail", "邮箱登录", "邮箱 + 密码"],
+              ].map(([value, icon, title, subtitle]) => (
+                <button
+                  id={`auth-tab-${value}`}
+                  type="button"
+                  role="tab"
+                  key={value}
+                  aria-selected={mode === value}
+                  aria-controls="auth-panel-login"
+                  tabIndex={mode === value ? 0 : -1}
+                  className={mode === value ? "is-active" : ""}
+                  onClick={() => switchMode(value)}
+                  onKeyDown={tabKey}
                 >
-                  <input
-                    type="checkbox"
-                    checked={agreed}
-                    onChange={(event) => {
-                      setAgreed(event.target.checked);
-                      setErrors((current) => ({ ...current, agreed: "" }));
-                    }}
-                  />
-                  <span className="auth-checkbox">
-                    <Icon name="check" size={13} />
+                  <span className="auth-tab-icon">
+                    <Icon name={icon} />
                   </span>
-                  <LegalConsentText />
-                  {errors.agreed ? (
-                    <small role="alert">{errors.agreed}</small>
-                  ) : null}
-                </label>
-              ) : null}
-              <small className="auth-prototype-note">
-                原型演示：未接入微信开放平台。
-              </small>
+                  <span className="auth-tab-copy">
+                    <strong>{title}</strong>
+                    <small>{subtitle}</small>
+                  </span>
+                </button>
+              ))}
             </div>
-          ) : (
-            <form
-              className="auth-form"
-              id="auth-panel-phone"
-              role="tabpanel"
-              aria-label={isRegister ? "注册表单" : "登录表单"}
-              onSubmit={submitPhone}
-              noValidate
-            >
-              {isRegister ? (
-                <AuthField
-                  id="auth-name"
-                  label="姓名"
-                  name="name"
-                  autoComplete="name"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="如何称呼你"
-                  error={errors.name}
-                />
-              ) : null}
+          ) : null}
+          <form
+            className="auth-form"
+            id="auth-panel-login"
+            role={isRegister ? undefined : "tabpanel"}
+            aria-label={isRegister ? "注册表单" : "登录表单"}
+            onSubmit={submit}
+            noValidate
+          >
+            {isRegister ? (
               <AuthField
-                id="auth-phone"
-                label="手机号"
-                name="phone"
-                type="tel"
-                inputMode="numeric"
-                autoComplete="tel"
-                value={phone}
-                onChange={(event) =>
-                  setPhone(event.target.value.replace(/\D/g, "").slice(0, 11))
-                }
-                placeholder="请输入 11 位手机号"
-                error={errors.phone}
+                id="auth-name"
+                label="姓名"
+                autoComplete="name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="如何称呼你"
+                error={errors.name}
               />
-              <AuthField
-                id="auth-code"
-                label="验证码"
-                name="code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                value={code}
-                onChange={(event) =>
-                  setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
-                }
-                placeholder="4–6 位数字"
-                error={errors.code}
-                action={
+            ) : null}
+            {isEmail ? (
+              <>
+                <AuthField
+                  id="auth-email"
+                  label="邮箱"
+                  type="email"
+                  autoComplete="username"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="请输入登录邮箱"
+                  error={errors.email}
+                />
+                <AuthField
+                  id="auth-password"
+                  label="密码"
+                  error={errors.password}
+                  control={
+                    <PasswordInput
+                      id="auth-password"
+                      label="密码"
+                      autoComplete="current-password"
+                      inputClassName="auth-password"
+                      value={password}
+                      onChange={setPassword}
+                      aria-invalid={Boolean(errors.password)}
+                      placeholder="请输入密码"
+                    />
+                  }
+                />
+                <div className="auth-recovery-action">
                   <button
                     type="button"
-                    className="auth-code-button"
-                    disabled={countdown > 0}
-                    onClick={requestCode}
+                    className="auth-back"
+                    onClick={() => navigate("/forgot-password")}
                   >
-                    {countdown > 0 ? `${countdown}s 后重试` : "获取验证码"}
+                    忘记密码？
                   </button>
-                }
-              />
-              {notice ? <AuthStatus>{notice}</AuthStatus> : null}
-              {isRegister ? (
-                <label
-                  className={`auth-consent ${errors.agreed ? "has-error" : ""}`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={agreed}
-                    onChange={(event) => setAgreed(event.target.checked)}
-                  />
-                  <span className="auth-checkbox">
-                    <Icon name="check" size={13} />
-                  </span>
-                  <LegalConsentText />
-                  {errors.agreed ? (
-                    <small role="alert">{errors.agreed}</small>
-                  ) : null}
-                </label>
-              ) : null}
-              <button
-                type="submit"
-                className="auth-submit"
-                disabled={status === "submitting"}
+                </div>
+              </>
+            ) : (
+              <>
+                <AuthField
+                  id="auth-phone"
+                  label="手机号"
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel"
+                  value={phone}
+                  onChange={(event) =>
+                    setPhone(event.target.value.replace(/\D/g, "").slice(0, 11))
+                  }
+                  placeholder="请输入 11 位手机号"
+                  error={errors.phone}
+                />
+                <AuthField
+                  id="auth-code"
+                  label="验证码"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={code}
+                  onChange={(event) =>
+                    setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
+                  placeholder="6 位数字验证码"
+                  error={errors.code}
+                  action={
+                    <button
+                      type="button"
+                      className="auth-code-button"
+                      disabled={countdown > 0}
+                      onClick={requestCode}
+                    >
+                      {countdown > 0 ? `${countdown}s 后重试` : "获取验证码"}
+                    </button>
+                  }
+                />
+              </>
+            )}
+            {notice ? <AuthStatus>{notice}</AuthStatus> : null}
+            {isRegister ? (
+              <label
+                className={`auth-consent ${errors.agreed ? "has-error" : ""}`}
               >
-                {status === "submitting"
-                  ? "正在进入…"
-                  : isRegister
-                    ? "注册并进入 Hunter"
-                    : "登录"}
-                {status !== "submitting" ? <Icon name="chevronRight" /> : null}
-              </button>
-            </form>
-          )}
-
+                <input
+                  type="checkbox"
+                  checked={agreed}
+                  onChange={(event) => setAgreed(event.target.checked)}
+                />
+                <span className="auth-checkbox">
+                  <Icon name="check" size={13} />
+                </span>
+                <LegalConsentText />
+                {errors.agreed ? (
+                  <small role="alert">{errors.agreed}</small>
+                ) : null}
+              </label>
+            ) : null}
+            <button
+              type="submit"
+              className="auth-submit"
+              disabled={status === "submitting"}
+            >
+              {status === "submitting"
+                ? "正在进入…"
+                : isRegister
+                  ? "注册并进入 Hunter"
+                  : "登录"}
+              {status !== "submitting" ? <Icon name="chevronRight" /> : null}
+            </button>
+          </form>
           {!isRegister ? (
             <p className="auth-switch">
               还没有账号？{" "}
@@ -397,12 +341,21 @@ export function UserAuthPage() {
             </p>
           ) : null}
           <nav className="auth-legal-links" aria-label="协议">
-            <a href={legalLinks.terms} target="_blank" rel="noreferrer">服务条款</a>
-            <a href={legalLinks.privacy} target="_blank" rel="noreferrer">隐私政策</a>
-            <a href={legalLinks.dpa} target="_blank" rel="noreferrer">数据处理协议</a>
+            <a href={legalLinks.terms} target="_blank" rel="noreferrer">
+              服务条款
+            </a>
+            <a href={legalLinks.privacy} target="_blank" rel="noreferrer">
+              隐私政策
+            </a>
+            <a href={legalLinks.dpa} target="_blank" rel="noreferrer">
+              数据处理协议
+            </a>
           </nav>
           <p className="auth-disclosure">
-            本页面为交互原型，不会发送短信或创建真实账号。
+            【原型说明，正式实现不展示】仅本地演示，不发送短信或邮件，不创建或修改真实账号。
+            {isEmail
+              ? `演示邮箱 ${demoAccount.email}，初始密码 ${demoAccount.password}；修改后用新密码登录，刷新恢复初始密码。`
+              : ""}
           </p>
         </div>
       </section>

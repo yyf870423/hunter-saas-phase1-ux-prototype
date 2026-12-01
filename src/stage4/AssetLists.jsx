@@ -30,7 +30,6 @@ import {
 import {
   candidates,
   companies,
-  candidateFavoriteTree,
   opportunities,
   positions,
 } from "./data";
@@ -41,6 +40,7 @@ import { companyDeleteImpact } from "./company-assessment";
 import { displayDateTime } from "./OpportunityComponents";
 import { pendingAssetIds, pendingUpdatesEvent } from "./pending-updates";
 import { candidatePipelineLabel } from "./pipeline-relations";
+import { setCandidateFolders, setFavoriteTree, useCandidateFavorites } from "./candidate-favorites-store";
 
 const educationTones = {
   博士: "violet",
@@ -117,7 +117,7 @@ const configs = {
         key: "pipeline",
         label: "流程",
         width: 110,
-        render: (row) => <StatusFromText value={row.pipeline} />,
+        render: (row) => <span className={`s4-pipeline-stage-tag is-${row.pipelineTone || "reserve"}`}>{row.pipeline}</span>,
       },
     ],
   },
@@ -312,11 +312,7 @@ export function AssetListPage({ type }) {
     candidateFilterDefaults,
   );
   const [companyIndustries, setCompanyIndustries] = useState([]);
-  const [candidateFolders, setCandidateFolders] = useState(() =>
-    Object.fromEntries(
-      candidates.map((candidate) => [candidate.id, candidate.folders]),
-    ),
-  );
+  const { folders: candidateFolders, tree: favoriteTree } = useCandidateFavorites();
   const [visibleColumns, setVisibleColumns] = useState(
     config.columns
       .filter(
@@ -331,9 +327,6 @@ export function AssetListPage({ type }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [favoriteTargetIds, setFavoriteTargetIds] = useState([]);
   const [favoriteManagerOpen, setFavoriteManagerOpen] = useState(false);
-  const [favoriteTree, setFavoriteTree] = useState(() =>
-    structuredClone(candidateFavoriteTree),
-  );
   const candidateRows = useMemo(
     () =>
       controller.filtered.map((row) => ({

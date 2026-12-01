@@ -25,7 +25,8 @@ const initialRecords = [
     title: "技术二面重点追问真机数据闭环",
     content:
       "面试官会沿着数据采集、失败样本回流、策略迭代和真机验证继续追问，不能只讲模型指标。建议候选人准备一个完整闭环案例，并明确个人负责的决策。",
-    round: "技术二面",
+    round: "二面",
+    stageId: "interview-2",
     candidate: "林昊",
     candidateId: "candidate-linhao",
     date: "2026-08-29",
@@ -39,7 +40,8 @@ const initialRecords = [
     title: "一面包含 20 分钟项目深挖",
     content:
       "一面总时长约 60 分钟，其中约 20 分钟围绕最近一个机器人项目展开。面试官重点区分候选人本人完成的工作、团队已有基础和最终量产结果。",
-    round: "技术一面",
+    round: "一面",
+    stageId: "interview-1",
     candidate: "赵星羽",
     candidateId: "candidate-zhaoxingyu",
     date: "2026-08-25",
@@ -67,7 +69,8 @@ const initialRecords = [
     title: "系统设计题更关注取舍依据",
     content:
       "白板题不是要求唯一正确答案。面试官会连续改变算力、数据和上线周期条件，观察候选人是否能解释方案变化与取舍依据。",
-    round: "技术二面",
+    round: "二面",
+    stageId: "interview-2",
     candidate: "周明远",
     candidateId: "candidate-zhoumingyuan",
     date: "2026-08-18",
@@ -95,7 +98,8 @@ const initialRecords = [
     title: "英文交流比例可能随面试官变化",
     content:
       "两位候选人反馈不同：一位全程中文，另一位有约 10 分钟英文项目交流。当前证据不足以判断是否为固定环节，发送指南时应标记为可能发生。",
-    round: "技术一面",
+    round: "一面",
+    stageId: "interview-1",
     candidate: "",
     candidateId: "",
     date: "2026-08-27",
@@ -109,7 +113,8 @@ const initialRecords = [
     title: "新增机器人数据质量追问",
     content:
       "技术二面新增了数据质量追问，重点包括脏数据比例、失败样本定义和人工标注成本。候选人应准备真实项目中的数据治理方法与成本取舍。",
-    round: "技术二面",
+    round: "二面",
+    stageId: "interview-2",
     candidate: "赵星羽",
     candidateId: "candidate-zhaoxingyu",
     date: "2026-08-31",
@@ -321,7 +326,7 @@ export function buildInterviewGuideRecord() {
   };
 }
 
-export function PositionInterviewMaterials() {
+export function PositionInterviewMaterials({ position }) {
   const navigate = useNavigate();
   const notify = useToast();
   const [params, setParams] = useSearchParams();
@@ -341,6 +346,12 @@ export function PositionInterviewMaterials() {
   });
   const [query, setQuery] = useState("");
   const [roundFilter, setRoundFilter] = useState("");
+  const stageNames = (position?.stages || []).map((stage) => stage.name);
+  const recordStage = (record) => position?.stages?.find((stage) => stage.id === record.stageId)?.name || record.round;
+  const recordStageLabel = (record) => {
+    const name = recordStage(record);
+    return !name ? "未记录流程阶段" : stageNames.includes(name) ? name : `原阶段：${name}`;
+  };
   const [statusFilter, setStatusFilter] = useState("");
   const [preview, setPreview] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -376,11 +387,11 @@ export function PositionInterviewMaterials() {
               .toLowerCase()
               .includes(normalized),
         );
-      const matchesRound = !roundFilter || record.round === roundFilter;
+      const matchesRound = !roundFilter || recordStage(record) === roundFilter;
       const matchesStatus = !statusFilter || record.status === statusFilter;
       return matchesQuery && matchesRound && matchesStatus;
     });
-  }, [query, records, roundFilter, statusFilter]);
+  }, [query, records, roundFilter, statusFilter, position?.stages]);
   const currentVersion = guideHistory[0];
   const nextVersionNumber = Number(currentVersion.version.slice(1)) + 1;
   const nextVersion = {
@@ -394,7 +405,7 @@ export function PositionInterviewMaterials() {
     setEditingRecordId(record?.id || null);
     setRecordDraft({
       content: record?.content || "",
-      round: record?.round || "",
+      round: record ? recordStage(record) || "" : "",
       candidate: record?.candidate || "",
       date: record?.date || "",
       source: record?.source || "",
@@ -433,7 +444,8 @@ export function PositionInterviewMaterials() {
       }),
       title,
       content: recordDraft.content.trim(),
-      round: recordDraft.round || "综合记录",
+      round: recordDraft.round,
+      stageId: position?.stages?.find((stage) => stage.name === recordDraft.round)?.id || "",
       candidate: recordDraft.candidate,
       candidateId:
         existing?.candidate === recordDraft.candidate
@@ -540,9 +552,10 @@ export function PositionInterviewMaterials() {
             />
             <div className="s4-interview-record-filters">
               <SelectMenu
-                label="面试轮次"
+                label="流程阶段"
+                ariaLabel="流程阶段"
                 value={roundFilter}
-                options={["技术一面", "技术二面", "终面", "综合记录"]}
+                options={stageNames}
                 onChange={setRoundFilter}
               />
               <SelectMenu
@@ -577,7 +590,7 @@ export function PositionInterviewMaterials() {
                     <b>{record.title}</b>
                     <p>{record.content}</p>
                     <small>
-                      {record.round} · {record.source}
+                      {recordStageLabel(record)} · {record.source}
                       {record.candidate ? ` · ${record.candidate}` : ""}
                     </small>
                   </span>
@@ -681,7 +694,7 @@ export function PositionInterviewMaterials() {
             <header>
               <span>
                 <small>
-                  {activeRecord.round} · {activeRecord.date}
+                  {recordStageLabel(activeRecord)} · {activeRecord.date}
                 </small>
                 <h3>{activeRecord.title}</h3>
               </span>
@@ -744,6 +757,16 @@ export function PositionInterviewMaterials() {
               </section>
             ) : null}
             <footer>
+              <Button
+                tone="danger-outline"
+                onClick={() => {
+                  setRecords((current) => current.filter((record) => record.id !== activeRecord.id));
+                  setActiveRecord(null);
+                  notify("沟通记录已删除");
+                }}
+              >
+                删除
+              </Button>
               <Button onClick={() => openRecordEditor(activeRecord)}>
                 编辑
               </Button>
@@ -816,11 +839,12 @@ export function PositionInterviewMaterials() {
               placeholder="例如：二面新增了数据质量追问，重点问失败样本定义、标注成本和数据治理取舍……"
             />
           </FormField>
-          <FormField label="面试轮次">
+          <FormField label="流程阶段" help={recordDraft.round && !stageNames.includes(recordDraft.round) ? `原记录为“${recordDraft.round}”，可保留原值或选择当前岗位的阶段。此处分类不会推进候选人。` : "仅分类这条沟通记录，不改变候选人的流程阶段。"}>
             <SelectMenu
-              label="选择面试轮次"
+              label="选择流程阶段"
+              ariaLabel="流程阶段"
               value={recordDraft.round}
-              options={["技术一面", "技术二面", "终面", "综合记录"]}
+              options={stageNames}
               onChange={(round) =>
                 setRecordDraft((current) => ({ ...current, round }))
               }

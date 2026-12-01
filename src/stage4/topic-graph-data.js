@@ -1,4 +1,4 @@
-import { stressGraphSample } from "./graph-acceptance-sample";
+import { stressGraphSample } from "./graph-acceptance-sample.js";
 
 export const topicGraphs = [
   {

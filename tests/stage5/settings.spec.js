@@ -83,10 +83,10 @@ test("个人资料支持分区编辑、校验和安全操作", async ({ page }) 
   await page.getByRole("button", { name: "验证并更换" }).click();
   await expect(page.getByText("登录手机号已更新")).toBeVisible();
 
-  await page.getByRole("button", { name: "管理绑定" }).click();
-  await expect(page.getByText(/仍可使用已验证手机号登录/)).toBeVisible();
-  await page.getByRole("button", { name: "解除绑定" }).click();
-  await expect(page.getByText("微信登录已解除绑定")).toBeVisible();
+  await page.getByRole("button", { name: "修改密码", exact: true }).click();
+  const passwordDialog = page.getByRole("dialog", { name: "修改密码", exact: true });
+  await expect(passwordDialog.locator('input[autocomplete="current-password"]')).toHaveAttribute("type", "password");
+  await passwordDialog.getByRole("button", { name: "取消", exact: true }).click();
 
   await page.getByRole("button", { name: "退出其他会话" }).click();
   await expect(

@@ -214,7 +214,7 @@ export function OpportunityTaskWorkspace({ taskId }) {
           authMode={task.authMode} hasUnsentChanges={Boolean(value.trim() || attachments.length)}
           disabledReason={getOpportunityPermission() ? "当前工作空间不能执行写入。" : sourcePosition?.version !== reserveDraft.positionVersion ? "岗位版本已变化，请采用当前 JD 并重新核对人选。" : ""}
           onApprove={(_, event) => send("确认", [], { approval: true, decisionEvent: event })} onDecline={(_, event) => send("否", [], { approval: true, decisionEvent: event })} /> : null}
-        {pipelineResults.map((result, index) => <HunterReply key={index} markdown={"已将 " + result.candidateIds.map((id) => candidates.find((candidate) => candidate.id === id)?.name || id).join("、") + " 加入岗位储备，并同步更新岗位人才梳理。未发送联系消息。\n\n[查看人才梳理](#/positions/" + encodeURIComponent(result.id) + "?tab=talent-map)"} />)}
+        {pipelineResults.map((result, index) => <HunterReply key={index} markdown={"已将 " + result.candidateIds.map((id) => candidates.find((candidate) => candidate.id === id)?.name || id).join("、") + " 加入岗位储备。未发送联系消息。\n\n[查看岗位储备](#/positions/" + encodeURIComponent(result.id) + "?tab=pipeline)"} />)}
         {task.opportunityId && task.kind === "opportunity" && task.phase === "result" ? <TaskOpportunityFollowup task={task} hasUnsentChanges={Boolean(value.trim() || attachments.length)} /> : null}
         {error ? <><HunterReply markdown={"> " + markdownText(error)} />{task.phase === "input" ? <Button icon="refresh" onClick={prepare}>重试整理</Button> : null}</> : null}
       </TaskTimeline><div className="s2-task-composer-dock"><TaskActivity plan={plan} paused={generationStopped} state={error ? "error" : undefined} />

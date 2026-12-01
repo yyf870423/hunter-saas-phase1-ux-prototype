@@ -31,9 +31,9 @@ for (const width of [1440, 871, 390]) {
     await measure();
     await toolbar.screenshot({ path: info.outputPath(`initial-${width}.png`) });
     await round.click();
-    await expect(page.getByRole("button", { name: "技术一面", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "一面", exact: true })).toBeVisible();
     await expectNoHorizontalOverflow(page);
-    await page.getByRole("button", { name: "技术一面", exact: true }).click();
+    await page.getByRole("button", { name: "一面", exact: true }).click();
     await status.click();
     await page.getByRole("button", { name: "待核实", exact: true }).click();
     await measure();
@@ -49,7 +49,7 @@ for (const width of [1440, 871, 390]) {
     await expect(records.first()).toContainText("英文交流比例可能随面试官变化");
     await toolbar.screenshot({ path: info.outputPath(`selected-${width}.png`) });
     await clear.click();
-    await expect(round).toHaveText("面试轮次");
+    await expect(round).toHaveText("流程阶段");
     await expect(status).toHaveText("有效状态");
     await expect(records).toHaveCount(8);
     await toolbar.getByRole("textbox").fill("数据质量");

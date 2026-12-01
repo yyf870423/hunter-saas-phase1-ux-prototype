@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
+import { PasswordChangeDialog } from "./PasswordChangeDialog";
+import { demoAccount } from "../auth/auth-demo";
 import {
   addOns,
   formatCny,
@@ -92,6 +94,8 @@ export function ProfileSettingsPage() {
   const [wechatOpen, setWechatOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [sessionOpen, setSessionOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const hasPasswordLogin = state !== "phone-only";
   const [avatarOpen, setAvatarOpen] = useState(false);
   const [avatarPreview, setAvatarPreview] = useState("");
   const [avatarDraft, setAvatarDraft] = useState("");
@@ -412,21 +416,11 @@ export function ProfileSettingsPage() {
               </Button>
             }
           />
-          <SettingRow
-            icon="message"
-            title="微信登录"
-            description={wechatBound ? "沈岚 · 已绑定" : "尚未绑定"}
-            status={
-              <StatusBadge tone={wechatBound ? "success" : "warning"}>
-                {wechatBound ? "已绑定" : "待绑定"}
-              </StatusBadge>
-            }
-            action={
-              <Button size="sm" onClick={() => setWechatOpen(true)}>
-                {wechatBound ? "管理绑定" : "绑定微信"}
-              </Button>
-            }
-          />
+          {hasPasswordLogin ? <>
+            <SettingRow icon="mail" title="登录邮箱" description={`${demoAccount.email} · 已验证`} />
+            <SettingRow icon="lock" title="登录密码" description="已设置 · 用于邮箱密码登录"
+              action={<Button size="sm" onClick={() => setPasswordOpen(true)}>修改密码</Button>} />
+          </> : null}
           <SettingRow
             icon="monitor"
             title="当前设备"
@@ -452,7 +446,7 @@ export function ProfileSettingsPage() {
         open={emailOpen}
         close={() => setEmailOpen(false)}
         title="修改联系邮箱"
-        description="联系邮箱用于接收通知，不作为 Hunter 的登录身份。"
+        description="联系邮箱用于接收联系通知；登录邮箱在登录与安全中单独管理。"
         footer={
           <ModalActions
             cancel={() => setEmailOpen(false)}
@@ -479,6 +473,8 @@ export function ProfileSettingsPage() {
           />
         </FormField>
       </Modal>
+
+      {passwordOpen ? <PasswordChangeDialog close={() => setPasswordOpen(false)} /> : null}
 
       <Modal
         open={phoneOpen}

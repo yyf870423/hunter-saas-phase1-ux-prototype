@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { loadNotificationPreview, notificationPreviewKey, recordNotificationReads, visibleNotificationPreview } from "./notification-preview-state";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { AccountMenu } from "./AccountMenu";
@@ -417,13 +418,17 @@ export function Stage1Shell() {
   const assetTriggerRef = useRef(null);
   const [legacyNotifications, setLegacyNotifications] =
     useState(initialNotifications);
+  const [notificationReads, setNotificationReads] = useState(loadNotificationPreview);
   const lifecycle = useOpportunityState();
-  const notificationItems = [...lifecycle.notifications.map((notice) => ({ ...notice, lifecycle: true, unread: !notice.read,
+  const notificationItems = visibleNotificationPreview([...lifecycle.notifications.map((notice) => ({ ...notice, lifecycle: true, unread: !notice.read,
     type: notice.kind === "asset-write" ? "任务写入结果" : "招聘机会跟进", title: notice.resolved ? "跟进事项已处理或取消" : notice.title, source: notice.content, time: displayDateTime(notice.at),
-    route: notice.kind === "asset-write" ? "/tasks/" + notice.taskId : notice.taskId ? "/tasks/" + notice.taskId + "?followup=" + notice.followupId : "/opportunities/" + notice.opportunityId + "?tab=profile&followup=" + notice.followupId })), ...legacyNotifications];
+    route: notice.kind === "asset-write" ? "/tasks/" + notice.taskId : notice.taskId ? "/tasks/" + notice.taskId + "?followup=" + notice.followupId : "/opportunities/" + notice.opportunityId + "?tab=profile&followup=" + notice.followupId })), ...legacyNotifications], notificationReads);
   const setNotificationItems = (update) => {
     try {
       const next = typeof update === "function" ? update(notificationItems) : update;
+      const readState = recordNotificationReads(notificationItems, next, notificationReads);
+      localStorage.setItem(notificationPreviewKey, JSON.stringify(readState));
+      setNotificationReads(readState);
       for (const item of next) if (item.lifecycle && !item.unread && lifecycle.notifications.find((notice) => notice.id === item.id && !notice.read)) runOpportunityCommand("notification.read", { id: item.id });
       setLegacyNotifications(next.filter((item) => !item.lifecycle));
     } catch (error) { notify(error.message, "error"); }

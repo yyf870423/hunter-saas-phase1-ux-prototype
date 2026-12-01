@@ -457,7 +457,7 @@ export const candidates = candidateSeed.map((item, index) => ({
   skills:
     index < 4
       ? ["VLA", "强化学习", "真机部署"]
-      : ["机器人学习", "PyTorch", "数据闭环"],
+      : ["机器人学习", "数据闭环"],
   updatedAt: index < 3 ? "今天" : `${index + 1} 天前`,
   opportunityStatus: ["是", "固定看", "是", "未标注", "固定看", "否"][
     index % 6
