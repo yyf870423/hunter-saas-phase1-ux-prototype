@@ -571,14 +571,6 @@ function CandidateSectionEditModal({ section, close, candidate }) {
           <FormField label="职级">
             <TextInput value="技术总监 / 负责人" onChange={() => {}} />
           </FormField>
-          <FormField label="信息状态">
-            <SelectMenu
-              label="选择状态"
-              value="待本人核实"
-              options={["已核实", "待本人核实", "公开资料推断"]}
-              onChange={() => {}}
-            />
-          </FormField>
         </>
       ),
     },
@@ -853,10 +845,6 @@ function ProfileTab({
             ["工作年限", candidate.experience],
             ["最高教育", candidate.education],
             ["职级", "技术总监 / 负责人"],
-            [
-              "信息状态",
-              <StatusBadge tone="warning">当前职位待本人核实</StatusBadge>,
-            ],
           ]}
         />
       </FieldGroup>

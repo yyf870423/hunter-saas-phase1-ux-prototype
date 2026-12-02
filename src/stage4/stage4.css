@@ -12053,6 +12053,18 @@
   border: 0;
   border-radius: 0;
 }
+.s4-match-workspace .s4-match-score.is-strong {
+  color: #1a73e8;
+}
+.s4-match-workspace .s4-match-score.is-good {
+  color: #1565c0;
+}
+.s4-match-workspace .s4-match-score.is-watch {
+  color: #e67e22;
+}
+.s4-match-workspace .s4-match-score.is-weak {
+  color: #888;
+}
 .s4-kanban article > .s4-match-score {
   margin-top: 1px;
 }

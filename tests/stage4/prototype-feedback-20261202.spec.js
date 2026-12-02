@@ -72,6 +72,12 @@ for (const width of [1440, 871]) {
                 ? "watch"
                 : "weak";
         expect(score.tone).toContain(`is-${tone}`);
+        expect(score.color).toBe({
+          strong: "rgb(26, 115, 232)",
+          good: "rgb(21, 101, 192)",
+          watch: "rgb(230, 126, 34)",
+          weak: "rgb(136, 136, 136)",
+        }[tone]);
         colors.set(tone, score.color);
       }
     }
@@ -87,6 +93,28 @@ for (const width of [1440, 871]) {
       fullPage: true,
       animations: "disabled",
     });
+    await noErrors();
+  });
+
+  test(`${width}px 候选人概览及编辑移除信息状态，保留求职状态`, async ({ page }) => {
+    const noErrors = trackConsoleErrors(page);
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("#/candidates/candidate-linhao");
+    await expect(page.getByText("信息状态", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("求职状态", { exact: true })).toBeVisible();
+    await expect(page.getByText("当前公司", { exact: true })).toBeVisible();
+    await expect(page.getByText("当前职位", { exact: true })).toBeVisible();
+    await page.screenshot({ path: `${out}/candidate-no-info-status-${width}.png`, fullPage: true, animations: "disabled" });
+    await page.getByRole("button", { name: "编辑当前概览", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: "编辑当前概览", exact: true });
+    await expect(editor.getByText("信息状态", { exact: true })).toHaveCount(0);
+    await expect(editor.locator("input")).toHaveCount(5);
+    await expect(editor.getByText("当前公司原文", { exact: true })).toBeVisible();
+    await expect(editor.getByText("当前职位", { exact: true })).toBeVisible();
+    await page.screenshot({ path: `${out}/candidate-editor-no-info-status-${width}.png`, animations: "disabled" });
+    await editor.getByRole("button", { name: "取消", exact: true }).click();
+    await expect(editor).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
     await noErrors();
   });
 
