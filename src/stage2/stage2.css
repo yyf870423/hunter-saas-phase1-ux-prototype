@@ -3981,6 +3981,24 @@
   border: 1px solid var(--s1-line);
   border-radius: 8px;
 }
+.s2-signal-page-state {
+  display: grid;
+  min-height: 360px;
+  border-top: 1px solid var(--s1-line);
+}
+.s2-signal-shell.is-empty {
+  grid-template-columns: minmax(0, 1fr);
+}
+.s2-signal-shell.is-empty .s2-signal-list-pane {
+  border-right: 0;
+}
+.s2-signal-shell.is-empty .s2-signal-toolbar .s1-search-field {
+  max-width: 420px;
+}
+.s2-signal-shell.is-empty .s2-signal-feed > .s1-empty-state {
+  min-height: 300px;
+  height: 100%;
+}
 
 @media (min-width: 901px) {
   .s1-main-signals {

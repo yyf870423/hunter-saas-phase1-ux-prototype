@@ -28,7 +28,8 @@ test("filter fallback remains selected after switching back to all", async ({ pa
 test("no results clear the old detail and clearing selects the first visible insight", async ({ page }, testInfo) => {
   await page.getByPlaceholder("搜索公司、人物或洞察").fill("不存在的筛选回归项");
   await expect(page.locator(".s2-signal-feed > button")).toHaveCount(0);
-  await expect(page.locator(".s2-signal-detail .s1-empty-state")).toBeVisible();
+  await expect(page.locator(".s2-signal-shell .s1-empty-state")).toHaveCount(1);
+  await expect(page.locator(".s2-signal-detail")).toHaveCount(0);
   await expect(page.locator(".s2-signal-detail > footer")).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("empty.png") });
   await page.getByRole("button", { name: "清空条件" }).click();
@@ -42,7 +43,8 @@ test("an open-filter status change cannot leave an excluded detail behind", asyn
   await page.getByPlaceholder("搜索公司、人物或洞察").fill("云脉");
   await page.locator(".s2-signal-detail > footer").getByRole("button", { name: "忽略", exact: true }).click();
   await expect(page.locator(".s2-signal-feed > button")).toHaveCount(0);
-  await expect(page.locator(".s2-signal-detail .s1-empty-state")).toBeVisible();
+  await expect(page.locator(".s2-signal-shell .s1-empty-state")).toHaveCount(1);
+  await expect(page.locator(".s2-signal-detail")).toHaveCount(0);
   await page.getByRole("tab", { name: /全部/ }).click();
   await expect(page.locator(".s2-signal-detail h2")).toHaveText("云脉芯能正在组建机器人芯片团队");
   await expect(page.getByRole("button", { name: "取消忽略" })).toBeVisible();

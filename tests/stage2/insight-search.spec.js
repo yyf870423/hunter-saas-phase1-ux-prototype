@@ -31,7 +31,8 @@ test("仅类型、来源名称、证据变化或来源任务中的词不命中",
   for (const query of ["公司变化", "历史组织图", "团队计划扩招 6 人", "每周发现具身智能创业公司与招聘机会"]) {
     await page.getByPlaceholder("搜索公司、人物或洞察").fill(query);
     await expect(page.locator(".s2-signal-feed > button")).toHaveCount(0);
-    await expect(page.locator(".s2-signal-detail .s1-empty-state")).toBeVisible();
+    await expect(page.locator(".s2-signal-shell .s1-empty-state")).toHaveCount(1);
+    await expect(page.locator(".s2-signal-detail")).toHaveCount(0);
     await expect(page.locator(".s2-signal-detail > footer")).toHaveCount(0);
   }
 });

@@ -171,6 +171,7 @@ export function SignalsPage() {
   const navigate = useNavigate();
   const notify = useToast();
   const [params, setParams] = useSearchParams();
+  const previewState = params.get("state");
   const [version, setVersion] = useState(0);
   useEffect(() => {
     const refresh = () => setVersion((value) => value + 1);
@@ -183,9 +184,9 @@ export function SignalsPage() {
   }, []);
   const signals = useMemo(
     () =>
-      initialSignals.map((seed) => viewSignal(seed)),
+      previewState === "empty" ? [] : initialSignals.map((seed) => viewSignal(seed)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [version],
+    [version, previewState],
   );
   const filter = signalFilters.some(([value]) => value === params.get("filter"))
     ? params.get("filter")
@@ -267,6 +268,26 @@ export function SignalsPage() {
   };
 
   const badge = selected ? signalBadge(selected) : null;
+  const pageState = previewState === "loading" || previewState === "error"
+    ? previewState
+    : signals.length === 0 ? "empty" : null;
+  const pageStateCopy = {
+    empty: {
+      icon: "signal",
+      title: "还没有洞察",
+      description: "任务发现的招聘需求、人才动向等变化，会汇集到这里。",
+    },
+    loading: {
+      icon: "clock",
+      title: "正在加载洞察",
+      description: "正在读取任务发现的业务变化。",
+    },
+    error: {
+      icon: "warning",
+      title: "洞察加载失败",
+      description: "暂时无法读取洞察，请重新加载。",
+    },
+  };
 
   return (
     <div className="s2-page s2-signals-page">
@@ -279,7 +300,32 @@ export function SignalsPage() {
           </p>
         </div>
       </header>
-      <section className="s2-signal-shell">
+      {pageState ? (
+        <section
+          className="s2-signal-page-state"
+          data-state={pageState}
+          role={pageState === "error" ? "alert" : "status"}
+          aria-busy={pageState === "loading"}
+        >
+          <EmptyState
+            {...pageStateCopy[pageState]}
+            action={pageState === "empty" ? (
+              <Button tone="primary" icon="task" onClick={() => navigate("/tasks")}>
+                查看任务
+              </Button>
+            ) : pageState === "error" ? (
+              <Button tone="secondary" icon="refresh" onClick={() => {
+                const next = new URLSearchParams(params);
+                next.delete("state");
+                setParams(next, { replace: true });
+              }}>
+                重新加载
+              </Button>
+            ) : null}
+          />
+        </section>
+      ) : (
+      <section className={`s2-signal-shell${visible.length ? "" : " is-empty"}`}>
         <div className="s2-signal-list-pane">
           <div className="s2-signal-toolbar">
             <SearchField
@@ -365,11 +411,11 @@ export function SignalsPage() {
               );
             })}
             {!visible.length ? (
-              <div className="s2-empty">
-                <Icon name="signal" />
-                <h2>{filter === "open" ? "没有未处理的洞察" : "没有符合条件的洞察"}</h2>
-                <p>可以清空搜索或切换筛选。</p>
-                <Button
+              <EmptyState
+                icon="search"
+                title={query.trim() ? "没有符合条件的洞察" : filter === "open" ? "没有未处理的洞察" : "没有已忽略的洞察"}
+                description="可以清空搜索或切换筛选。"
+                action={<Button
                   tone="secondary"
                   onClick={() => {
                     setQuery("");
@@ -377,8 +423,8 @@ export function SignalsPage() {
                   }}
                 >
                   清空条件
-                </Button>
-              </div>
+                </Button>}
+              />
             ) : null}
           </div>
         </div>
@@ -477,16 +523,9 @@ export function SignalsPage() {
               )}
             </footer>
           </aside>
-        ) : (
-          <aside id="selected-signal-detail" className="s2-signal-detail">
-            <EmptyState
-              icon="signal"
-              title="没有符合条件的洞察"
-              description="可以清空搜索或切换筛选。"
-            />
-          </aside>
-        )}
+        ) : null}
       </section>
+      )}
       <Modal
         open={Boolean(sourcePreview && selected)}
         close={() => setSourcePreview(null)}
