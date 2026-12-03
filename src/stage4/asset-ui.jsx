@@ -9,6 +9,7 @@ import {
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
+import { isAssetVersionBadge } from "./asset-detail-visibility";
 import {
   Button,
   Drawer,
@@ -1350,6 +1351,7 @@ export function DetailHeader({
   onDelete,
   children,
 }) {
+  const visibleBadges = badges.filter(badge => !isAssetVersionBadge(badge.label));
   return (
     <header className="s4-detail-header">
       <button type="button" className="s4-back-button" onClick={onBack}>
@@ -1361,15 +1363,15 @@ export function DetailHeader({
           <Icon name={icon} />
         </i>
         <span>
-          <small>{subtitle}</small>
+          {subtitle ? <small>{subtitle}</small> : null}
           <h1>{title}</h1>
-          <div>
-            {badges.map((badge) => (
+          {visibleBadges.length ? <div>
+            {visibleBadges.map((badge) => (
               <StatusBadge key={badge.label} tone={badge.tone || "neutral"}>
                 {badge.label}
               </StatusBadge>
             ))}
-          </div>
+          </div> : null}
         </span>
         <div className="s4-detail-actions">
           {children}

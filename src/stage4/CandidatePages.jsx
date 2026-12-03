@@ -7,6 +7,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { Icon } from "../components/Icon";
+import { AssetLongText } from "./AssetLongText";
 import { RelationshipCanvas } from "../stage3/RelationshipCanvas";
 import { CandidateBatchImport } from "./CandidateBatchImport";
 import { FavoritePickerModal } from "./CandidateFilters";
@@ -61,7 +62,7 @@ import {
 } from "./data";
 
 import { AssetRelatedTasks } from "./AssetRelatedTasks";
-import { isAssetDetailTabVisible } from "./asset-detail-visibility";
+import { candidateAiHistoryVisible, candidateRelationEvidenceVisible, isAssetDetailTabVisible } from "./asset-detail-visibility";
 import { openFilePreview } from "./file-preview";
 
 const candidateTabs = [
@@ -775,7 +776,7 @@ function ProfileTab({
           </div>
         }
       >
-        <p className="s4-long-copy">{candidate.summary}</p>
+        <AssetLongText value={candidate.summary} kind="overview" />
         {candidate.suggestedRoles?.length ? (
           <div className="s4-suggested-roles">
             <b>建议匹配的岗位</b>
@@ -1083,7 +1084,7 @@ function ExperienceTab({ candidate }) {
                     编辑
                   </button>
                 </header>
-                <p>{item.detail}</p>
+                <AssetLongText value={item.detail} />
                 <footer>
                   <StatusBadge tone="success">已关联正式公司</StatusBadge>
                   <small>{index === 0 ? "简历与用户确认" : "历史简历"}</small>
@@ -1167,7 +1168,7 @@ function ExperienceTab({ candidate }) {
                   <Icon name="edit" />
                 </button>
               </header>
-              <p>{detail}</p>
+              <AssetLongText value={detail} />
             </article>
           ))}
         </div>
@@ -2288,7 +2289,7 @@ function RelationsTab({ processingRecords, onOpenProcessing }) {
           />
         </div>
       </FieldGroup>
-      <FieldGroup
+      {candidateRelationEvidenceVisible ? <FieldGroup
         title="来源与证据"
         action={
           <Button
@@ -2322,8 +2323,8 @@ function RelationsTab({ processingRecords, onOpenProcessing }) {
           ]}
           onOpen={() => navigate("/sources/candidate-linhao")}
         />
-      </FieldGroup>
-      <FieldGroup
+      </FieldGroup> : null}
+      {candidateAiHistoryVisible ? <FieldGroup
         title="AI 处理记录"
         description="当前候选人的信息补全和匹配计算记录，不创建独立任务。"
       >
@@ -2331,7 +2332,7 @@ function RelationsTab({ processingRecords, onOpenProcessing }) {
           records={processingRecords}
           onOpen={onOpenProcessing}
         />
-      </FieldGroup>
+      </FieldGroup> : null}
     </div>
   );
 }

@@ -6862,9 +6862,12 @@
 }
 .s4-detail-title-row > span {
   min-width: 0;
+  display: grid;
+  align-content: center;
+  gap: 4px;
 }
 .s4-detail-title-row h1 {
-  margin: 3px 0 6px;
+  margin: 0;
   overflow: hidden;
   font-size: 24px;
   line-height: 31px;
@@ -7043,6 +7046,49 @@
   font-size: 13px;
   line-height: 23px;
   white-space: pre-wrap;
+}
+.s4-asset-long-text {
+  min-width: 0;
+  color: var(--s1-ink);
+  font-size: 13px;
+  line-height: 23px;
+  overflow-wrap: anywhere;
+}
+.s4-asset-long-text p,
+.s4-asset-long-text h4 {
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: inherit;
+  line-height: inherit;
+}
+.s4-asset-long-text > * + * {
+  margin-top: 8px;
+}
+.s4-asset-long-text ol,
+.s4-asset-long-text ul {
+  margin: 0;
+  padding-left: 22px;
+}
+.s4-asset-long-text ol {
+  list-style-type: decimal;
+}
+.s4-asset-long-text ul {
+  list-style-type: disc;
+}
+.s4-asset-long-text li + li {
+  margin-top: 4px;
+}
+.s4-asset-long-text li > p + p {
+  margin-top: 8px;
+}
+.s4-asset-long-text a {
+  color: var(--s1-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.s4-asset-long-text pre {
+  max-width: 100%;
+  overflow: auto;
 }
 .s4-rich-company-copy {
   display: grid;
@@ -7772,6 +7818,9 @@
   display: grid;
   gap: 8px;
 }
+.s4-contact-methods {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .s4-contact-methods article,
 .s4-link-list > button,
 .s4-file-list article,
@@ -7824,6 +7873,20 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.s4-contact-methods article > span {
+  min-width: 0;
+}
+.s4-contact-methods b,
+.s4-contact-methods small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+@media (max-width: 760px) {
+  .s4-contact-methods {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .s4-contact-methods b,
 .s4-link-list b,
@@ -7919,6 +7982,10 @@
   color: var(--s1-muted);
   font-size: 13px;
   line-height: 21px;
+}
+.s4-experience-list .s4-asset-long-text,
+.s4-project-list .s4-asset-long-text {
+  margin: 11px 0;
 }
 .s4-experience-list footer {
   display: flex;
