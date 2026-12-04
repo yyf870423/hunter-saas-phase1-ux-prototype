@@ -1,8 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { inspectResumeReviewChange, inspectResumeReviewSnapshot, inspectResumeReviewValue, resumeReviewEvidence, resumeReviewFollowupDescription, resumeReviewValue } from "../../src/stage4/resume-review-values.js";
+import { inspectResumeReviewChange, inspectResumeReviewSnapshot, inspectResumeReviewValue, resumeReviewCoverageNotice, resumeReviewEvidence, resumeReviewFollowupDescription, resumeReviewValue } from "../../src/stage4/resume-review-values.js";
 import { resumeReviewDemoComparison } from "../../src/stage4/resume-review-demo-data.js";
 import { initialResumeDemoCandidate } from "../../src/stage4/candidate-canonical-fixture.js";
+
+test("coverage notice distinguishes incomplete input, honest unknown counts and complete input", () => {
+  assert.equal(resumeReviewCoverageNotice({ complete: true, input_characters: 100, total_characters: 100, limitations: [] }), null);
+  assert.equal(resumeReviewCoverageNotice(null), null);
+  const partial = resumeReviewCoverageNotice({ complete: false, input_characters: 800, total_characters: 1200, limitations: ["第2页文字未能完整读取", "第2页文字未能完整读取"] });
+  assert.equal(partial.title, "本次简历未完整解析");
+  assert.match(partial.description, /800 \/ 1,200 字符/);
+  assert.equal(partial.description.split("第2页文字未能完整读取").length, 2);
+  assert.match(partial.description, /请核对原件后再确认/);
+  assert.doesNotMatch(resumeReviewCoverageNotice({ complete: false, input_characters: null, total_characters: null }).description, /字符|null|undefined/);
+  assert.doesNotMatch(resumeReviewCoverageNotice({ complete: false, input_characters: 200, total_characters: 100 }).description, /字符/);
+  assert.equal(resumeReviewCoverageNotice({ complete: true, limitations: ["部分超链接未能读取"] }).title, "部分解析结果需要核对");
+});
 
 test("structured employment preserves all records and date precision without inventing current employment", () => {
   const value = resumeReviewValue("experiences", [

@@ -5,7 +5,7 @@ import { AssetLongText } from "./AssetLongText";
 import { Button, CustomCheckbox, FieldGroup, Modal, NotFoundState, StateBanner, StatusBadge } from "./asset-ui";
 import { applyResumeUpdateDemo, recompareResumeUpdateDemo, resumeDemoTargetIsCurrent, resumeUpdateDemo, saveResumeUpdateDemo } from "./resume-update-demo";
 import { openFilePreview } from "./file-preview";
-import { inspectResumeReviewChange, inspectResumeReviewSnapshot, resumeReviewEvidence, resumeReviewFamilies, resumeReviewFieldLabel, resumeReviewFields, resumeReviewFollowupDescription, resumeReviewValue } from "./resume-review-values";
+import { inspectResumeReviewChange, inspectResumeReviewSnapshot, resumeReviewCoverageNotice, resumeReviewEvidence, resumeReviewFamilies, resumeReviewFieldLabel, resumeReviewFields, resumeReviewFollowupDescription, resumeReviewValue } from "./resume-review-values";
 
 export function CandidateResumeUpdateReview() {
   const [params] = useSearchParams();
@@ -34,6 +34,7 @@ function ResumeReview({ candidateId, jobId, initialConflict }) {
   const comparison = job.comparison;
   if (!comparison?.target?.fields || !comparison?.staged?.fields || !Array.isArray(comparison.changes) || !Array.isArray(job.selected) || comparison.changes.some(change => !change || typeof change !== "object" || Array.isArray(change))) return <div className="s4-review-workspace"><StateBanner tone="danger" title="有内容暂无法完整展示，暂不能确认；本次结果已保留" action={<Button onClick={back}>返回候选人</Button>} /></div>;
   const target = comparison.target, staged = comparison.staged, changes = comparison.changes;
+  const coverageNotice = resumeReviewCoverageNotice(staged.coverage);
   const conflict = forcedConflict || !resumeDemoTargetIsCurrent(job);
   const context = { works: [...(Array.isArray(target.experiences) ? target.experiences : []), ...(Array.isArray(staged.experiences) ? staged.experiences : [])].filter(row => row && typeof row === "object" && !Array.isArray(row)), acceptedWorks: Array.isArray(target.experiences) ? target.experiences : [] };
   const snapshotInvalid = !Number.isSafeInteger(job.revision) || job.revision < 1 || target.candidate_id !== candidateId || staged.job_id !== job.id || comparison.revision !== job.revision || staged.job_revision !== job.revision || !(target.updated_at === null || typeof target.updated_at === "string") || typeof target.profile_version !== "string" || !target.profile_version || new Set(changes.map(change => change.id)).size !== changes.length || inspectResumeReviewSnapshot(target).length > 0 || inspectResumeReviewSnapshot(staged).length > 0;
@@ -48,6 +49,7 @@ function ResumeReview({ candidateId, jobId, initialConflict }) {
   return <div className="s4-review-workspace">
     <header className="s4-review-header"><button type="button" onClick={back}><Icon name="chevronLeft" />返回候选人</button><span><small>简历资料审核</small><h1>{name} · {job.step === "identity" ? "核对简历归属" : "审核资料变化"}</h1><p>{job.filename} · 确认前不修改正式资料。</p></span><StatusBadge tone="warning">{finished ? "已记录决定" : "等待确认"}</StatusBadge></header>
     <p className="s4-prototype-note">【原型说明，正式实现不展示】这里模拟虚构示例的解析和审核，不实际解析所选文件，不调用模型；正式实现必须读取真实暂存快照。</p>
+    {coverageNotice && <StateBanner tone="warning" icon="warning" title={coverageNotice.title} description={coverageNotice.description} />}
     {error && <StateBanner tone="danger" title={error} />}
     {(snapshotInvalid || invalid.size > 0) && !finished && <StateBanner tone="danger" title="有内容暂无法完整展示，暂不能确认；本次结果已保留" />}
     {conflict && <StateBanner tone="warning" title="资料已更新，请重新比较后再确认" description="当前选择仍保留，未自动写入或重新上传。" action={<Button size="sm" onClick={() => { try { if (save(recompareResumeUpdateDemo(job))) setConflict(false); } catch (e) { setError(e.message); } }}>重新比较</Button>} />}

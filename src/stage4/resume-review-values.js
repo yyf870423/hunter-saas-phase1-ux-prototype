@@ -145,6 +145,22 @@ export function inspectResumeReviewChange(change) {
   return [...inspectResumeReviewValue(field, change.before, { single: change.operation !== "set" }).issues, ...inspectResumeReviewValue(field, change.after, { single: change.operation !== "set", incoming: true, operation: change.operation }).issues];
 }
 
+export function resumeReviewCoverageNotice(coverage) {
+  if (!object(coverage)) return null;
+  const limitations = Array.isArray(coverage.limitations)
+    ? [...new Set(coverage.limitations.filter(value => typeof value === "string" && value.trim()).map(value => value.trim()))]
+    : [];
+  if (coverage.complete !== false && !limitations.length) return null;
+  const input = coverage.input_characters, total = coverage.total_characters;
+  const count = Number.isSafeInteger(input) && Number.isSafeInteger(total) && input >= 0 && total > 0 && input <= total
+    ? `本次用于解析 ${input.toLocaleString("zh-CN")} / ${total.toLocaleString("zh-CN")} 字符。`
+    : "";
+  return {
+    title: coverage.complete === false ? "本次简历未完整解析" : "部分解析结果需要核对",
+    description: [count, coverage.complete === false ? "解析结果可能有遗漏，请核对原件后再确认。" : "部分内容存在处理限制，请结合原件核对本次结果。", limitations.length ? `处理限制：${limitations.join("；")}` : ""].filter(Boolean).join(" "),
+  };
+}
+
 export function resumeReviewEvidence(change) {
   const entries = Array.isArray(change?.evidence) ? [...change.evidence] : [];
   const before = Array.isArray(change?.before) ? change.before : object(change?.before) ? [change.before] : [];
