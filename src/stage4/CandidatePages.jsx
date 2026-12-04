@@ -8,6 +8,10 @@ import {
 } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { AssetLongText } from "./AssetLongText";
+import { CandidateExperienceModal } from "./CandidateExperienceModal";
+import { candidateAddedResumes, candidateCurrentResume, candidateProfileOverrides, createResumeUpdateDemo, initializeCandidateDemo, selectCandidateCurrentResume, saveCandidateFieldsDemo, saveCandidateRecordDemo } from "./resume-update-demo";
+import { changedDemoMonthRange } from "./candidate-canonical-demo";
+import { resumeReviewDegree, resumeReviewPeriod } from "./resume-review-values";
 import { RelationshipCanvas } from "../stage3/RelationshipCanvas";
 import { CandidateBatchImport } from "./CandidateBatchImport";
 import { FavoritePickerModal } from "./CandidateFilters";
@@ -117,6 +121,11 @@ const candidateAcademicOutcomes = Array.from({ length: 48 }, (_, index) => ({
   updatedAt: `${2021 + (index % 6)} 年`,
   path: index % 5 === 2 ? "/patents/patent-data" : "/papers/paper-vla-survey",
 }));
+
+const candidateResumeClaims = [
+  { id: "resume-claim-demo-1", type: "论文线索", title: "多任务机器人策略评测与数据闭环", institution: "—", relation: "简历声明（未核实）", updatedAt: "2025 年", sourceIndex: 1, rawCitation: "H. Lin; S. Chen. 多任务机器人策略评测与数据闭环. 技术报告, 2025.\n附录：机器人策略的数据建设、离线评测与真机验证结果。", source: "原型示例简历 · 第2页 · 编号1" },
+  { id: "resume-claim-demo-2", type: "论文线索", title: "", institution: "—", relation: "简历声明（未核实）", updatedAt: "—", sourceIndex: 2, rawCitation: "H. Lin; S. Chen; J. Zhou. ... Robotics Research Workshop, 2024. pp. 12–18.", source: "原型示例简历 · 第2页 · 编号2" },
+];
 
 const collaborationWorks = [
   "Vision-Language-Action Learning for Generalizable Robotic Manipulation",
@@ -500,13 +509,41 @@ function buildCandidateAiRecord(state = "complete") {
 
 function CandidateSectionEditModal({ section, close, candidate }) {
   const notify = useToast();
+  const [revision] = useState(candidate._canonical?.revision);
+  const [dirty, setDirty] = useState([]);
+  const [error, setError] = useState("");
+  const [draft, setDraft] = useState(() => ({ summary: candidate.summary, full_name: candidate.name, name_en: candidate.englishName,
+    birth_year: candidate.birthYear, gender: candidate.gender, location: candidate.location, preference: candidate.preference,
+    current_company_text: candidate.company, current_title: candidate.title, experience_years: candidate._canonical?.fields.experience_years?.toString() ?? "",
+    education: candidate.education, level: candidate.level ?? "技术总监 / 负责人", phone: candidate.phone, email: candidate.email,
+    phoneStatus: candidate.phoneStatus || "可用", emailStatus: candidate.emailStatus || "已回复", skills: candidate.skills.join("、"),
+    industries: candidate.industries || ["机器人", "人工智能"], soft_skills: (candidate.softSkills || []).join("、") }));
+  const edit = key => value => { setDraft(current => ({ ...current, [key]: value })); setDirty(current => current.includes(key) ? current : [...current, key]); setError(""); };
+  const save = () => {
+    try {
+      const fields = {}, presentation = {};
+      for (const key of dirty) {
+        let value = draft[key];
+        if (["preference", "education", "level", "industries", "phoneStatus", "emailStatus"].includes(key)) { presentation[key] = value; continue; }
+        if (["experience_years", "birth_year"].includes(key)) {
+          value = value.trim() ? Number(value) : null;
+          if (value !== null && (!Number.isFinite(value) || value < 0 || (key === "birth_year" && !Number.isInteger(value)))) throw new Error("请填写有效数字。");
+        } else if (["skills", "soft_skills"].includes(key)) value = value.split(/[、,，;；\n]/).map(item => item.trim()).filter(Boolean);
+        else if (key === "gender") value = ({ 男: "male", 女: "female", 未知: "unknown" })[value];
+        else if (key === "location") value = { ...candidate._canonical.fields.location, city: value || null };
+        fields[key] = value;
+      }
+      if (Object.hasOwn(fields, "full_name") && !fields.full_name.trim()) throw new Error("请输入中文名。");
+      saveCandidateFieldsDemo(candidate.id, revision, fields, presentation); close(); notify(`${config[section].title}已保存`);
+    } catch (e) { setError(e.message || "未能保存，当前输入已保留。"); }
+  };
   const config = {
     summary: {
       title: "编辑职业概览",
       description: "人工维护的概览不会被后续 Agent 结果静默覆盖",
       body: (
         <FormField label="职业概览" required span={2}>
-          <TextArea value={candidate.summary} onChange={() => {}} rows={7} />
+          <TextArea value={draft.summary} onChange={edit("summary")} rows={7} />
         </FormField>
       ),
     },
@@ -516,37 +553,37 @@ function CandidateSectionEditModal({ section, close, candidate }) {
       body: (
         <>
           <FormField label="中文名" required>
-            <TextInput value={candidate.name} onChange={() => {}} />
+            <TextInput value={draft.full_name} onChange={edit("full_name")} />
           </FormField>
           <FormField label="英文名">
-            <TextInput value={candidate.englishName} onChange={() => {}} />
+            <TextInput value={draft.name_en} onChange={edit("name_en")} />
           </FormField>
           <FormField label="出生年份">
             <DatePicker
               label="选择出生年份"
               mode="year"
-              value={candidate.birthYear}
+              value={draft.birth_year}
               initialYear={1990}
-              onChange={() => {}}
+              onChange={edit("birth_year")}
             />
           </FormField>
           <FormField label="性别">
             <SelectMenu
               label="选择性别"
-              value={candidate.gender}
+              value={draft.gender}
               options={["男", "女", "未知"]}
-              onChange={() => {}}
+              onChange={edit("gender")}
             />
           </FormField>
           <FormField label="地点">
-            <TextInput value={candidate.location} onChange={() => {}} />
+            <TextInput value={draft.location} onChange={edit("location")} />
           </FormField>
           <FormField label="求职状态">
             <SelectMenu
               label="选择状态"
-              value={candidate.preference}
+              value={draft.preference}
               options={["正在求职", "愿意了解机会", "暂不考虑", "未知"]}
-              onChange={() => {}}
+              onChange={edit("preference")}
             />
           </FormField>
         </>
@@ -558,19 +595,19 @@ function CandidateSectionEditModal({ section, close, candidate }) {
       body: (
         <>
           <FormField label="当前公司原文">
-            <TextInput value={candidate.company} onChange={() => {}} />
+            <TextInput value={draft.current_company_text} onChange={edit("current_company_text")} />
           </FormField>
           <FormField label="当前职位">
-            <TextInput value={candidate.title} onChange={() => {}} />
+            <TextInput value={draft.current_title} onChange={edit("current_title")} />
           </FormField>
           <FormField label="工作年限">
-            <TextInput value={candidate.experience} onChange={() => {}} />
+            <TextInput value={draft.experience_years} onChange={edit("experience_years")} />
           </FormField>
           <FormField label="最高教育">
-            <TextInput value={candidate.education} onChange={() => {}} />
+            <TextInput value={draft.education} onChange={edit("education")} />
           </FormField>
           <FormField label="职级">
-            <TextInput value="技术总监 / 负责人" onChange={() => {}} />
+            <TextInput value={draft.level} onChange={edit("level")} />
           </FormField>
         </>
       ),
@@ -581,25 +618,25 @@ function CandidateSectionEditModal({ section, close, candidate }) {
       body: (
         <>
           <FormField label="手机号码">
-            <TextInput value={candidate.phone} onChange={() => {}} />
+            <TextInput value={draft.phone} onChange={edit("phone")} />
           </FormField>
           <FormField label="手机状态">
             <SelectMenu
               label="选择状态"
-              value="可用"
+              value={draft.phoneStatus}
               options={["可用", "待核实", "已失效"]}
-              onChange={() => {}}
+              onChange={edit("phoneStatus")}
             />
           </FormField>
           <FormField label="邮箱">
-            <TextInput value={candidate.email} onChange={() => {}} />
+            <TextInput value={draft.email} onChange={edit("email")} />
           </FormField>
           <FormField label="邮箱状态">
             <SelectMenu
               label="选择状态"
-              value="已回复"
+              value={draft.emailStatus}
               options={["已回复", "可用", "待核实", "已失效"]}
-              onChange={() => {}}
+              onChange={edit("emailStatus")}
             />
           </FormField>
         </>
@@ -612,24 +649,24 @@ function CandidateSectionEditModal({ section, close, candidate }) {
         <>
           <FormField label="关键技能" span={2}>
             <TextArea
-              value="VLA、强化学习、机器人学习、模仿学习、真机部署、数据闭环、团队管理"
-              onChange={() => {}}
+              value={draft.skills}
+              onChange={edit("skills")}
               rows={4}
             />
           </FormField>
           <FormField label="行业标签">
             <SelectMenu
               label="选择行业"
-              value={["机器人", "人工智能"]}
+              value={draft.industries}
               options={["机器人", "人工智能", "自动驾驶", "智能硬件"]}
               multiple
-              onChange={() => {}}
+              onChange={edit("industries")}
             />
           </FormField>
           <FormField label="软性能力">
             <TextArea
-              value="能够在研究、工程和产品团队之间建立清晰的交付边界，愿意亲自解决关键技术问题。"
-              onChange={() => {}}
+              value={draft.soft_skills}
+              onChange={edit("soft_skills")}
               rows={4}
             />
           </FormField>
@@ -650,10 +687,8 @@ function CandidateSectionEditModal({ section, close, candidate }) {
           <Button onClick={close}>取消</Button>
           <Button
             tone="primary"
-            onClick={() => {
-              close();
-              notify(`${active?.title || "候选人资料"}已保存`);
-            }}
+            disabled={!candidate._canonical}
+            onClick={save}
           >
             保存修改
           </Button>
@@ -661,6 +696,7 @@ function CandidateSectionEditModal({ section, close, candidate }) {
       }
     >
       <div className="s4-form-grid">{active?.body}</div>
+      {error && <StateBanner tone="danger" title={error} />}
     </Modal>
   );
 }
@@ -678,17 +714,7 @@ function ProfileTab({
   const navigate = useNavigate();
   const notify = useToast();
   const [editSection, setEditSection] = useState(null);
-  const linksKey = `hunter-prototype-public-links:${candidate.id}`;
-  const [publicLinks, setPublicLinks] = useState(candidate.links);
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(linksKey) || "null");
-      if (saved && (!Array.isArray(saved) || !saved.every((link) => Array.isArray(link) && link.length === 3 && link.every((value) => typeof value === "string") && publicProfileUrl(link[1]))))
-        throw new Error("Invalid prototype links");
-      setPublicLinks(saved || candidate.links);
-    }
-    catch { setPublicLinks(candidate.links); }
-  }, [linksKey, candidate.links]);
+  const publicLinks = candidate.links;
   // Pending updates found by tasks stay in the candidate's own review (design review topic 14).
   const pending = pendingGroup(candidate?.id === "candidate-linhao" || !candidate?.id ? "candidate-linhao" : candidate.id);
   return (
@@ -801,7 +827,7 @@ function ProfileTab({
           </div>
         ) : null}
         <small className="s4-generated-meta">
-          上传简历时由 AI 生成 · 基于资料版本 v6 · 昨天 18:20
+          {candidate._canonical?.manual_fields.includes("summary") ? "用户维护的职业概览" : "已有职业概览"}
         </small>
       </FieldGroup>
       <FieldGroup
@@ -815,10 +841,10 @@ function ProfileTab({
         <DefinitionGrid
           items={[
             ["中文名", candidate.name],
-            ["英文名", candidate.englishName],
+            ["英文名", `${candidate.englishName || "未记录"}${candidate.nameEnSource ? `（${({ user: "用户维护", generated_pinyin: "根据中文名生成拼音", resume_original: "简历原文", legacy_unknown: "来源未确认" })[candidate.nameEnSource] || "来源未确认"}）` : ""}`],
             [
               "出生年份",
-              `${candidate.birthYear}（${new Date().getFullYear() - Number(candidate.birthYear)} 岁）`,
+              candidate.birthYear ? `${candidate.birthYear}（${new Date().getFullYear() - Number(candidate.birthYear)} 岁）` : "未记录",
             ],
             ["性别", candidate.gender],
             ["地点", candidate.location],
@@ -845,7 +871,7 @@ function ProfileTab({
             ["当前职位", candidate.title],
             ["工作年限", candidate.experience],
             ["最高教育", candidate.education],
-            ["职级", "技术总监 / 负责人"],
+            ["职级", candidate.level || "技术总监 / 负责人"],
           ]}
         />
       </FieldGroup>
@@ -873,7 +899,7 @@ function ProfileTab({
               </small>
             </span>
             <StatusBadge tone={candidate.phone ? "success" : "neutral"}>
-              {candidate.phone ? "可用" : "待补充"}
+              {candidate.phone ? candidate.phoneStatus || "可用" : "待补充"}
             </StatusBadge>
           </article>
           <article>
@@ -887,7 +913,7 @@ function ProfileTab({
               </small>
             </span>
             <StatusBadge tone={candidate.email ? "success" : "neutral"}>
-              {candidate.email ? "已回复" : "待补充"}
+              {candidate.email ? candidate.emailStatus || "已回复" : "待补充"}
             </StatusBadge>
           </article>
         </div>
@@ -907,26 +933,18 @@ function ProfileTab({
         <div className="s4-labeled-row">
           <b>关键技能</b>
           <TagList
-            items={[
-              "VLA",
-              "强化学习",
-              "机器人学习",
-              "模仿学习",
-              "真机部署",
-              "数据闭环",
-              "团队管理",
-            ]}
+            items={candidate.skills}
             tone="info"
           />
         </div>
         <div className="s4-labeled-row">
           <b>行业标签</b>
-          <TagList items={["机器人", "人工智能"]} />
+          <TagList items={candidate.industries || ["机器人", "人工智能"]} />
         </div>
         <div className="s4-labeled-row">
           <b>软性能力</b>
           <p>
-            能够在研究、工程和产品团队之间建立清晰的交付边界，愿意亲自解决关键技术问题。
+            {candidate.softSkills?.join("；") || "未记录"}
           </p>
         </div>
       </FieldGroup>
@@ -958,16 +976,18 @@ function ProfileTab({
           ))}
         </div>
       </FieldGroup>
-      <CandidateSectionEditModal
-        section={editSection === "links" ? null : editSection}
+      {editSection && editSection !== "links" ? <CandidateSectionEditModal
+        section={editSection}
         close={() => setEditSection(null)}
         candidate={candidate}
-      />
+      /> : null}
       {editSection === "links" ? <PublicProfileLinksEditor links={publicLinks} close={() => setEditSection(null)}
         onSave={(links) => {
-          try { localStorage.setItem(linksKey, JSON.stringify(links)); }
+          try { saveCandidateFieldsDemo(candidate.id, candidate._canonical?.revision, { links: links.map(([label, url, status]) => {
+            const old = candidate._canonical.fields.links.find(item => item.url === publicProfileUrl(url).href && (item.label || item.kind) === label);
+            return old || { label, url: publicProfileUrl(url).href, status: "user" };
+          }) }); }
           catch { notify("本地保存失败，链接未改变", "error"); return; }
-          setPublicLinks(links);
           setEditSection(null);
           notify("公开资料链接已保存");
         }} /> : null}
@@ -1048,8 +1068,11 @@ function CandidateAiStartModal({ open, close, onStart }) {
 
 function ExperienceTab({ candidate }) {
   const notify = useToast();
-  const [experienceModal, setExperienceModal] = useState(false);
+  const [experienceModal, setExperienceModal] = useState(null);
+  const experiences = candidate.experiences;
   const [recordModal, setRecordModal] = useState(null);
+  const projects = candidate.projects;
+  const openRecord = (kind, row = null) => setRecordModal({ kind, mode: row ? "edit" : "create", raw: row, candidateId: candidate.id, revision: candidate._canonical?.revision });
   return (
     <div className="s4-detail-stack">
       <FieldGroup
@@ -1058,15 +1081,16 @@ function ExperienceTab({ candidate }) {
           <Button
             size="sm"
             icon="plus"
-            onClick={() => setExperienceModal(true)}
+            disabled={!candidate._canonical}
+            onClick={() => setExperienceModal({ entry: null, revision: candidate._canonical.revision })}
           >
             添加经历
           </Button>
         }
       >
         <div className="s4-experience-list">
-          {candidate.experiences.map((item, index) => (
-            <article key={item.company}>
+          {experiences.map((item, index) => (
+            <article key={index}>
               <span className="s4-experience-time">{item.period}</span>
               <div>
                 <header>
@@ -1078,7 +1102,8 @@ function ExperienceTab({ candidate }) {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setExperienceModal(true)}
+                    disabled={!candidate._canonical}
+                    onClick={() => setExperienceModal({ entry: item, revision: candidate._canonical.revision })}
                   >
                     <Icon name="edit" />
                     编辑
@@ -1086,7 +1111,7 @@ function ExperienceTab({ candidate }) {
                 </header>
                 <AssetLongText value={item.detail} />
                 <footer>
-                  <StatusBadge tone="success">已关联正式公司</StatusBadge>
+                  <StatusBadge tone={item.companyId ? "success" : "neutral"}>{item.companyId ? "已关联正式公司" : "未关联"}</StatusBadge>
                   <small>{index === 0 ? "简历与用户确认" : "历史简历"}</small>
                 </footer>
               </div>
@@ -1100,16 +1125,15 @@ function ExperienceTab({ candidate }) {
           <Button
             size="sm"
             icon="plus"
-            onClick={() =>
-              setRecordModal({ kind: "education", mode: "create" })
-            }
+            disabled={!candidate._canonical}
+            onClick={() => openRecord("education")}
           >
             添加教育
           </Button>
         }
       >
         <div className="s4-simple-records">
-          {candidate.educationHistory.map(([school, degree, period]) => (
+          {candidate.educationHistory.map(([school, degree, period], index) => (
             <article key={school}>
               <i>
                 <Icon name="school" />
@@ -1122,13 +1146,8 @@ function ExperienceTab({ candidate }) {
               <button
                 type="button"
                 aria-label={`编辑${school}教育经历`}
-                onClick={() =>
-                  setRecordModal({
-                    kind: "education",
-                    mode: "edit",
-                    name: school,
-                  })
-                }
+                disabled={!candidate._canonical}
+                onClick={() => openRecord("education", candidate._canonical.education[index])}
               >
                 <Icon name="edit" />
               </button>
@@ -1142,28 +1161,28 @@ function ExperienceTab({ candidate }) {
           <Button
             size="sm"
             icon="plus"
-            onClick={() => setRecordModal({ kind: "project", mode: "create" })}
+            disabled={!candidate._canonical}
+            onClick={() => openRecord("project")}
           >
             添加项目
           </Button>
         }
       >
         <div className="s4-project-list">
-          {candidate.projects.map(([name, role, period, detail]) => (
+          {projects.map(([name, role, period, detail], index) => (
             <article key={name}>
               <header>
                 <span>
                   <b>{name}</b>
                   <small>
-                    {role} · {period}
+                    {[role, period].filter(Boolean).join(" · ") || "角色及时间未记录"}
                   </small>
                 </span>
                 <button
                   type="button"
                   aria-label={`编辑${name}项目经历`}
-                  onClick={() =>
-                    setRecordModal({ kind: "project", mode: "edit", name })
-                  }
+                  disabled={!candidate._canonical}
+                  onClick={() => openRecord("project", candidate._canonical.projects[index])}
                 >
                   <Icon name="edit" />
                 </button>
@@ -1173,15 +1192,20 @@ function ExperienceTab({ candidate }) {
           ))}
         </div>
       </FieldGroup>
-      <ExperienceModal
-        open={experienceModal}
-        close={() => setExperienceModal(false)}
-        onSave={() => {
-          setExperienceModal(false);
+      {experienceModal && <CandidateExperienceModal
+        entry={experienceModal.entry}
+        close={() => setExperienceModal(null)}
+        onSave={(entry) => {
+          const old = experienceModal.entry || {}, patch = {};
+          const keys = { company: "company_name", companyId: "company_id", title: "title", department: "department_text", teamSize: "team_size", detail: "description" };
+          for (const [key, field] of Object.entries(keys)) if (!experienceModal.entry || entry[key] !== old[key]) patch[field] = entry[key] ?? null;
+          if (!experienceModal.entry || entry.period !== old.period) Object.assign(patch, changedDemoMonthRange(entry.period), { is_current: entry.period?.endsWith("至今") || false });
+          saveCandidateRecordDemo(candidate.id, experienceModal.revision, "experiences", old.id, patch);
+          setExperienceModal(null);
           notify("工作经历已保存");
         }}
-      />
-      <CandidateRecordModal
+      />}
+      {recordModal && <CandidateRecordModal
         config={recordModal}
         close={() => setRecordModal(null)}
         onSave={() => {
@@ -1192,7 +1216,7 @@ function ExperienceTab({ candidate }) {
           );
           setRecordModal(null);
         }}
-      />
+      />}
     </div>
   );
 }
@@ -1200,17 +1224,30 @@ function ExperienceTab({ candidate }) {
 function CandidateRecordModal({ config, close, onSave }) {
   const isEducation = config?.kind === "education";
   const isEdit = config?.mode === "edit";
+  const [draft, setDraft] = useState(() => ({ name: config.raw?.name ?? "", role: config.raw?.role ?? "", description: config.raw?.description ?? "", school_name: config.raw?.school_name ?? "", degree: resumeReviewDegree(config.raw?.degree) ?? "", major: config.raw?.major ?? "", period: config.raw ? resumeReviewPeriod(config.raw) : "" }));
+  const [dirty, setDirty] = useState([]);
+  const [error, setError] = useState("");
+  const edit = key => value => { setDraft(current => ({ ...current, [key]: value })); setDirty(current => current.includes(key) ? current : [...current, key]); setError(""); };
+  const save = () => {
+    if (isEducation ? !draft.school_name.trim() || !draft.degree : !draft.name.trim()) { setError(isEducation ? "请填写学校和学历。" : "请输入项目名称。"); return; }
+    try {
+      const patch = {}, fields = isEducation ? ["school_name", "degree", "major"] : ["name", "role", "description"];
+      for (const key of fields) if (!isEdit || dirty.includes(key)) patch[key] = key === "degree" ? ({ 博士: "doctor", 硕士: "master", 本科: "bachelor", 大专: "associate", 专科: "associate" })[draft[key]] || draft[key] : draft[key] || (key === "description" ? null : "");
+      if (!isEdit || dirty.includes("period")) Object.assign(patch, changedDemoMonthRange(draft.period));
+      saveCandidateRecordDemo(config.candidateId, config.revision, isEducation ? "education" : "projects", config.raw?.id, patch); onSave();
+    } catch (e) { setError(e.message || "未能保存，请保留当前输入后重试。"); }
+  };
   return (
     <Modal
       open={Boolean(config)}
       close={close}
       size="lg"
       title={`${isEdit ? "编辑" : "添加"}${isEducation ? "教育经历" : "项目经历"}`}
-      description="该记录会独立保存，并保留后续变化历史"
+      description={isEducation ? "保存到当前候选人的教育经历。" : "保存到当前候选人的项目经历。"}
       footer={
         <>
           <Button onClick={close}>取消</Button>
-          <Button tone="primary" onClick={onSave}>
+          <Button tone="primary" onClick={save}>
             保存记录
           </Button>
         </>
@@ -1221,27 +1258,27 @@ function CandidateRecordModal({ config, close, onSave }) {
           <>
             <FormField label="学校" required>
               <TextInput
-                value={config?.name || "上海交通大学"}
-                onChange={() => {}}
+                value={draft.school_name}
+                onChange={edit("school_name")}
               />
             </FormField>
             <FormField label="学历" required>
               <SelectMenu
                 label="选择学历"
-                value="硕士"
-                options={["博士", "硕士", "本科", "大专"]}
-                onChange={() => {}}
+                value={draft.degree}
+                options={[...new Set(["博士", "硕士", "本科", "大专", ...[resumeReviewDegree(config.raw?.degree), draft.degree].filter(Boolean)])]}
+                onChange={edit("degree")}
               />
             </FormField>
             <FormField label="专业">
-              <TextInput value="控制科学与工程" onChange={() => {}} />
+              <TextInput value={draft.major} onChange={edit("major")} />
             </FormField>
             <FormField label="起止时间">
               <DatePicker
                 label="选择起止时间"
                 mode="month-range"
-                value="2010.09 - 2013.06"
-                onChange={() => {}}
+                value={draft.period}
+                onChange={edit("period")}
               />
             </FormField>
           </>
@@ -1249,31 +1286,32 @@ function CandidateRecordModal({ config, close, onSave }) {
           <>
             <FormField label="项目名称" required>
               <TextInput
-                value={config?.name || "多任务机器人操作策略平台"}
-                onChange={() => {}}
+                value={draft.name}
+                onChange={edit("name")}
               />
             </FormField>
             <FormField label="项目角色">
-              <TextInput value="项目负责人" onChange={() => {}} />
+              <TextInput value={draft.role} onChange={edit("role")} />
             </FormField>
             <FormField label="起止时间">
               <DatePicker
                 label="选择起止时间"
                 mode="month-range"
-                value="2023.01 - 2025.12"
-                onChange={() => {}}
+                value={draft.period}
+                onChange={edit("period")}
               />
             </FormField>
-            <FormField label="项目描述" required span={2}>
+            <FormField label="项目描述" span={2}>
               <TextArea
-                value="负责从数据采集、策略训练到真机评测的完整闭环，推动多任务策略在客户现场稳定运行。"
-                onChange={() => {}}
+                value={draft.description}
+                onChange={edit("description")}
                 rows={6}
               />
             </FormField>
           </>
         )}
       </div>
+      {error && <p className="s4-file-error" role="alert">{error}</p>}
     </Modal>
   );
 }
@@ -1344,7 +1382,23 @@ function FilesTab({ candidate }) {
   const notify = useToast();
   // 产品决策 2026-11-22：简历和其他文件的“预览”在新标签页打开。
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [otherUploadOpen, setOtherUploadOpen] = useState(false);
   const [changesOpen, setChangesOpen] = useState(false);
+  const [uploadFiles, setUploadFiles] = useState([]);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const resumes = [...candidate.resumes.map(([name, , time, , size, isCurrent]) => ({ id: `seed:${name}`, name, time, size, isCurrent, seed: true })), ...candidateAddedResumes(candidate.id)];
+  const [currentResume, setCurrentResume] = useState(() => {
+    return candidateCurrentResume(candidate.id) || resumes.find((item) => item.isCurrent === true)?.id || null;
+  });
+  const upload = async () => {
+    if (uploadBusy) return;
+    if (uploadFiles.length !== 1 || !/\.(pdf|docx)$/i.test(uploadFiles[0].name) || uploadFiles[0].size > 20 * 1024 * 1024) { setUploadError("请选择一份不超过20 MB的PDF或DOCX简历。"); return; }
+    setUploadBusy(true); setUploadError("");
+    try { const job = await createResumeUpdateDemo(candidate, uploadFiles[0]); navigate(`/reviews/resume/${candidate.id}?job=${job.id}`); }
+    catch { setUploadError("未能保存本次上传，请保留文件后重试。"); }
+    finally { setUploadBusy(false); }
+  };
   return (
     <div className="s4-detail-stack">
       <StateBanner
@@ -1367,34 +1421,34 @@ function FilesTab({ candidate }) {
         }
       >
         <div className="s4-file-list">
-          {candidate.resumes.map(
-            ([name, version, time, status, size], index) => (
-              <article key={name}>
+          {resumes.map(
+            (file) => (
+              <article key={file.id}>
                 <i>
                   <Icon name="file" />
                 </i>
                 <span>
-                  <b>{name}</b>
+                  <b>{file.name}</b>
                   <small>
-                    {version} · {time} · {size}
+                    {file.time} · {file.size}
                   </small>
                 </span>
-                <StatusBadge tone="success">{status}</StatusBadge>
+                <StatusBadge tone={currentResume === file.id ? "success" : "neutral"}>{currentResume === file.id ? "当前简历" : "已保存"}</StatusBadge>
                 <div>
-                  <button type="button" onClick={() => openFilePreview({ name, type: "简历", source: `${candidate.name} · 简历版本` })}>
+                  <button type="button" onClick={() => openFilePreview({ id: file.seed ? undefined : file.id, name: file.name, type: "简历", source: `${candidate.name} · 简历版本` })}>
                     预览
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      notify(
-                        index
-                          ? "该版本已恢复为当前简历，并形成新的变化记录"
-                          : "已经是当前简历",
-                      )
-                    }
+                    onClick={() => {
+                      if (currentResume === file.id) { notify("已经是当前原件"); return; }
+                      try { selectCandidateCurrentResume(candidate.id, file.id); }
+                      catch { notify("未能保存当前原件选择，请重试", "error"); return; }
+                      setCurrentResume(file.id);
+                      notify("已设为当前原件，正式资料未改变。");
+                    }}
                   >
-                    {index ? "恢复" : "当前"}
+                    {currentResume === file.id ? "当前" : "设为当前原件"}
                   </button>
                 </div>
               </article>
@@ -1406,7 +1460,7 @@ function FilesTab({ candidate }) {
         title="其他文件"
         description="作品集、证明、推荐材料和沟通附件与简历版本分开。"
         action={
-          <Button size="sm" icon="plus" onClick={() => setUploadOpen(true)}>
+          <Button size="sm" icon="plus" onClick={() => setOtherUploadOpen(true)}>
             添加文件
           </Button>
         }
@@ -1443,16 +1497,39 @@ function FilesTab({ candidate }) {
       <Modal
         open={uploadOpen}
         close={() => setUploadOpen(false)}
+        closeDisabled={uploadBusy}
+        size="lg"
+        title="上传新简历"
+        description="形成待审核资料，确认前不修改正式字段或当前原件。"
+        footer={
+          <>
+            <Button disabled={uploadBusy} onClick={() => setUploadOpen(false)}>取消</Button>
+            <Button
+              tone="primary"
+              disabled={uploadBusy || !uploadFiles.length}
+              onClick={upload}
+            >
+              {uploadBusy ? "正在准备审核" : "上传并解析"}
+            </Button>
+          </>
+        }
+      >
+        <p className="s4-prototype-note">【原型说明，正式实现不展示】所选文件只在本机保存，使用虚构解析结果演示审核；不会实际调用模型。</p>
+        <FileDrop files={uploadFiles} onFiles={(files) => { setUploadFiles(files); setUploadError(""); }} multiple={false} accept="PDF、DOCX" sizeLabel="20MB" disabled={uploadBusy} error={uploadError} />
+      </Modal>
+      <Modal
+        open={otherUploadOpen}
+        close={() => setOtherUploadOpen(false)}
         size="lg"
         title="上传候选人文件"
         description="系统会先判断文件类型，再决定是否进入简历解析"
         footer={
           <>
-            <Button onClick={() => setUploadOpen(false)}>取消</Button>
+            <Button onClick={() => setOtherUploadOpen(false)}>取消</Button>
             <Button
               tone="primary"
               onClick={() => {
-                setUploadOpen(false);
+                setOtherUploadOpen(false);
                 notify("文件已上传，正在解析并比较变化", "info");
               }}
             >
@@ -1851,15 +1928,16 @@ function MatchingTab({ onRematch, refreshing, candidate }) {
   );
 }
 
-function CandidateAcademicRelationsTable({ mode }) {
+function CandidateAcademicRelationsTable({ mode, candidateId }) {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [claimDetails, setClaimDetails] = useState(null);
   const pageSize = 8;
   const source =
     mode === "collaborators"
       ? candidateAcademicCollaborators
-      : candidateAcademicOutcomes;
+      : [...(candidateProfileOverrides(candidateId).resumeDeclarations || []).map((item, index) => ({ id: `demo-adopted:${item.item_key || index}`, type: "论文线索", title: item.title || "", rawCitation: item.raw_citation, institution: "未记录", relation: "简历声明（未核实）", updatedAt: "未记录", source: "本次采纳的虚构原型简历" })), ...candidateResumeClaims, ...candidateAcademicOutcomes];
   const filtered = useMemo(
     () =>
       source.filter((item) => {
@@ -1873,7 +1951,7 @@ function CandidateAcademicRelationsTable({ mode }) {
                 item.workName,
                 item.institution,
               ]
-            : [item.title, item.type, item.institution, item.relation]
+            : [item.title, item.rawCitation, item.type, item.institution, item.relation]
           )
             .join(" ")
             .toLowerCase()
@@ -1904,7 +1982,7 @@ function CandidateAcademicRelationsTable({ mode }) {
           />
         </div>
         <span className="s4-table-count">
-          {mode === "collaborators" ? "28 位合作人" : "48 项学术成果"}
+          {filtered.length} {mode === "collaborators" ? "位合作人" : "项学术成果与声明"}
         </span>
       </div>
       <div className="s4-large-relations-scroll">
@@ -1963,9 +2041,7 @@ function CandidateAcademicRelationsTable({ mode }) {
                       </StatusBadge>
                     </td>
                     <td>
-                      <TooltipText tip={item.title} clampLines={2}>
-                        {item.title}
-                      </TooltipText>
+                      {item.rawCitation ? <AssetLongText value={item.rawCitation} /> : <TooltipText tip={item.title} clampLines={2}>{item.title}</TooltipText>}
                     </td>
                     <td>{item.institution}</td>
                     <td>{item.relation}</td>
@@ -1973,7 +2049,7 @@ function CandidateAcademicRelationsTable({ mode }) {
                   </>
                 )}
                 <td>
-                  {item.path ? (
+                  {item.rawCitation ? <Button size="xs" onClick={() => setClaimDetails(item)}>查看原文与来源</Button> : item.path ? (
                     <Button size="xs" onClick={() => navigate(item.path)}>
                       打开详情
                     </Button>
@@ -1992,6 +2068,10 @@ function CandidateAcademicRelationsTable({ mode }) {
         pageSize={pageSize}
         onChange={setPage}
       />
+      <Modal open={Boolean(claimDetails)} close={() => setClaimDetails(null)} title="简历论文声明" description={claimDetails?.source} footer={<Button onClick={() => setClaimDetails(null)}>关闭</Button>}>
+        <StatusBadge tone="neutral">简历声明，未外部核实</StatusBadge>
+        <AssetLongText value={claimDetails?.rawCitation || ""} />
+      </Modal>
     </div>
   );
 }
@@ -2181,7 +2261,7 @@ function ContactPathTab() {
   );
 }
 
-function RelationsTab({ processingRecords, onOpenProcessing }) {
+function RelationsTab({ processingRecords, onOpenProcessing, candidateId }) {
   const navigate = useNavigate();
   const [relationView, setRelationView] = useState("employment");
   const runningRecord = processingRecords.find(
@@ -2270,7 +2350,7 @@ function RelationsTab({ processingRecords, onOpenProcessing }) {
             {relationView === "employment" ? (
               <CandidateEmploymentRelationsTable />
             ) : (
-              <CandidateAcademicRelationsTable mode={relationView} />
+              <CandidateAcademicRelationsTable mode={relationView} candidateId={candidateId} />
             )}
           </section>
         </div>
@@ -2349,11 +2429,22 @@ export function CandidateDetailPage() {
   const aiPanel = params.get("panel") || "";
   const aiTimerRef = useRef(null);
   const linkedCandidate = location.state?.candidate;
-  const candidate = linkedCandidate
+  const baseCandidate = linkedCandidate
     ? { ...candidateDetail, ...linkedCandidate }
     : candidateId === candidateDetail.id || candidateId === "candidate-linhao"
       ? candidateDetail
       : candidates.find((item) => item.id === candidateId);
+  const [, setFactsEpoch] = useState(0);
+  const [factsError, setFactsError] = useState("");
+  useEffect(() => {
+    const changed = () => setFactsEpoch(value => value + 1);
+    window.addEventListener("hunter-demo-candidate-changed", changed);
+    setFactsError("");
+    try { if (baseCandidate) initializeCandidateDemo(linkedCandidate || baseCandidate); }
+    catch (e) { setFactsError(e.message); }
+    return () => window.removeEventListener("hunter-demo-candidate-changed", changed);
+  }, [baseCandidate?.id]);
+  const candidate = baseCandidate ? { ...baseCandidate, ...candidateProfileOverrides(baseCandidate.id) } : null;
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [rematchOpen, setRematchOpen] = useState(false);
   const [favoriteOpen, setFavoriteOpen] = useState(false);
@@ -2426,6 +2517,7 @@ export function CandidateDetailPage() {
     return (
       <NotFoundState label="候选人" onBack={() => navigate("/candidates")} />
     );
+  if (factsError === "演示资料读取失败，原会话未改变。" || candidate._canonicalError === "演示资料读取失败，原会话未改变。") return <StateBanner tone="danger" title="演示资料读取失败，原会话未改变。" action={<Button onClick={() => window.location.reload()}>重新读取</Button>} />;
   if (state === "loading")
     return (
       <div className="s4-detail-loading" aria-label="候选人详情正在加载">
@@ -2493,6 +2585,7 @@ export function CandidateDetailPage() {
     processingRecords[0];
   return (
     <div className="s4-detail-page">
+      {(factsError || candidate._canonicalError) && <StateBanner tone="warning" title={factsError || candidate._canonicalError} />}
       {state === "limited" ? (
         <StateBanner
           tone="warning"
@@ -2625,9 +2718,9 @@ export function CandidateDetailPage() {
         />
       ) : null}
       {tab === "experience" ? (
-        <ExperienceTab candidate={candidateDetail} />
+        <ExperienceTab key={candidate.id} candidate={{ ...candidateDetail, ...candidate }} />
       ) : null}
-      {tab === "files" ? <FilesTab candidate={candidateDetail} /> : null}
+      {tab === "files" ? <FilesTab key={candidate.id} candidate={{ ...candidateDetail, ...candidate }} /> : null}
       {tab === "timeline" ? <TimelineTab candidate={candidateDetail} /> : null}
       {tab === "matching" ? (
         <MatchingTab
@@ -2638,6 +2731,7 @@ export function CandidateDetailPage() {
       ) : null}
       {tab === "relations" ? (
         <RelationsTab
+          candidateId={candidate.id}
           processingRecords={processingRecords}
           onOpenProcessing={(record) =>
             updateQuery({ panel: "details", process: record.id })

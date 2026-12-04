@@ -8,6 +8,7 @@ import { Dashboard, NotActivatedPage } from "./stage1/Dashboard";
 import { ReviewPage } from "./stage1/ReviewPage";
 import { Stage1Shell } from "./stage1/Stage1Shell";
 import { FilePreviewPage } from "./stage4/FilePreviewPage";
+import { CandidateResumeUpdateReview } from "./stage4/CandidateResumeUpdateReview";
 import { TaskHeaderControlsProvider } from "./stage2/TaskWorkspaceControls";
 import { TaskFeedbackProvider } from "./stage2/TaskFeedback";
 import { NewWork } from "./stage2/NewWork";
@@ -170,6 +171,7 @@ export default function App() {
           path="/reviews/fields/:candidateId"
           element={<FieldChangeReviewPage />}
         />
+        <Route path="/reviews/resume/:candidateId" element={<CandidateResumeUpdateReview />} />
         <Route path="/sources/:candidateId" element={<SourceEvidencePage />} />
         <Route path="/data/imports" element={<ImportsPage />} />
         <Route path="/data/exports" element={<ExportsPage />} />

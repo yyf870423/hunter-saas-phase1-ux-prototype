@@ -1564,11 +1564,13 @@ export function FileDrop({
   error,
   maxFiles,
   sizeLabel = "50 MB",
+  disabled = false,
 }) {
   const inputRef = useRef(null);
   const [limitError, setLimitError] = useState("");
   // 产品决策 2026-11-22：候选人批量导入单次最多 100 份；超出时提示分批，不静默丢弃。
   const takeFiles = (next) => {
+    if (disabled) return;
     if (maxFiles && next.length > maxFiles) {
       setLimitError(`单次最多上传 ${maxFiles} 份，本次选择了 ${next.length} 份，请分批上传。`);
       return;
@@ -1582,10 +1584,12 @@ export function FileDrop({
       <button
         type="button"
         className={`s4-file-drop ${shownError ? "has-error" : ""}`}
+        disabled={disabled}
         onClick={() => inputRef.current?.click()}
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
+          if (disabled) return;
           const dropped = Array.from(event.dataTransfer.files || []);
           takeFiles(multiple ? dropped : dropped.slice(0, 1));
         }}
@@ -1604,6 +1608,7 @@ export function FileDrop({
         type="file"
         multiple={multiple}
         hidden
+        disabled={disabled}
         onChange={(event) => {
           takeFiles(Array.from(event.target.files || []));
           event.target.value = "";
@@ -1620,6 +1625,7 @@ export function FileDrop({
               <button
                 type="button"
                 aria-label={`移除 ${file.name || file}`}
+                disabled={disabled}
                 onClick={() => onFiles(files.filter((item) => item !== file))}
               >
                 <Icon name="close" />
