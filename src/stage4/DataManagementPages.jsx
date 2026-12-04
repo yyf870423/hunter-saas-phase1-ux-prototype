@@ -985,8 +985,7 @@ export function RecycleBinPage() {
       <Modal
         open={Boolean(deleteTarget)}
         close={() => setDeleteTarget(null)}
-        title={deleteTarget?.recordKind ? `永久删除${deleteTarget.type}` : "永久删除"}
-        description={cleanup ? "清理已受理，不能取消或恢复原记录" : "此操作无法撤销"}
+        title="永久删除"
         footer={
           <>
             <Button onClick={() => setDeleteTarget(null)}>{cleanup ? "关闭" : "取消"}</Button>
@@ -1036,36 +1035,7 @@ export function RecycleBinPage() {
               : cleanup.status === "failed" ? "附件暂时无法清理。原记录不能恢复，可重试同一次清理。"
               : "暂时无法确认是否完成，请先核对本次清理结果，不要重复提交永久删除。"}
           />
-        ) : null}
-        <div className="s4-delete-impact">
-          <Icon name="warning" />
-          <span>
-            {deleteTarget?.recordKind ? (
-              <>
-                <b>将永久删除这条记录，无法恢复</b>
-                <p>所属{deleteTarget.recordKind === "candidate_communication" ? "候选人" : "岗位"}：{deleteTarget.parentName}</p>
-                <p>记录：{deleteTarget.name}</p>
-                <p>正文、编辑历史和本记录的附件将不可恢复。所属候选人或岗位、其他记录不会删除；其他记录仍在使用的共享附件会保留。</p>
-                <p>已独立生成的面试指南和任务结果不会随本记录删除。</p>
-              </>
-            ) : (
-              <>
-                <b>将永久清理资产和专属文件</b>
-                <p>其他独立资产不会删除，相关页面显示“对象已删除”。</p>
-              </>
-            )}
-            {["候选人", "公司联系人", "联系人"].includes(deleteTarget?.type) ? (
-              <p>
-                这是代表真实的人的资产：资料版本和文件（简历、附件）会删除；任务对话和运行记录里关于这个人的姓名、联系方式、简历摘录会换成“已删除的{deleteTarget?.type === "候选人" ? "候选人" : "联系人"}”；知识图谱里的节点和连线保留，只解除关联。
-              </p>
-            ) : null}
-            {deleteTarget?.type === "公司" ? (
-              <p>
-                和公司一起进回收站的联系人也会一并永久删除，按同样的规则清理：联系人的资料和文件删除；任务对话和运行记录里关于他们的姓名、联系方式换成“已删除的联系人”；知识图谱节点保留，只解除关联。
-              </p>
-            ) : null}
-          </span>
-        </div>
+        ) : <p className="s1-modal-copy">删除后无法恢复。</p>}
       </Modal>
     </div>
   );

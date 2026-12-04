@@ -17,8 +17,8 @@ for (const width of [1559, 390]) {
     await expect(candidate).toBeVisible();
     await candidate.getByRole("button", { name: "永久删除", exact: true }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog).toContainText("所属候选人：林昊");
-    await expect(dialog).toContainText("正文、编辑历史和本记录的附件将不可恢复");
+    await expect(dialog.getByRole("heading", { name: "永久删除", exact: true })).toBeVisible();
+    await expect(dialog.locator(".s1-modal-body")).toHaveText("删除后无法恢复。");
     await expect(dialog).not.toContainText("姓名、联系方式、简历摘录");
     await page.screenshot({ path: test.info().outputPath(`candidate-${width}.png`), animations: "disabled" });
     await dialog.getByRole("button", { name: "取消", exact: true }).click();
@@ -30,8 +30,7 @@ for (const width of [1559, 390]) {
     await expect(candidate).toHaveCount(0);
     await expect(position).toBeVisible();
     await position.getByRole("button", { name: "永久删除", exact: true }).click();
-    await expect(dialog).toContainText("所属岗位：具身智能 VLA 算法负责人");
-    await expect(dialog).toContainText("其他记录仍在使用的共享附件会保留");
+    await expect(dialog.locator(".s1-modal-body")).toHaveText("删除后无法恢复。");
     await expect(page.locator(".s1-modal")).toBeVisible();
     await page.screenshot({ path: test.info().outputPath(`position-${width}.png`), animations: "disabled" });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
