@@ -62,7 +62,6 @@
 .s2-research-context .s1-button { flex-shrink: 0; }
 .s2-research-working { color: var(--s1-muted); font-size: 13px; }
 .s2-task-reading-workspace .s2-composer-wrap { padding: 10px 22px 18px; border-top: 1px solid var(--s1-line); background: var(--s1-surface); }
-.s2-task-reading-workspace .s2-markdown-table { display: block; overflow-x: auto; }
 .s2-task-reading-workspace .s2-markdown-table th, .s2-task-reading-workspace .s2-markdown-table td { min-width: 110px; }
 .s2-task-reading-workspace .s2-task-detail-layout, .s2-task-reading-workspace .s2-task-conversation { display: contents; }
 .s2-task-reading-workspace .s2-task-timeline { width: 100%; min-height: 0; padding: 24px; margin: 0; }

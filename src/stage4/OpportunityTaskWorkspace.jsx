@@ -4,7 +4,7 @@ import { Icon } from "../components/Icon";
 import { Composer, HunterReply, TaskActivity, UserMessage } from "../stage2/automation-ui";
 import { TaskAreaNav } from "../stage2/TaskAreaNav";
 import { workItems } from "../stage2/data";
-import { Button, DataTable, DefinitionGrid, FieldGroup, Modal, StateBanner, StatusBadge, TagList } from "./asset-ui";
+import { Button, DataTable, DefinitionGrid, FieldGroup, Modal, StateBanner, TagList } from "./asset-ui";
 import { candidates } from "./data";
 import { displayDateTime, useOpportunityAction } from "./OpportunityComponents";
 import { OpportunityFiles } from "./OpportunityFiles";
@@ -20,6 +20,8 @@ import { TaskResultReader } from "../stage2/TaskResultReader";
 import { InspectionPanel } from "../stage2/ReviewWorkspace";
 import { executionApprovalKey, TaskExecutionApproval } from "../stage2/TaskExecutionApproval";
 import { validateOpportunity, validatePosition } from "./opportunity-domain";
+import { useTaskPresentation } from "../stage2/task-presentation-store";
+import { TaskInputBadge, useTaskInputReminder } from "../stage2/TaskInputBadge";
 
 export function TaskOpportunityFollowup({ task, hasUnsentChanges = false }) {
   const state = useOpportunityState();
@@ -105,8 +107,10 @@ export function SingleAssetTaskSummary({ task, askConfirmation = true, confirmat
 }
 
 export function OpportunityTaskWorkspace({ taskId }) {
+  const presentation = useTaskPresentation();
   const state = useOpportunityState();
   const task = state.tasks.find((item) => item.id === taskId);
+  useTaskInputReminder(taskId, task?.status === "等待用户");
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [value, setValue] = useState(params.get("input") || "");
@@ -198,7 +202,7 @@ export function OpportunityTaskWorkspace({ taskId }) {
     { id: "write", title: "核对本版范围与正式结果", status: task.phase === "input" ? "pending" : task.results.length ? "done" : "waiting-user" }];
   return <TaskReadingWorkspace taskId={task.id} onOutputBusyChange={setOutputBusy} inspection={Boolean(inspection)} result={inspection ? <InspectionPanel item={inspection} onClose={() => setInspection(null)} /> : resultOpen ? <TaskResultReader title="人选结果" version={task.positionVersion} rows={candidates.map(candidate => ({ id: candidate.id, title: candidate.name, subtitle: `${candidate.company} · ${candidate.title}`, details: { 已有技能: candidate.skills.join("、"), 所在地: candidate.location, 评分与证据: "当前样例未提供任务初筛分或独立证据，不能据此断言已核实。" }, href: `#/candidates/${candidate.id}` }))} onClose={() => setResultOpen(false)} /> : null} header={<><TaskAreaNav value="tasks" />
       <header className="s2-detail-header"><button type="button" onClick={() => navigate("/tasks")}><Icon name="chevronLeft" />返回全部任务</button>
-        <div><h1>{task.title}</h1><p>{opportunity?.title || sourcePosition?.name || "招聘需求处理"}</p></div><StatusBadge tone={task.phase === "result" ? "success" : "warning"}>{task.status}</StatusBadge></header></>}>
+        <div><h1>{presentation[taskId]?.title || task.title}</h1><p>{opportunity?.title || sourcePosition?.name || "招聘需求处理"}</p></div><TaskInputBadge needsInput={task.status === "等待用户"} /></header></>}>
       <div className="s2-task-detail-layout"><section className="s2-task-conversation"><TaskTimeline className="s2-task-timeline" ref={timelineRef}>
         <p>【原型说明，正式实现不展示】使用本地输入与显式字段演示资料整理；未调用生产 Agent，不读取外部邮箱或发送邮件。</p>
         {task.source?.kind === "signal" ? <HunterReply markdown={"[查看来源洞察](#/signals?signal=" + encodeURIComponent(task.source.id) + ")"} /> : null}

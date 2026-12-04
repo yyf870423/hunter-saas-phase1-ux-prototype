@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { periodicOverridesKey, periodicRunsKey, readPeriodicDrafts, readPeriodicOverrides, readPeriodicRuns } from "./periodic-draft";
+import { parseScheduleRule, schedulePreviewLabel } from "./schedule-rule";
+import { PeriodicResumeDecision } from "./PeriodicResumeDecision";
+import { InitialPeriodicPlan } from "./InitialPeriodicPlan";
+import { PeriodicTaskHistory } from "./PeriodicTaskHistory";
+import "./periodic-task-history.css";
+import { resumePreviewDemo } from "./periodic-resume-demo";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import {
@@ -12,7 +18,7 @@ import {
   StatusBadge,
   useToast,
 } from "../stage1/ui";
-import { DatePicker, SelectMenu } from "../stage4/asset-ui";
+import { StateBanner } from "../stage4/asset-ui";
 import {
   Composer,
   DecisionRequest,
@@ -38,6 +44,7 @@ import {
 } from "./signal-handling";
 
 const timeRangeOptions = [
+  "全部时间",
   "近一天",
   "近三天",
   "近一周",
@@ -55,6 +62,7 @@ const rangeDays = {
 };
 
 function runInTimeRange(run, range, customStart, customEnd) {
+  if (range === "全部时间") return true;
   const runDate = new Date(`${run.startedAtDate}T12:00:00+08:00`);
   if (range === "自定义") {
     const start = customStart
@@ -118,13 +126,14 @@ const periodicTasks = [
   },
   {
     id: "periodic-candidate-change",
-    title: "每两周核验收藏夹“重点候选人”的公开变化",
+    title: "按周期核验收藏夹“重点候选人”的公开变化",
     prompt:
       "跟进范围：收藏夹“重点候选人”（当前 36 人）。核验公开任职、成果和团队变化，只保留有证据、值得猎头注意的变化。",
     scenarios: ["候选人", "洞察发现"],
-    schedule: "每两周周五 17:00",
+    schedule: "每周一、周三、周五 09:00",
+    scheduleRule: { version: 1, frequency: "weekly", timezone: "Asia/Shanghai", hour: 9, minute: 0, weekdays: [1, 3, 5], monthdays: [] },
     nextRun: "已暂停",
-    lastRun: "8 月 28 日 17:00",
+    lastRun: "8 月 31 日 09:00",
     status: "已暂停",
     tone: "neutral",
     destination: "影响进行中任务、需要你决定的发现进洞察中心；资料变化放进各候选人的待审核，由你确认后才写入",
@@ -343,7 +352,7 @@ function StateView({ state, onReset }) {
   );
 }
 
-function PeriodicTaskDetail({ task, runs, onRun, onToggle, onDelete, onBack }) {
+function PeriodicTaskDetail({ task, runs, onRun, onToggle, onDelete, onBack, onOpenInitialPlan, onOpenHistory, onOpenRun }) {
   const navigate = useNavigate();
   return (
     <aside className="s2-periodic-detail">
@@ -357,13 +366,7 @@ function PeriodicTaskDetail({ task, runs, onRun, onToggle, onDelete, onBack }) {
       </button>
       <header>
         <div>
-          <small>周期性任务</small>
           <h2>{task.title}</h2>
-          <div className="s2-periodic-scenarios">
-            {task.scenarios.map((scenario) => (
-              <span key={scenario}>{scenario}</span>
-            ))}
-          </div>
         </div>
         <StatusBadge tone={task.tone}>{task.status}</StatusBadge>
       </header>
@@ -411,11 +414,15 @@ function PeriodicTaskDetail({ task, runs, onRun, onToggle, onDelete, onBack }) {
             >
               调整任务
             </Button>
+            <Button tone="secondary" icon="clock" onClick={onOpenHistory}>
+              运行记录（{runs.filter(run => run.taskId === task.id).length}）
+            </Button>
             <Button tone="ghost" icon="trash" onClick={onDelete}>
               删除
             </Button>
           </>
         )}
+        {task.system ? <Button tone="secondary" icon="clock" onClick={onOpenHistory}>运行记录（{runs.filter(run => run.taskId === task.id).length}）</Button> : null}
       </div>
       {task.system ? (
         <p className="s2-periodic-system-note">
@@ -428,17 +435,20 @@ function PeriodicTaskDetail({ task, runs, onRun, onToggle, onDelete, onBack }) {
           <p>{task.prompt}</p>
         </section>
         <section>
-          <h3>结果去向</h3>
-          <p>{task.destination}</p>
-        </section>
-        <section>
           <h3>连续记忆</h3>
           <p>{task.memory}</p>
           <small>失败或停止的运行不会覆盖上一次成功记忆。</small>
         </section>
         <section>
-          <h3>最近运行</h3>
+          <div className="s2-task-runs-heading">
+            <h3>运行记录<small>{runs.filter(run => run.taskId === task.id).length} 条</small></h3>
+            <Button size="sm" tone="ghost" icon="clock" onClick={onOpenHistory}>查看全部</Button>
+          </div>
           <div className="s2-periodic-recent-runs">
+            {task.awaitingInitialPlan ? <button type="button" onClick={onOpenInitialPlan}>
+              <span><b>首轮计划待确认</b><small>尚未产生运行记录，确认后才开始执行。</small></span>
+              <Icon name="chevronRight" />
+            </button> : null}
             {runs
               .filter((run) => run.taskId === task.id)
               .slice(0, 3)
@@ -446,9 +456,7 @@ function PeriodicTaskDetail({ task, runs, onRun, onToggle, onDelete, onBack }) {
                 <button
                   type="button"
                   key={run.id}
-                  onClick={() =>
-                    navigate(`/tasks/periodic?view=runs&run=${run.id}`)
-                  }
+                  onClick={() => onOpenRun(run)}
                 >
                   <span>
                     <b>{run.status}</b>
@@ -548,15 +556,16 @@ function RunDetail({ run, runs, onBack, onUpdate }) {
   const [composer, setComposer] = useState("");
   const [attachments, setAttachments] = useState([]);
   const authMode = run.authMode || "confirm";
+  const readOnly = run.readOnly === true || ["已完成", "无变化", "部分完成", "补跑完成", "已停止", "失败"].includes(run.status);
   const [identityChoice, setIdentityChoice] = useState(null);
   const [, setHandledVersion] = useState(0);
   const notify = useToast();
   const rounds = useMemo(
     () =>
-      runs
+      (readOnly ? [run] : runs)
         .filter((item) => item.taskId === run.taskId)
         .sort((a, b) => runOrderKey(a).localeCompare(runOrderKey(b))),
-    [run.taskId, runs],
+    [run, runs, readOnly],
   );
   const quoteId = params.get("quote");
   const quotedSeed = seedSignals.find((signal) => signal.id === quoteId);
@@ -676,28 +685,22 @@ function RunDetail({ run, runs, onBack, onUpdate }) {
   };
   return (
     <aside className="s2-periodic-detail s2-run-detail">
-      <button
-        type="button"
-        className="s2-periodic-mobile-back"
-        onClick={onBack}
-      >
-        <Icon name="chevronLeft" />
-        返回运行记录
-      </button>
+      <Button size="sm" tone="ghost" icon="chevronLeft" className="s2-task-history-back" onClick={onBack}>返回本任务运行记录</Button>
       <header>
         <div>
-          <small>周期任务对话 · {rounds.length} 轮运行</small>
+          <small>{run.conversationAvailable === false ? "本次执行记录" : readOnly ? "本轮运行记录" : `周期任务对话 · ${rounds.length} 轮运行`}</small>
           <h2>{run.task}</h2>
           <p>
-            当前定位：{run.startedAt} 那一轮 · 左侧运行记录是这段对话的目录
+            当前定位：{run.startedAt} 那一轮
           </p>
           <p>【原型说明，正式实现不展示】本地模拟，未接入真实调度、业务写入或邮件。</p>
         </div>
         <StatusBadge tone={run.tone}>{run.status}</StatusBadge>
       </header>
       <TaskReadingColumns conversationKey={run.id} result={inspection ? <InspectionPanel item={inspection} onClose={() => setInspection(null)} /> : null} inspection={Boolean(inspection)}>
+        {run.conversationAvailable === false ? <StateBanner tone="warning" title="本轮未保留独立对话记录" /> : <>
         <TaskTimeline className="s2-run-timeline">
-          <HunterReply
+          {!readOnly ? <HunterReply
             markdown={`## 周期任务对话
 
 这段对话记录这个周期任务的每一次运行，每次运行是其中一轮。
@@ -705,7 +708,7 @@ function RunDetail({ run, runs, onBack, onUpdate }) {
 - 每一轮读取连续记忆和相关的那一轮，不读全部历史。
 - 每一轮跑完才交出这一轮的发现，运行中不会出现半截发现；运行中只能停止。
 - 你正在对话里处理时，新一轮等你停下再开始（离开这段对话，或最后一条消息后 15 分钟没有新输入），不和你的消息交错。`}
-          />
+          /> : null}
           {rounds.map((round) => {
             const findings = roundFindings(round.id);
             const updates = roundUpdates(round.id);
@@ -751,7 +754,7 @@ ${round.summary}
                             </small>
                           </span>
                           <span className="s2-run-finding-actions">
-                            {round.id === run.id ? (
+                            {round.id === run.id && !readOnly ? (
                               <Button size="sm" tone="secondary" onClick={() => quoteSignal(signal)}>
                                 引用并处理
                               </Button>
@@ -789,7 +792,7 @@ ${round.summary}
                     </ol>
                   </div>
                 ) : null}
-                {roundWaiting ? (
+                {roundWaiting && !readOnly ? (
                   <HunterReply>
                     <DecisionRequest
                       title="确认当前两份候选人资料的身份关系"
@@ -848,14 +851,14 @@ ${round.summary}
                       </UserMessage>
                       {message.quote ? (
                         <HunterReply markdown={quoteReply(message, signal)}>
-                          {message.kind === "outbound" && !message.resolution ? (
+                          {message.kind === "outbound" && !message.resolution && !readOnly ? (
                             <TaskExecutionApproval action="email" requestKey={executionApprovalKey(round.id, message)} authMode={authMode}
                               scope={["收件人：" + (signal?.object || "当前联系人") + "（已有联系方式）。", "标题：关于近期的合作机会。", "正文：您好，注意到" + (signal?.summary || "贵司近期的变化") + "，想约 15 分钟交流一下招聘方面的合作。", "附件：无。"]}
                               boundary="只确认当前这一封邮件。可以在原对话提出修改，自动执行也不能跳过逐封确认。本原型不实际发送。"
                               hasUnsentChanges={Boolean(composer.trim() || attachments.length)}
                               onApprove={() => resolveUpdate(message, { value: "yes" })} onDecline={() => resolveUpdate(message, { value: "no" })} />
                           ) : null}
-                          {message.kind === "update" && !message.resolution ? <p>是否按本版草稿更新资料？请在原对话确认、拒绝或提出修改建议；查看不会写入。</p> : null}
+                          {message.kind === "update" && !message.resolution && !readOnly ? <p>是否按本版草稿更新资料？请在原对话确认、拒绝或提出修改建议；查看不会写入。</p> : null}
                           {message.resolution === "yes" ? (
                             <p className="s2-run-handled-note">
                               {message.kind === "outbound" ? "已发出" : "已写入"}，这条洞察已标记“{markerText(message.marker)}”。
@@ -875,13 +878,13 @@ ${round.summary}
                   );
                 })}
                 {round.status === "已停止" ? (
-                  <HunterReply markdown={"### 这一轮已停止\n\n对话、证据和当前处理水位已保留，可以继续补充要求。"} />
+                  <HunterReply markdown={readOnly ? "### 这一轮已停止\n\n本轮对话、证据和处理水位已保留。" : "### 这一轮已停止\n\n对话、证据和当前处理水位已保留，可以继续补充要求。"} />
                 ) : null}
               </section>
             );
           })}
         </TaskTimeline>
-        <div className="s2-run-composer-dock">
+        {!readOnly ? <div className="s2-run-composer-dock">
           <TaskActivity plan={plan} paused={stopped} />
           {quoted ? (
             <div className="s2-quote-chip" role="note">
@@ -919,7 +922,8 @@ ${round.summary}
                 : "继续补充信息、文件、链接或新的处理要求"
             }
           />
-        </div>
+        </div> : null}
+        </>}
       </TaskReadingColumns>
     </aside>
   );
@@ -939,12 +943,13 @@ export function PeriodicTasksPage() {
     const overrides = readPeriodicOverrides();
     const merged = periodicTasks.map((task) => {
       const draft = drafts.find((item) => item.id === task.id);
-      return draft ? { ...task, ...draft, title: draft.prompt, nextRun: draft.schedule } : task;
+      return draft ? { ...task, ...draft, title: draft.prompt, nextRun: schedulePreviewLabel(draft.scheduleRule || parseScheduleRule(draft.schedule)) } : task;
     });
     return [...drafts.filter((item) => !periodicTasks.some((task) => task.id === item.id)).map((item) => ({ ...item, title: item.prompt,
-      scenarios: ["周期任务"], status: "已启用", tone: "success", nextRun: "待下次执行周期", lastRun: "尚未运行",
+      scenarios: ["周期任务"], status: "已启用", tone: "success", nextRun: schedulePreviewLabel(item.scheduleRule || parseScheduleRule(item.schedule)), lastRun: "尚未运行",
       destination: "高价值变化进入洞察中心；资产草稿等待确认", memory: "尚无成功运行记录" })), ...merged]
       .filter((task) => !overrides[task.id]?.deleted)
+      .map((task) => ({ ...task, awaitingInitialPlan: overrides[task.id]?.awaitingInitialPlan ?? task.awaitingInitialPlan }))
       .map((task) => overrides[task.id]?.paused === true ? { ...task, status: "已暂停", tone: "neutral", nextRun: "已暂停" }
         : overrides[task.id]?.paused === false ? { ...task, status: "已启用", tone: "success", nextRun: task.schedule } : task);
   });
@@ -961,7 +966,6 @@ export function PeriodicTasksPage() {
     if (patch.status) {
       const next = new URLSearchParams(params);
       next.set("run", id);
-      setRunId(id);
       if (params.get("status")) {
         next.set("status", patch.status);
         setRunStatus(patch.status);
@@ -978,67 +982,99 @@ export function PeriodicTasksPage() {
     } catch { notify("任务配置保存失败，尚未变更，请重试。", "error"); return false; }
   };
   const [query, setQuery] = useState("");
+  const [historyQuery, setHistoryQuery] = useState("");
   const [runStatus, setRunStatus] = useState(requestedRunStatus);
-  const [timeRange, setTimeRange] = useState("近一周");
+  const [timeRange, setTimeRange] = useState("全部时间");
   const [customStart, setCustomStart] = useState("2026-08-28");
   const [customEnd, setCustomEnd] = useState("2026-09-03");
   const [selectedId, setSelectedId] = useState(
     requestedTaskId || periodicTasks[0].id,
   );
-  const [runId, setRunId] = useState(requestedRunId || periodicRuns[0].id);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [resumeTarget, setResumeTarget] = useState(null);
+  const [resumePreview, setResumePreview] = useState(null);
+  const [resumePreviewState, setResumePreviewState] = useState("ready");
+  const [resumeScenario, setResumeScenario] = useState("normal");
+  const resumeOutcome = useRef("not_applied");
   const [mobileDetailOpen, setMobileDetailOpen] = useState(
     Boolean(requestedRunId || requestedTaskId),
   );
   const creationNotified = useRef(false);
   const taskViews = useMemo(() => tasks.map((task) => {
     if (task.status === "已暂停") return task;
-    const waiting = runs.some((run) => run.taskId === task.id && run.status === "等待用户");
+    const waiting = task.awaitingInitialPlan || runs.some((run) => run.taskId === task.id && run.status === "等待用户");
     return { ...task, status: waiting ? "等待用户" : "已启用", tone: waiting ? "warning" : "success" };
   }), [tasks, runs]);
-  const selected = taskViews.find((task) => task.id === selectedId) || taskViews[0];
+  const linkedTaskId = runs.find(run => run.id === requestedRunId)?.taskId;
+  const selected = taskViews.find(task => task.id === (linkedTaskId || requestedTaskId || selectedId)) || taskViews[0];
+  const initialPlanOpen = params.get("context") === "initial-plan" && selected?.awaitingInitialPlan;
+  const taskRuns = useMemo(() => runs.filter(run => run.taskId === selected?.id), [runs, selected?.id]);
   const runStatusOptions = useMemo(
-    () => ["全部状态", ...new Set(runs.map((run) => run.status))],
-    [runs],
+    () => ["全部状态", ...new Set(taskRuns.map(run => run.status))],
+    [taskRuns],
   );
   const visible = useMemo(() => {
     const keyword = query.trim().toLowerCase();
-    const source = view === "runs" ? runs : taskViews;
-    return source.filter(
-      (item) =>
-        (view !== "runs" ||
-          ((!runStatus || item.status === runStatus) &&
-            runInTimeRange(item, timeRange, customStart, customEnd))) &&
-        (!keyword ||
-          `${item.title || item.task} ${item.prompt || item.summary} ${item.status} ${(item.scenarios || []).join(" ")}`
-            .toLowerCase()
-            .includes(keyword)),
-    );
-  }, [customEnd, customStart, query, runStatus, runs, taskViews, timeRange, view]);
-  const selectedRun =
-    visible.find((run) => view === "runs" && run.id === runId) ||
-    (view === "runs"
-      ? runs.find((run) => requestedRunId && run.id === requestedRunId) || visible[0]
-      : null);
-  const setView = (nextView) => {
-    setMobileDetailOpen(false);
-    setRunStatus("");
-    setParams(nextView === "runs" ? { view: "runs" } : {});
+    return taskViews.filter(item => !keyword || `${item.title} ${item.prompt} ${item.status} ${item.scenarios.join(" ")}`.toLowerCase().includes(keyword));
+  }, [query, taskViews]);
+  const visibleTaskRuns = useMemo(() => taskRuns.filter(run =>
+    (!runStatus || run.status === runStatus) && runInTimeRange(run, timeRange, customStart, customEnd) &&
+    (!historyQuery.trim() || `${run.summary} ${run.result} ${run.status}`.toLowerCase().includes(historyQuery.trim().toLowerCase()))
+  ), [taskRuns, runStatus, timeRange, customStart, customEnd, historyQuery]);
+  const selectedRun = view === "runs" && requestedRunId ? taskRuns.find(run => run.id === requestedRunId) : null;
+  const openHistory = () => {
+    setMobileDetailOpen(true);
+    setParams({ selected: selected.id, view: "runs", ...(runStatus ? { status: runStatus } : {}) });
+  };
+  const openRun = run => {
+    setMobileDetailOpen(true);
+    setParams({ selected: run.taskId, view: "runs", run: run.id, ...(runStatus ? { status: runStatus } : {}) });
+  };
+  const changeHistoryFilters = patch => {
+    if (patch.query !== undefined) setHistoryQuery(patch.query);
+    if (patch.status !== undefined) setRunStatus(patch.status);
+    if (patch.timeRange !== undefined) setTimeRange(patch.timeRange);
+    if (patch.start !== undefined) setCustomStart(patch.start);
+    if (patch.end !== undefined) setCustomEnd(patch.end);
+    const status = patch.status ?? runStatus;
+    setParams({ selected: selected.id, view: "runs", ...(status ? { status } : {}) });
   };
   const resetState = () => {
-    if (state === "empty") navigate("/new");
-    else if (state === "disabled") setParams({ view: "runs" });
-    else setParams(view === "runs" ? { view: "runs" } : {});
+    if (state === "empty") navigate("/new?mode=periodic");
+    else setParams(selected ? { selected: selected.id, ...(view === "runs" ? { view: "runs" } : {}) } : {});
   };
   const closeMobileDetail = () => {
     setMobileDetailOpen(false);
-    setParams(
-      view === "runs" && runStatus
-        ? { view: "runs", status: runStatus }
-        : view === "runs"
-          ? { view: "runs" }
-          : {},
-    );
+    setParams({});
+  };
+  const startRun = (task, confirmed = false) => {
+    if (task.awaitingInitialPlan && !confirmed) {
+      setMobileDetailOpen(true);
+      setParams({ selected: task.id, context: "initial-plan" });
+      return false;
+    }
+    const existing = runs.find(run => run.taskId === task.id && ["正在运行", "等待用户"].includes(run.status));
+    if (existing) {
+      setTimeRange("全部时间"); setQuery(""); setRunStatus(""); setMobileDetailOpen(true);
+      setParams({ view: "runs", selected: task.id, run: existing.id });
+      return true;
+    }
+    const activeRun = {
+      id: `run-${task.id}-${crypto.randomUUID()}`, taskId: task.id, task: task.title,
+      startedAt: "刚刚", startedAtDate: "2026-09-03", duration: "运行不到 1 分钟", status: "正在运行", tone: "info",
+      summary: "Hunter 正在读取任务记忆和最新正式资产。", scope: task.prompt,
+      result: "正在准备本轮执行范围", memory: "本轮完成前不会覆盖上一次成功记忆和处理水位。",
+    };
+    if (confirmed && !saveTaskChange(task.id, { awaitingInitialPlan: false })) return false;
+    if (!saveRuns([activeRun, ...runs])) {
+      if (confirmed) saveTaskChange(task.id, { awaitingInitialPlan: true });
+      return false;
+    }
+    if (confirmed) setTasks(items => items.map(item => item.id === task.id ? { ...item, awaitingInitialPlan: false } : item));
+    setTimeRange("全部时间"); setQuery(""); setRunStatus(""); setMobileDetailOpen(true);
+    setParams({ view: "runs", selected: task.id, run: activeRun.id });
+    notify("已在周期页开始新的一轮", "info");
+    return true;
   };
   useEffect(() => {
     if ((params.get("created") !== "1" && params.get("updated") !== "1") || creationNotified.current) return;
@@ -1051,18 +1087,18 @@ export function PeriodicTasksPage() {
   }, [notify, params, setParams]);
   useEffect(() => {
     if (requestedRunId) {
-      setRunId(requestedRunId);
+      if (linkedTaskId) setSelectedId(linkedTaskId);
       setMobileDetailOpen(true);
     } else if (requestedTaskId) {
       setSelectedId(requestedTaskId);
       setMobileDetailOpen(true);
     }
-  }, [requestedRunId, requestedTaskId]);
+  }, [requestedRunId, requestedTaskId, linkedTaskId]);
   useEffect(() => {
     setRunStatus(requestedRunStatus);
   }, [requestedRunStatus]);
   return (
-    <div className={`s2-page s2-periodic-page ${view === "runs" && mobileDetailOpen && selectedRun ? "is-run-reading" : ""}`}>
+    <div className={`s2-page s2-periodic-page is-task-scoped ${mobileDetailOpen && (initialPlanOpen || view === "runs" && selectedRun) ? "is-run-reading" : ""}`}>
       <TaskAreaNav value="periodic" />
       <header className="s2-periodic-heading">
         <div>
@@ -1076,41 +1112,17 @@ export function PeriodicTasksPage() {
           tone="primary"
           icon="plus"
           aria-label="新建任务"
-          onClick={() => navigate("/new")}
+          onClick={() => navigate("/new?mode=periodic")}
         >
           新建任务
         </Button>
       </header>
-      <div
-        className="s2-periodic-view-tabs app-tabs"
-        role="tablist"
-        aria-label="周期性任务视图"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={view === "tasks"}
-          className={view === "tasks" ? "is-active" : ""}
-          onClick={() => setView("tasks")}
-        >
-          周期任务<em>{tasks.length}</em>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={view === "runs"}
-          className={view === "runs" ? "is-active" : ""}
-          onClick={() => setView("runs")}
-        >
-          运行记录<em>{runs.length}</em>
-        </button>
-      </div>
       {state !== "normal" ? (
         <StateView state={state} onReset={resetState} />
-      ) : view === "tasks" && !tasks.length ? (
+      ) : !tasks.length ? (
         <StateView
           state="empty"
-          onReset={() => navigate("/new")}
+          onReset={() => navigate("/new?mode=periodic")}
         />
       ) : (
         <section
@@ -1121,110 +1133,36 @@ export function PeriodicTasksPage() {
               <SearchField
                 value={query}
                 onChange={setQuery}
-                placeholder={
-                  view === "runs"
-                    ? "搜索任务或运行结果"
-                    : "搜索任务目标或业务场景"
-                }
+                placeholder="搜索任务目标或业务场景"
               />
-              {view === "runs" ? (
-                <div className="s2-periodic-run-filters">
-                  <SelectMenu
-                    className="s2-periodic-status-filter"
-                    label="运行状态"
-                    value={runStatus}
-                    options={runStatusOptions}
-                    onChange={(next) => {
-                      const normalized = next === "全部状态" ? "" : next;
-                      setRunStatus(normalized);
-                      setMobileDetailOpen(false);
-                      setParams(
-                        normalized
-                          ? { view: "runs", status: normalized }
-                          : { view: "runs" },
-                      );
-                    }}
-                  />
-                  <SelectMenu
-                    className="s2-periodic-time-filter"
-                    label="时间范围"
-                    value={timeRange}
-                    options={timeRangeOptions}
-                    onChange={(next) => {
-                      setTimeRange(next);
-                      setMobileDetailOpen(false);
-                    }}
-                  />
-                </div>
-              ) : null}
-              {view === "runs" && timeRange === "自定义" ? (
-                <div className="s2-periodic-custom-range">
-                  <DatePicker
-                    label="开始日期"
-                    value={customStart}
-                    onChange={setCustomStart}
-                    initialYear={2026}
-                  />
-                  <DatePicker
-                    label="结束日期"
-                    value={customEnd}
-                    onChange={setCustomEnd}
-                    initialYear={2026}
-                  />
-                </div>
-              ) : null}
             </div>
             <div className="s2-periodic-list-label">
-              <b>
-                {view === "runs"
-                  ? `${runStatus || "全部状态"} · ${timeRange}`
-                  : "周期任务"}
-              </b>
+              <b>周期任务</b>
               <span>{visible.length} 项</span>
             </div>
             <div className="s2-periodic-list">
               {visible.length ? (
                 visible.map((item) => {
-                  const isRun = view === "runs";
-                  const active = isRun
-                    ? selectedRun?.id === item.id
-                    : selected.id === item.id;
+                  const active = selected?.id === item.id;
                   return (
                     <button
                       type="button"
                       className={active ? "is-active" : ""}
                       key={item.id}
                       onClick={() => {
-                        if (isRun) {
-                          setRunId(item.id);
-                          setParams(
-                            runStatus
-                              ? {
-                                  view: "runs",
-                                  run: item.id,
-                                  status: runStatus,
-                                }
-                              : { view: "runs", run: item.id },
-                          );
-                        } else {
-                          setSelectedId(item.id);
-                          setParams({ selected: item.id });
-                        }
+                        setSelectedId(item.id);
+                        setHistoryQuery(""); setRunStatus(""); setTimeRange("全部时间");
+                        setParams({ selected: item.id });
                         setMobileDetailOpen(true);
                       }}
                     >
                       <i className={`tone-${item.tone}`}>
-                        <Icon name={isRun ? "activity" : "refresh"} />
+                        <Icon name="refresh" />
                       </i>
                       <span>
-                        <small>
-                          {isRun
-                            ? `${item.startedAt} · ${item.duration}`
-                            : item.schedule}
-                        </small>
-                        <b>{isRun ? item.task : item.title}</b>
-                        <p>{isRun ? item.summary : item.prompt}</p>
-                        {!isRun ? <em>{item.scenarios.join(" · ")}</em> : null}
+                        <small>{item.schedule}</small>
+                        <b>{item.title}</b>
+                        <p>{item.prompt}</p>
                       </span>
                       <StatusBadge tone={item.tone}>{item.status}</StatusBadge>
                     </button>
@@ -1233,16 +1171,12 @@ export function PeriodicTasksPage() {
               ) : (
                 <div className="s2-periodic-filter-empty">
                   <Icon name="search" />
-                  <b>没有符合条件的运行记录</b>
-                  <small>调整状态、时间范围或搜索条件后再试。</small>
+                  <b>没有符合条件的周期任务</b>
                   <Button
                     size="sm"
                     tone="secondary"
                     onClick={() => {
                       setQuery("");
-                      setRunStatus("");
-                      setTimeRange("近一周");
-                      setParams({ view: "runs" });
                     }}
                   >
                     清空筛选
@@ -1251,60 +1185,39 @@ export function PeriodicTasksPage() {
               )}
             </div>
           </div>
-          {view === "runs" ? (
+          {initialPlanOpen ? (
+            <InitialPeriodicPlan key={selected.id} task={selected}
+              onBack={() => setParams({ selected: selected.id })}
+              onConfirm={() => startRun(selected, true)} />
+          ) : view === "runs" ? (
             selectedRun ? (
-              <RunDetail run={selectedRun} runs={runs} onBack={closeMobileDetail} onUpdate={updateRun} />
-            ) : (
-              <aside className="s2-periodic-detail">
-                <EmptyState
-                  icon="search"
-                  title="没有可查看的运行记录"
-                  description="调整左侧筛选条件后再试。"
-                />
-              </aside>
-            )
+              <RunDetail run={{ ...selectedRun, readOnly: true, ...(params.get("conversation") === "unrecorded" ? { conversationAvailable: false } : {}) }} runs={taskRuns} onBack={openHistory} onUpdate={updateRun} />
+            ) : requestedRunId ? (
+              <aside className="s2-periodic-detail"><EmptyState icon="clock" title="该运行记录不可用"
+                action={<Button size="sm" onClick={openHistory}>返回本任务运行记录</Button>} /></aside>
+            ) : <PeriodicTaskHistory task={selected} runs={visibleTaskRuns} total={taskRuns.length}
+              filters={{ query: historyQuery, status: runStatus, timeRange, start: customStart, end: customEnd, statusOptions: runStatusOptions, timeOptions: timeRangeOptions }}
+              onFiltersChange={changeHistoryFilters} onBack={() => setParams({ selected: selected.id })} onOpen={openRun}
+              state={params.get("historyState") || "normal"} onRetry={openHistory} />
           ) : (
             <PeriodicTaskDetail
               task={selected}
               runs={runs}
               onBack={closeMobileDetail}
-              onRun={() => {
-                const existing = runs.find((run) => run.taskId === selected.id && ["正在运行", "等待用户"].includes(run.status));
-                if (existing) {
-                  setTimeRange("近一个月");
-                  setQuery("");
-                  setParams({ view: "runs", run: existing.id });
-                  notify("当前已有未结束运行，已打开该运行记录。", "info");
+              onOpenHistory={openHistory}
+              onOpenRun={openRun}
+              onOpenInitialPlan={() => { setMobileDetailOpen(true); setParams({ selected: selected.id, context: "initial-plan" }); }}
+              onRun={() => startRun(selected)}
+              onToggle={() => {
+                if (selected.status === "已暂停") {
+                  const scenario = params.get("resumeState") || "normal";
+                  setResumeTarget(selected);
+                  setResumePreview(resumePreviewDemo(selected, scenario));
+                  setResumePreviewState(["loading", "error"].includes(scenario) ? scenario : "ready");
+                  setResumeScenario(scenario);
+                  resumeOutcome.current = "not_applied";
                   return;
                 }
-                const activeRun = {
-                  id: `run-${selected.id}-${crypto.randomUUID()}`,
-                  taskId: selected.id,
-                  task: selected.title,
-                  startedAt: "刚刚",
-                  startedAtDate: "2026-09-03",
-                  duration: "运行不到 1 分钟",
-                  status: "正在运行",
-                  tone: "info",
-                  summary: "Hunter 正在读取任务记忆和最新正式资产。",
-                  scope: selected.prompt,
-                  result: "正在准备本轮执行范围",
-                  memory: "本轮完成前不会覆盖上一次成功记忆和处理水位。",
-                };
-                if (!saveRuns([activeRun, ...runs])) return;
-                setTimeRange("近一周");
-                setQuery("");
-                setRunId(activeRun.id);
-                setRunStatus("正在运行");
-                setMobileDetailOpen(true);
-                notify("已在这段对话里开始新的一轮，会从上次成功水位继续", "info");
-                setParams({
-                  view: "runs",
-                  run: activeRun.id,
-                  status: "正在运行",
-                });
-              }}
-              onToggle={() => {
                 const pause = selected.status !== "已暂停";
                 if (!saveTaskChange(selected.id, { paused: pause })) return;
                 setTasks((items) =>
@@ -1329,6 +1242,42 @@ export function PeriodicTasksPage() {
           )}
         </section>
       )}
+      {resumeTarget ? <PeriodicResumeDecision open close={() => setResumeTarget(null)} taskTitle={resumeTarget.title}
+        preview={resumePreview} previewState={resumePreviewState}
+        onReload={() => {
+          setResumePreview(current => ({ ...current, schedule_revision: current.schedule_revision + 1 }));
+          setResumePreviewState("ready"); setResumeScenario("normal");
+        }}
+        onCheckResult={async () => {
+          if (resumeOutcome.current === "not_applied") setResumeScenario("normal");
+          return resumeOutcome.current;
+        }}
+        onConfirm={async decision => {
+          if (resumeScenario === "saving") return new Promise(() => {});
+          if (["conflict", "unknown", "rejected", "forbidden"].includes(resumeScenario)) {
+            throw Object.assign(new Error("Local prototype state"), { kind: resumeScenario });
+          }
+          const merge = decision.catch_up === "merge";
+          const active = runs.find(run => run.taskId === resumeTarget.id && ["正在运行", "等待用户"].includes(run.status));
+          if (merge && active) throw Object.assign(new Error("Active round"), { kind: "rejected" });
+          const mergedRun = {
+            id: `run-resume-${crypto.randomUUID()}`, taskId: resumeTarget.id, task: resumeTarget.title,
+            startedAt: "刚刚", startedAtDate: "2026-09-03", duration: "运行不到 1 分钟", status: "正在运行", tone: "info",
+            summary: "合并补查暂停期间错过的内容。", scope: resumePreview.scope,
+            result: "正在准备一次合并补查", memory: "本轮完成前不覆盖上一次成功记忆和处理水位。",
+          };
+          resumeOutcome.current = "unknown";
+          if (merge && !saveRuns([mergedRun, ...runs])) { resumeOutcome.current = "not_applied"; throw Object.assign(new Error("Local save failed"), { kind: "rejected" }); }
+          if (!saveTaskChange(resumeTarget.id, { paused: false })) {
+            if (!merge || saveRuns(runs)) resumeOutcome.current = "not_applied";
+            throw Object.assign(new Error("Local save failed"), { kind: resumeOutcome.current === "not_applied" ? "rejected" : "unknown" });
+          }
+          setTasks(items => items.map(item => item.id === resumeTarget.id ? {
+            ...item, status: "已启用", tone: "success", nextRun: schedulePreviewLabel(item.scheduleRule || parseScheduleRule(item.schedule)),
+          } : item));
+          resumeOutcome.current = "applied";
+          notify(merge ? "周期任务已恢复，已合并发起一次补查" : "周期任务已恢复，未发起补查", "success");
+        }} /> : null}
       <Modal
         open={deleteOpen}
         close={() => setDeleteOpen(false)}

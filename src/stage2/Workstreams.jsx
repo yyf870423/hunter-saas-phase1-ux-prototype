@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
-import { Button, IconButton, Modal, StatusBadge, useToast } from "../stage1/ui";
+import { Button, IconButton, Modal, useToast } from "../stage1/ui";
 import {
   Composer,
   createMarkdownTable,
@@ -25,6 +25,8 @@ import { taskInitialStepMs } from "./task-timing";
 import { clearTaskPlayback, readCompletedTaskPhase, useTaskPlaybackState } from "./task-playback";
 import { TaskResultReader, candidateReadingRows } from "./TaskResultReader";
 import { TaskAreaNav } from "./TaskAreaNav";
+import { useTaskPresentation } from "./task-presentation-store";
+import { TaskInputBadge, useTaskInputReminder } from "./TaskInputBadge";
 import { getOpportunityPermission, runOpportunityCommand, useOpportunityState } from "../stage4/opportunity-store";
 import { executionApprovalKey, TaskExecutionApproval } from "./TaskExecutionApproval";
 import { dialogueActor, stageNameById } from "../stage4/pipeline-relations";
@@ -49,7 +51,7 @@ function CandidateReviewEntry({ onOpen }) {
 }
 
 export function WorkstreamHeader({
-  type = "岗位招聘",
+  taskId = "position-vla",
   title = "具身智能 VLA 算法负责人",
   object = "星澜机器人 · 北京",
   status,
@@ -59,6 +61,9 @@ export function WorkstreamHeader({
   onDelete,
   phase,
 }) {
+  const presentation = useTaskPresentation();
+  const needsInput = status === "等待用户";
+  useTaskInputReminder(taskId, needsInput);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
   useEffect(() => {
@@ -74,14 +79,11 @@ export function WorkstreamHeader({
       <TaskAreaNav value="tasks" />
       <header className="s2-workstream-header" data-prototype-phase={phase}>
         <div>
-          <span>{type}</span>
-          <h1>{title}</h1>
+          <h1>{presentation[taskId]?.title || title}</h1>
           <small>{object}</small>
         </div>
         <div>
-          {status ? (
-            <StatusBadge tone={statusTone || "warning"}>{status}</StatusBadge>
-          ) : null}
+          <TaskInputBadge needsInput={needsInput} />
           <div className="s2-more-wrap" ref={menuRef}>
             <IconButton
               icon="more"

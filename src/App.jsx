@@ -88,7 +88,8 @@ import { OpportunityDemoPage, OpportunityDemoSourcePage } from "./stage4/Opportu
 export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<LandingPage />} />
+      <Route path="/" element={<Navigate to="/tasks" replace />} />
+      <Route path="/welcome" element={<LandingPage />} />
       <Route path="/login" element={<UserAuthPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/ops/login" element={<OpsLoginPage />} />
@@ -113,7 +114,7 @@ export default function App() {
       <Route element={<TaskFeedbackProvider><TaskHeaderControlsProvider><Stage1Shell /></TaskHeaderControlsProvider></TaskFeedbackProvider>}>
         <Route path="/demo/opportunities" element={<OpportunityDemoPage />} />
         <Route path="/demo/opportunity-source/:caseId" element={<OpportunityDemoSourcePage />} />
-        <Route path="/home" element={<Dashboard />} />
+        <Route path="/home" element={<Navigate to="/tasks" replace />} />
         <Route path="/components" element={<ComponentsPage />} />
         <Route path="/new" element={<NewWork />} />
         <Route path="/tasks" element={<NewWork />} />

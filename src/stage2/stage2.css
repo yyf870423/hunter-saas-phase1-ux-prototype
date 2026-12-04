@@ -493,17 +493,24 @@
   background: var(--s1-line);
   border: 0;
 }
-.s2-markdown-table {
+.s2-markdown-table-scroll {
   width: 100%;
+  max-width: 100%;
   margin: 12px 0;
-  overflow: hidden;
+  overflow-x: auto;
+}
+.s2-markdown-table {
+  display: table;
+  width: 100%;
+  margin: 0;
   color: var(--s1-ink);
   font-size: 12px;
   line-height: 18px;
+  border-collapse: collapse;
   border-spacing: 0;
-  border: 1px solid var(--s1-line);
-  border-radius: 7px;
-  table-layout: fixed;
+  border: 0;
+  border-radius: 0;
+  table-layout: auto;
 }
 .s2-markdown-table.is-compact {
   width: min(440px, 100%);
@@ -513,7 +520,7 @@
   padding: 8px 10px;
   text-align: left;
   vertical-align: top;
-  border-right: 1px solid var(--s1-line);
+  border-right: 0;
   border-bottom: 1px solid var(--s1-line);
   overflow-wrap: anywhere;
 }

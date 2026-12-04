@@ -35,6 +35,8 @@ import { TaskReadingColumns, TaskReadingWorkspace } from "./TaskReadingWorkspace
 import { TaskPresentationGate, TaskQuestion, TaskTimeline } from "./TaskConversation";
 import { TaskHeaderActions } from "./TaskWorkspaceControls";
 import { InspectionPanel } from "./ReviewWorkspace";
+import { useTaskPresentation } from "./task-presentation-store";
+import { TaskInputBadge, useTaskInputReminder } from "./TaskInputBadge";
 
 const tabs = [
   ["all", "全部"],
@@ -318,10 +320,12 @@ function TaskWorkspaceShell({ currentId, header, result, children }) {
 }
 
 function IdentityReviewTask({ taskId }) {
+  const presentation = useTaskPresentation();
   const navigate = useNavigate();
   const notify = useToast();
   const [paused, setPaused] = useState(false);
   const [resolved, setResolved] = useState(false);
+  useTaskInputReminder(taskId, !resolved);
   const [replies, setReplies] = useState([]);
   const [composer, setComposer] = useState("");
   const [attachments, setAttachments] = useState([]);
@@ -378,14 +382,11 @@ function IdentityReviewTask({ taskId }) {
           返回全部任务
         </button>
         <div>
-          <small>人物身份核验</small>
-          <h1>核验灵巧手团队负责人</h1>
+          <h1>{presentation[taskId]?.title || "核验灵巧手团队负责人"}</h1>
           <p>关联：星澜机器人知识图谱 · 创建人：沈岚</p>
         </div>
         <div>
-          {!resolved ? (
-            <StatusBadge tone="warning">等待用户</StatusBadge>
-          ) : null}
+          <TaskInputBadge needsInput={!resolved} />
           <IconButton
             icon="trash"
             label="删除任务"
@@ -475,6 +476,7 @@ function IdentityReviewTask({ taskId }) {
 }
 
 function OneStepSummaryTask({ taskId }) {
+  const presentation = useTaskPresentation();
   const navigate = useNavigate();
   const notify = useToast();
   const [composer, setComposer] = useState("");
@@ -489,13 +491,10 @@ function OneStepSummaryTask({ taskId }) {
           返回全部任务
         </button>
         <div>
-          <small>岗位招聘 · 信息整理</small>
-          <h1>整理林昊的面试反馈</h1>
+          <h1>{presentation[taskId]?.title || "整理林昊的面试反馈"}</h1>
           <p>关联：候选人林昊 · 具身智能 VLA 算法负责人</p>
         </div>
-        <div>
-          <StatusBadge tone="info">可继续</StatusBadge>
-        </div>
+        <div />
       </header>}>
       <div className="s2-task-detail-layout">
         <section className="s2-task-conversation">
@@ -622,9 +621,7 @@ export function RecommendationReportWorkspace({ onClose }) {
           <p>关联：具身智能 VLA 算法负责人 · {candidateName}</p>
         </div>
         <TaskHeaderActions register>
-          <StatusBadge tone={revised ? "success" : "warning"}>
-            {revised ? "可继续修改" : "等待用户"}
-          </StatusBadge>
+          <TaskInputBadge needsInput={!revised} />
         </TaskHeaderActions>
       </header>
       <TaskReadingColumns inspection={Boolean(inspection)} result={inspection ? <InspectionPanel item={inspection} onClose={() => setInspection(null)} /> : previewArtifact ? <TaskArtifactPreview artifact={previewArtifact} artifacts={taskArtifacts} onSelect={setPreviewArtifactId} onClose={() => setPreviewArtifactId(null)} /> : null}>

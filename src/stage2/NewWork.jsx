@@ -13,6 +13,8 @@ import { workItems } from "./data";
 import { TaskAreaNav } from "./TaskAreaNav";
 import { executionApprovalKey, TaskExecutionApproval } from "./TaskExecutionApproval";
 import { StateBanner } from "../stage4/asset-ui";
+import { PeriodicScheduleEditor } from "./PeriodicScheduleEditor";
+import { defaultScheduleRule, parseScheduleRule, scheduleRuleLabel } from "./schedule-rule";
 import { createOpportunityTask } from "../stage4/opportunity-task-adapter";
 import { singleAssetDecision } from "../stage4/single-asset-confirmation";
 import { markdownText } from "../stage4/opportunity-task-markdown";
@@ -57,14 +59,6 @@ function requestedLifecycleKind(prompt, params, editingPeriodic) {
   const type = classifyWork(prompt);
   if (editingPeriodic || type === "periodic" || type === "organization" && !params.get("positionId")) return "";
   return ["opportunity", "position-create", "recruiting"].includes(kind) ? kind : "";
-}
-
-// Follow-up scope is stated with the current count when it is known (design 02 §7.12).
-// e.g. “每月核对‘VLA 储备’收藏夹里的人” → 收藏夹“VLA 储备”（当前 23 人）
-function periodicScope(text = "") {
-  const folder = text.match(/[“"‘']([^”"’']+)[”"’']\s*收藏夹|收藏夹\s*[“"‘']([^”"’']+)[”"’']/);
-  if (folder) return `收藏夹“${folder[1] || folder[2]}”（当前 23 人）`;
-  return "任务目标里写的市场和公司；首轮运行后在这段对话里列出名单和数量";
 }
 
 function OutcomeReply({ outcome, prompt, periodicPlan }) {
@@ -119,13 +113,10 @@ ${details.map((item) => `- ${item}`).join("\n")}
         markdown={`## 周期性任务草案
 
 - **任务目标：** ${markdownText(periodicPlan?.prompt || prompt)}
-- **跟进范围：** ${markdownText(periodicScope(periodicPlan?.prompt || prompt))}
-- **执行周期：** ${markdownText(periodicPlan?.schedule || "每周一 09:00")}。
-- **结果去向：** 发现的外部变化写入洞察中心，你点“处理”回到这段对话决定怎么做；资料更新先出草稿，你确认后才写入。
-- **连续记忆：** 每轮读取上次成功水位、用户修正规则、最新正式资产和相关的那一轮，不重读全部历史，不重复处理没有变化的资料。
-- **异常处理：** 非阻塞来源失败会记录后继续；只有写入冲突或需要外部发送时才等待确认。
+- **执行周期：** ${markdownText(periodicPlan?.schedule || "尚未设置")}。
+- **时区：** 中国标准时间（Asia/Shanghai）。
 
-这是一段连续对话，每次运行是其中一轮，轮与轮之间有分隔；你在对话里处理发现时，新一轮等你停下再开始。是否创建？`}
+确认后创建任务并开始首轮，后续按上述周期运行。`}
       />
     );
   }
@@ -161,9 +152,11 @@ function NewWorkConversation() {
   const [historyCollapsed, setHistoryCollapsed] = useState(false);
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
   const [lifecycleError, setLifecycleError] = useState("");
-  const [periodicPlan, setPeriodicPlan] = useState(() => ({ prompt: periodicGoal(params.get("originalPrompt") || forcedPrompts[forcedState] || ""), schedule: params.get("schedule") || "每周一 09:00" }));
+  const [periodicPlan, setPeriodicPlan] = useState(() => ({ prompt: periodicGoal(params.get("originalPrompt") || forcedPrompts[forcedState] || ""), schedule: params.get("schedule") || (editingPeriodic ? "" : "每周一 09:00") }));
   const [periodicReplies, setPeriodicReplies] = useState([]);
   const [periodicDeclined, setPeriodicDeclined] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(() => params.get("mode") === "periodic");
+  const [explicitSchedule, setExplicitSchedule] = useState(null);
 
   useEffect(() => {
     if (signalPrompt) sessionStorage.removeItem("hunter-new-work-signal");
@@ -171,6 +164,7 @@ function NewWorkConversation() {
 
   useEffect(() => {
     if (params.get("mode") !== "periodic") return;
+    setScheduleOpen(true);
     const next = new URLSearchParams(params);
     next.delete("mode");
     setParams(next, { replace: true });
@@ -194,14 +188,14 @@ function NewWorkConversation() {
     const timer = window.setTimeout(
       () =>
         setStatus(
-          editingPeriodic
+          editingPeriodic || explicitSchedule
             ? "periodic"
             : classifyWork(submittedPrompt),
         ),
       0,
     );
     return () => window.clearTimeout(timer);
-  }, [editingPeriodic, forcedState, status, submittedPrompt]);
+  }, [editingPeriodic, explicitSchedule, forcedState, status, submittedPrompt]);
 
   useEffect(() => {
     if (forcedState || conversation.outputBusy || !["mainline", "task", "direct", "organization"].includes(status) || status === "organization" && !organizationTargets(submittedPrompt).length)
@@ -246,7 +240,7 @@ function NewWorkConversation() {
         if (authMode === "analysis") result = "当前任务仅分析，尚未创建或修改周期计划。";
         else {
           const id = editingPeriodic || "periodic-" + crypto.randomUUID();
-          const item = { id, prompt: periodicPlan.prompt || submittedPrompt, schedule: periodicPlan.schedule };
+          const item = { id, prompt: periodicPlan.prompt || submittedPrompt, schedule: periodicPlan.schedule, ...(explicitSchedule ? { scheduleRule: explicitSchedule } : {}), awaitingInitialPlan: editingPeriodic ? Boolean(readPeriodicDrafts().find(entry => entry.id === id)?.awaitingInitialPlan) : true };
           try {
             sessionStorage.setItem(periodicDraftKey, JSON.stringify([...readPeriodicDrafts().filter((entry) => entry.id !== id), item]));
             navigate("/tasks/periodic?selected=" + encodeURIComponent(id) + (editingPeriodic ? "&updated=1" : "&created=1"));
@@ -255,6 +249,7 @@ function NewWorkConversation() {
         }
       } else if (schedule || goal) {
         setPeriodicPlan((plan) => ({ prompt: periodicGoal(goal || plan.prompt || submittedPrompt), schedule: schedule || plan.schedule }));
+        if (schedule) setExplicitSchedule(parseScheduleRule(schedule));
         setPeriodicDeclined(false);
         result = "已更新下方周期计划草稿，尚未执行。是否按更新后的计划创建或保存？";
       } else result = "尚未修改。当前原型无法可靠解析这条建议，请明确任务目标或执行周期，例如“执行周期：每周三 10:00”，再核对摘要。";
@@ -262,7 +257,7 @@ function NewWorkConversation() {
       setValue(""); setAttachments([]);
       return;
     }
-    const kind = requestedLifecycleKind(prompt, params, editingPeriodic);
+    const kind = explicitSchedule ? "" : requestedLifecycleKind(prompt, params, editingPeriodic);
     if (kind) {
       if (lifecycleBusy) return;
       setLifecycleBusy(true); setLifecycleError("");
@@ -277,7 +272,7 @@ function NewWorkConversation() {
     }
     if (forcedState) setParams({}, { replace: true });
     setSubmittedPrompt(prompt);
-    setPeriodicPlan((plan) => ({ prompt: periodicGoal(editingPeriodic ? plan.prompt || prompt : prompt), schedule: periodicSchedule(prompt, "09:00") || plan.schedule }));
+    setPeriodicPlan((plan) => ({ prompt: periodicGoal(editingPeriodic ? plan.prompt || prompt : prompt), schedule: explicitSchedule ? scheduleRuleLabel(explicitSchedule) : periodicSchedule(prompt, "09:00") || plan.schedule }));
     setPeriodicReplies([]); setPeriodicDeclined(false);
     setValue("");
     setAttachments([]);
@@ -309,7 +304,7 @@ function NewWorkConversation() {
           setStatus("idle");
           navigate("/tasks");
         }}
-        onSelect={(item) => window.open(`${location.pathname}${location.search}#/tasks/${item.id}`, "_blank", "noopener,noreferrer")}
+        onSelect={(item) => navigate(`/tasks/${item.id}`)}
       />
       <section className="s2-task-create-main">
         <TaskAreaNav value="tasks" />
@@ -369,8 +364,8 @@ function NewWorkConversation() {
                   <TaskExecutionApproval key={executionApprovalKey(editingPeriodic || "new-periodic", [periodicPlan, periodicDeclined])}
                     requestKey={executionApprovalKey(editingPeriodic || "new-periodic", [periodicPlan, periodicDeclined])}
                     action={editingPeriodic ? "periodic-update" : "periodic"}
-                    scope={["任务目标：" + (periodicPlan.prompt || submittedPrompt), "执行周期：" + periodicPlan.schedule, "时间显示时区：" + Intl.DateTimeFormat().resolvedOptions().timeZone, "此计划将持续运行，可在周期任务中暂停或调整；下次运行时间以调度结果为准。"]}
-                    boundary="本原型仅保存本地计划，未接通调度。正式执行仍保留单资产、身份核实和邮件逐封确认门禁，不自动对外发送。"
+                    scope={["任务目标：" + (periodicPlan.prompt || submittedPrompt), "执行周期：" + periodicPlan.schedule, "时间显示时区：中国标准时间（Asia/Shanghai）", "此计划将持续运行，可在周期任务中暂停或调整；下次运行时间以调度结果为准。"]}
+                    boundary="【原型说明，正式实现不展示】本地演示仅保存计划，未接通实际调度；正式执行仍保留既有业务授权和对外发送确认。"
                     authMode={authMode} hasUnsentChanges={Boolean(value.trim() || attachments.length)}
                     onApprove={async (_, event) => { const before = JSON.stringify(readPeriodicDrafts()); await begin("确认", [], event); if (before === JSON.stringify(readPeriodicDrafts())) throw Error("周期计划尚未保存，请检查提示后重试。"); }}
                     onDecline={(_, event) => begin("否", [], event)} />
@@ -431,6 +426,8 @@ function NewWorkConversation() {
               }
             />
 
+            {!isLimited && (status === "idle" || status === "periodic") ? <div className="s2-schedule-entry"><Button size="sm" icon="calendar" onClick={() => setScheduleOpen(true)}>{explicitSchedule ? scheduleRuleLabel(explicitSchedule) : "设置周期任务"}</Button></div> : null}
+
             {!hasConversation && !isLimited ? (
               <div className="s2-starter-prompts">
                 <small>可以从这些真实目标开始</small>
@@ -457,6 +454,7 @@ function NewWorkConversation() {
           </section>
         </div>
       </section>
+      {scheduleOpen ? <PeriodicScheduleEditor key={scheduleOpen ? "open" : "closed"} open close={() => setScheduleOpen(false)} value={explicitSchedule || parseScheduleRule(periodicPlan.schedule) || (editingPeriodic ? null : defaultScheduleRule)} onSave={rule => { setExplicitSchedule(rule); setPeriodicPlan(plan => ({ ...plan, schedule: scheduleRuleLabel(rule) })); }} /> : null}
     </div>
   );
 }

@@ -16,7 +16,6 @@ export const navSections = [
   {
     label: "核心业务",
     items: [
-      { id: "home", label: "工作台", icon: "dashboard", route: "/home" },
       { id: "tasks", label: "任务", icon: "task", count: 2 },
       { id: "signals", label: "洞察中心", icon: "signal", count: 3 },
     ],

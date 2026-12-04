@@ -1,11 +1,49 @@
+.s2-history-group { display: grid; min-width: 0; align-content: start; gap: 3px; }
+.s2-history-group + .s2-history-group { margin-top: 9px; }
+.s2-history-group-title { margin: 0; padding: 10px 10px 4px; color: var(--s1-muted); font-size: 11px; font-weight: 600; line-height: 16px; }
+
 .s2-history-entry {
   position: relative;
   min-width: 0;
+  --s2-history-row-bg: var(--s1-canvas);
 }
 
 .s2-history-entry .s2-history-item {
   width: 100%;
+  display: block;
+  height: 40px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 6px;
 }
+
+.s2-history-entry:hover, .s2-history-entry:focus-within, .s2-history-entry.is-menu-open { --s2-history-row-bg: var(--s1-surface); }
+.s2-history-entry.is-current { --s2-history-row-bg: var(--s1-accent-soft); }
+.s2-history-entry:hover .s2-history-item, .s2-history-entry:focus-within .s2-history-item, .s2-history-entry.is-menu-open .s2-history-item { background: var(--s2-history-row-bg); }
+.s2-history-entry .s2-history-title { display: block; width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; line-height: 22px; }
+.s2-history-entry[data-covered="true"] .s2-history-title { width: max(0px, calc(100% - var(--s2-history-cover, 0px))); text-overflow: clip; mask-image: linear-gradient(to right, #000 calc(100% - 12px), transparent); }
+.s2-history-row-end { position: absolute; z-index: 2; inset: 0 3px 0 auto; display: flex; align-items: center; gap: 4px; background: linear-gradient(to right, transparent, var(--s2-history-row-bg) 12px); pointer-events: none; }
+.s2-history-entry.has-reminder .s2-history-row-end, .s2-history-entry:hover .s2-history-row-end, .s2-history-entry:focus-within .s2-history-row-end, .s2-history-entry.is-menu-open .s2-history-row-end { padding-left: 12px; }
+.s2-task-input-badge { display: inline-flex; flex: 0 0 auto; white-space: nowrap; }
+.s2-task-input-badge.is-compact .s1-status { min-height: 20px; padding: 1px 6px; font-size: 11px; }
+.s2-history-result-hint { display: inline-flex; align-items: center; flex: 0 0 auto; padding: 7px 4px; pointer-events: auto; }
+.s2-history-result-dot { display: block; width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--s1-accent); }
+.s2-history-actions { display: flex; flex: 0 0 auto; width: 0; max-width: 0; align-items: center; gap: 2px; overflow: hidden; opacity: 0; pointer-events: none; }
+.s2-history-actions > * { flex: 0 0 auto; }
+.s2-history-entry:hover .s2-history-actions, .s2-history-entry:focus-within .s2-history-actions, .s2-history-entry.is-menu-open .s2-history-actions { width: var(--s2-history-actions-width, 60px); max-width: var(--s2-history-actions-width, 60px); opacity: 1; pointer-events: auto; }
+@media (hover: hover) {
+  .s2-history-entry:hover .s2-task-input-badge,
+  .s2-history-entry.is-menu-open .s2-task-input-badge,
+  .s2-history-entry:hover .s2-history-result-hint,
+  .s2-history-entry.is-menu-open .s2-history-result-hint { display: none; }
+}
+.s2-history-actions .s1-icon-button { width: 28px; height: 28px; color: var(--s1-muted); border: 0; background: transparent; box-shadow: none; }
+.s2-history-actions .s1-icon-button:hover { color: var(--s1-ink); background: var(--s1-canvas); }
+.s2-history-action-menu { padding: 4px; }
+.s2-history-action-menu > button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 7px 9px; color: var(--s1-ink); font: inherit; font-size: 13px; text-align: left; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
+.s2-history-action-menu > button:hover { background: var(--s1-canvas); }
+.s2-history-action-menu svg { width: 15px; height: 15px; }
+.s2-history-action-menu > .is-danger { color: var(--s1-danger); }
 
 .s2-history-item .s2-history-copy {
   grid-column: 1 / -1;
@@ -23,13 +61,11 @@
 }
 
 .s2-history-entry .s2-task-pin {
-  position: absolute;
-  top: 8px;
-  right: 8px;
+  position: static;
   display: flex;
   width: 30px;
   height: 30px;
-  opacity: 0;
+  opacity: 1;
 }
 
 .s2-task-pin .s1-icon-button {
@@ -53,7 +89,7 @@
 
 .s2-history-entry:hover .s2-task-pin,
 .s2-history-entry:focus-within .s2-task-pin,
-.s2-history-entry .s2-task-pin.is-pinned {
+.s2-history-entry.is-menu-open .s2-task-pin {
   opacity: 1;
 }
 
@@ -87,6 +123,7 @@
 
 .s2-history-drawer .s2-history-list {
   display: grid;
+  --s2-history-actions-width: 82px;
 }
 
 .s2-history-drawer .s2-task-pin,
@@ -95,6 +132,7 @@
   height: 40px;
   opacity: 1;
 }
+.s2-history-drawer .s2-history-actions .s1-icon-button { width: 40px; height: 40px; }
 
 .s2-history-drawer .s2-history-copy {
   padding-right: 42px;
@@ -111,7 +149,11 @@
 }
 
 @media (hover: none) {
-  .s2-history-entry .s2-task-pin {
+  .s2-history-entry .s2-history-actions {
+    width: var(--s2-history-actions-width, 60px);
+    max-width: var(--s2-history-actions-width, 60px);
     opacity: 1;
+    pointer-events: auto;
   }
+  .s2-history-entry .s2-history-row-end { padding-left: 12px; }
 }

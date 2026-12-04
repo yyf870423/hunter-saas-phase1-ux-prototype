@@ -18,6 +18,7 @@ import {
 } from "../stage4/opportunity-store";
 import { applyTaskPins, useTaskPins } from "./task-pin-store";
 import { TaskHistoryList } from "./TaskHistoryList";
+import { applyTaskPresentation, saveTaskPresentation, useTaskPresentation } from "./task-presentation-store";
 import { TaskHeaderControlPortal } from "./TaskWorkspaceControls";
 import "./task-history.css";
 
@@ -394,7 +395,7 @@ export function HunterMarkdown({ content, budget = Infinity }) {
       skipHtml
       components={{
         table: ({ node: _node, ...props }) => (
-          <table className="s2-markdown-table" {...props} />
+          <div className="s2-markdown-table-scroll"><table className="s2-markdown-table" {...props} /></div>
         ),
         blockquote: ({ node: _node, ...props }) => (
           <blockquote className="s2-markdown-note" {...props} />
@@ -472,10 +473,16 @@ export function WorkHistory({
 }) {
   const lifecycle = useOpportunityState();
   const pins = useTaskPins();
+  const presentation = useTaskPresentation();
   const orderedItems = useMemo(
-    () => applyTaskPins(mergeLifecycleTasks(items, lifecycle), pins),
-    [items, lifecycle, pins],
+    () => applyTaskPins(applyTaskPresentation(mergeLifecycleTasks(items, lifecycle), presentation), pins),
+    [items, lifecycle, pins, presentation],
   );
+  useEffect(() => {
+    const current = orderedItems.find(item => item.id === currentId);
+    if (current?.resultKey && current.viewedResultKey !== current.resultKey)
+      saveTaskPresentation(current.id, { viewedResultKey: current.resultKey });
+  }, [currentId, orderedItems]);
   const [query, setQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -516,7 +523,7 @@ export function WorkHistory({
             <IconButton icon="plus" label="新建任务" onClick={onCreate} />
             <IconButton
               icon={collapsed ? "panelRight" : "panelLeft"}
-              label={collapsed ? "展开任务历史" : "收起任务历史"}
+              label={useDrawer || collapsed ? "展开任务历史" : "收起任务历史"}
               onClick={() => {
                 if (window.matchMedia(`(max-width: ${drawerBreakpoint}px)`).matches) {
                   setMobileOpen(true);
@@ -537,17 +544,7 @@ export function WorkHistory({
                 key={item.id}
                 onClick={() => onSelect(item)}
               >
-                <Icon
-                  name={
-                    item.type === "岗位招聘"
-                      ? "briefcase"
-                      : item.type === "公司组织梳理"
-                        ? "database"
-                        : item.type === "候选人求职"
-                          ? "user"
-                          : "building"
-                  }
-                />
+                <Icon name="task" />
                 <i className={`tone-${item.tone}`} />
               </button>
             ))}

@@ -1,4 +1,9 @@
 export const executionApprovalCopy = Object.freeze({
+  "task-plan": {
+    title: "确认执行这份计划？",
+    approve: "确认执行",
+    decline: "暂不执行",
+  },
   identity: {
     title: "按本次判断处理这两份人物资料？",
     approve: "确认处理身份关系",

@@ -1,6 +1,11 @@
-import { Button, EmptyState, IconButton, StatusBadge, useToast } from "../stage1/ui";
-import { TooltipText } from "../stage4/asset-ui";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Icon } from "../components/Icon";
+import { Button, EmptyState, IconButton, Modal, useToast } from "../stage1/ui";
+import { FloatingPanel, FormField, TextInput, TooltipText } from "../stage4/asset-ui";
 import { saveTaskPin } from "./task-pin-store";
+import { saveTaskPresentation } from "./task-presentation-store";
+import { TaskInputBadge } from "./TaskInputBadge";
 
 export function TaskPinButton({ item }) {
   const notify = useToast();
@@ -50,38 +55,85 @@ export function TaskHistoryList({
         }
       />
     );
+  const groups = archived
+    ? [{ id: "archived", title: "已归档", items }]
+    : [
+        { id: "pinned", title: "置顶", items: items.filter(item => item.pinned) },
+        { id: "recent", title: "最近", items: items.filter(item => !item.pinned) },
+      ];
   return (
     <div className="s2-history-list">
-      {items.map((item) => (
-        <div className="s2-history-entry" data-task-id={item.id} key={item.id}>
+      {groups.filter(group => group.items.length > 0).map(group => (
+        <section className="s2-history-group" key={group.id} aria-label={group.title}>
+          <h3 className="s2-history-group-title">{group.title}</h3>
+          {group.items.map(item => <TaskHistoryRow key={item.id} item={item} currentId={currentId} onSelect={onSelect} />)}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function TaskHistoryRow({ item, currentId, onSelect }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [dialog, setDialog] = useState(null);
+  const [name, setName] = useState(item.title);
+  const [error, setError] = useState("");
+  const anchorRef = useRef(null), panelRef = useRef(null);
+  const rowRef = useRef(null), endRef = useRef(null);
+  const unreadResult = !item.needsInput && item.resultKey && item.viewedResultKey !== item.resultKey;
+  useLayoutEffect(() => {
+    const update = () => {
+      if (!rowRef.current || !endRef.current) return;
+      const covered = Math.max(0, Math.ceil(endRef.current.getBoundingClientRect().width) - 24);
+      rowRef.current.style.setProperty("--s2-history-cover", `${covered}px`);
+      rowRef.current.dataset.covered = String(covered > 0);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(endRef.current);
+    return () => observer.disconnect();
+  }, []);
+  const notify = useToast(), navigate = useNavigate();
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const dismiss = event => { if (!anchorRef.current?.contains(event.target) && !panelRef.current?.contains(event.target)) setMenuOpen(false); };
+    const escape = event => { if (event.key === "Escape") { setMenuOpen(false); anchorRef.current?.querySelector("button")?.focus(); } };
+    document.addEventListener("pointerdown", dismiss); document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", dismiss); document.removeEventListener("keydown", escape); };
+  }, [menuOpen]);
+  const save = patch => {
+    if (!saveTaskPresentation(item.id, patch)) { setError("未能保存，请保留当前内容后重试。"); return false; }
+    setError(""); setMenuOpen(false); setDialog(null); return true;
+  };
+  return <>
+        <div ref={rowRef} className={`s2-history-entry${menuOpen ? " is-menu-open" : ""}${item.id === currentId ? " is-current" : ""}${item.needsInput || unreadResult ? " has-reminder" : ""}`} data-task-id={item.id}>
           <button
             type="button"
             className={`s2-history-item ${item.id === currentId ? "is-active" : ""}`}
             onClick={() => onSelect(item)}
           >
-            <span className="s2-history-copy">
-              <small>
-                <span className="s2-history-scenes">
-                  {(item.scenarios || [item.scenario || item.type])
-                    .slice(0, 2)
-                    .map((scene) => (
-                      <em key={scene}>{scene}</em>
-                    ))}
-                </span>
-              </small>
-              <b>{item.title}</b>
-              <em>{item.object}</em>
-            </span>
-            {["运行中", "等待用户", "等待外部", "错误"].includes(
-              item.status,
-            ) ? (
-              <StatusBadge tone={item.tone}>{item.status}</StatusBadge>
-            ) : null}
-            <time>{item.time}</time>
+            <TooltipText className="s2-history-title" tip={item.title}>{item.title}</TooltipText>
           </button>
-          <TaskPinButton item={item} />
+          <div ref={endRef} className="s2-history-row-end">
+            <TaskInputBadge needsInput={item.needsInput} compact />
+            <div className="s2-history-actions">
+              <TaskPinButton item={item} />
+              <span ref={anchorRef}><IconButton icon="more" label={`更多操作：${item.title}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)} /></span>
+            </div>
+            {unreadResult ? <TooltipText className="s2-history-result-hint" tip="有新结果待查看" trigger="always"><span className="s2-history-result-dot" role="img" aria-label="有新结果待查看" /></TooltipText> : null}
+          </div>
         </div>
-      ))}
-    </div>
-  );
+        <FloatingPanel open={menuOpen} anchorRef={anchorRef} panelRef={panelRef} className="s2-more-menu s2-history-action-menu" width={184} matchAnchorWidth={false} align="end" role="menu" ariaLabel="任务操作">
+          <button type="button" role="menuitem" onClick={() => { setName(item.title); setError(""); setDialog("rename"); setMenuOpen(false); }}><Icon name="edit" />重命名</button>
+          <button type="button" role="menuitem" onClick={() => {
+            if (!item.archived && item.archiveBlockedReason) { setMenuOpen(false); notify(item.archiveBlockedReason, "error"); return; }
+            if (save({ archived: !item.archived })) { notify(item.archived ? "已恢复到最近任务" : "任务已归档"); if (item.id === currentId) navigate("/tasks"); }
+            else notify("未能保存归档设置，请重试", "error");
+          }}><Icon name="folder" />{item.archived ? "取消归档" : "归档任务"}</button>
+        </FloatingPanel>
+        <Modal open={dialog === "rename"} close={() => setDialog(null)} title="重命名任务" footer={<><Button onClick={() => setDialog(null)}>取消</Button><Button tone="primary" disabled={!name.trim() || Array.from(name.trim()).length > 300} onClick={() => save({ title: name })}>保存</Button></>}>
+          <FormField label="任务标题" required><TextInput value={name} onChange={setName} /></FormField>
+          {error ? <p role="alert">{error}</p> : null}
+        </Modal>
+      </>;
 }

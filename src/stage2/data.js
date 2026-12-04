@@ -709,6 +709,11 @@ const sideTaskBusinessScenarios = {
 export const workItems = [
   ...workstreamHistory.map((item) => ({
     ...item,
+    needsInput: item.id === "mapping-embodied",
+    resultKey: item.id === "client-xinglan" ? "client-results-example-1" : null,
+    archiveBlockedReason: ["position-vla", "client-xinglan", "mapping-embodied"].includes(item.id)
+      ? "请先停止当前任务，再归档。"
+      : null,
     category: item.type,
     scenario: item.type,
     scenarios:
@@ -722,6 +727,8 @@ export const workItems = [
   })),
   {
     ...sideTasks.find((item) => item.id === "task-hand-team"),
+    needsInput: true,
+    archiveBlockedReason: "请先停止当前任务，再归档。",
     assetRefs: [{ type: "graph", id: "mapping-embodied" }],
     category: "身份核验",
     scenario: sideTaskBusinessScenarios["task-hand-team"],
@@ -729,6 +736,8 @@ export const workItems = [
   },
   {
     id: "task-interview-summary",
+    needsInput: false,
+    resultKey: "interview-summary-example-1",
     assetRefs: [{ type: "candidate", id: "candidate-linhao" }],
     title: "整理林昊的面试反馈",
     type: "信息整理",

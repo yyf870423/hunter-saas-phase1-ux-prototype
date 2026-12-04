@@ -7090,6 +7090,32 @@
   max-width: 100%;
   overflow: auto;
 }
+.s4-segmented-control {
+  display: grid;
+  grid-template-columns: repeat(var(--s4-segment-count, 3), minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  background: var(--s1-canvas);
+  border: 1px solid var(--s1-line);
+  border-radius: 6px;
+}
+.s4-segmented-control button {
+  min-width: 0;
+  height: 32px;
+  padding: 0 12px;
+  color: var(--s1-muted);
+  font: inherit;
+  font-size: 13px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.s4-segmented-control [aria-checked="true"] {
+  color: var(--s1-ink);
+  background: var(--s1-surface);
+  border-color: var(--s1-line);
+}
 .s4-rich-company-copy {
   display: grid;
   gap: 7px;

@@ -865,7 +865,7 @@ export function BusinessWorkstreamWorkspace({ scenarioId }) {
   return (
     <>
       <TaskReadingWorkspace taskId={scenarioId} onOutputBusyChange={onOutputBusyChange} resumeHistory={!forcedState && completedOnOpen.current !== null} inspection={Boolean(inspection)} result={inspection ? <InspectionPanel item={inspection} onClose={() => setInspection(null)} /> : reviewOpen ? <TaskResultReader key={scenarioId} title={scenarioId === "client-xinglan" ? "联系人结果" : scenarioId === "mapping-embodied" ? "组织梳理结果" : "岗位匹配结果"} rows={scenarioId === "client-xinglan" ? contactReadingRows(contactReviewRows) : scenarioId === "mapping-embodied" ? organizationReadingRows(organizationCompanies) : positionReadingRows(careerMatches)} companies={scenarioId === "mapping-embodied" ? organizationCompanies : undefined} onClose={() => setReviewOpen(false)} /> : null} header={<WorkstreamHeader
-          type={scenario.type}
+          taskId={scenarioId}
           phase={phase}
           title={scenario.title}
           object={scenarioId === "mapping-embodied" ? organizationCompanies.map((company) => company.name).join("、") : scenario.object}

@@ -116,6 +116,19 @@ export function CustomRadio({
   );
 }
 
+export function SegmentedControl({ label, value, options, onChange }) {
+  const hasSelection = options.some(option => option.value === value);
+  return <div className="s4-segmented-control" role="radiogroup" aria-label={label} style={{ "--s4-segment-count": options.length }}>
+    {options.map((option, index) => <button type="button" key={option.value} role="radio" aria-label={option.label} aria-checked={value === option.value} tabIndex={value === option.value || (!hasSelection && index === 0) ? 0 : -1} onClick={() => onChange(option.value)} onKeyDown={event => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const next = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1 : (index + (event.key === "ArrowRight" ? 1 : options.length - 1)) % options.length;
+      onChange(options[next].value);
+      event.currentTarget.parentElement.querySelectorAll("button")[next].focus();
+    }}>{option.label}</button>)}
+  </div>;
+}
+
 export function FloatingPanel({
   open,
   anchorRef,

@@ -495,8 +495,8 @@ export function Stage1Shell() {
         <button
           type="button"
           className="s1-sidebar-brand"
-          aria-label="返回工作台"
-          onClick={() => navigate("/home")}
+          aria-label="返回任务"
+          onClick={() => navigate("/tasks")}
         >
           <Brand expanded={expanded} />
         </button>
