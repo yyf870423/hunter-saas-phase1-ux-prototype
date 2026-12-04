@@ -724,7 +724,23 @@ export function RecycleBinPage() {
   const [selected, setSelected] = useState(new Set());
   const [restoreTarget, setRestoreTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [cleanupParams] = useSearchParams();
+  const [recordCleanup, setRecordCleanup] = useState({});
   const [conflict, setConflict] = useState(false);
+  const cleanup = deleteTarget ? recordCleanup[deleteTarget.id] : null;
+  const runRecordCleanup = async (item) => {
+    const previous = recordCleanup[item.id];
+    const scenario = previous ? "completed" : cleanupParams.get("cleanupPreview");
+    setRecordCleanup((current) => ({ ...current, [item.id]: { status: "processing" } }));
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    if (scenario === "failed" || scenario === "unknown") {
+      setRecordCleanup((current) => ({ ...current, [item.id]: { status: scenario } }));
+      return;
+    }
+    setRemovedDemoIds((current) => [...current, item.id]);
+    setDeleteTarget((current) => current?.id === item.id ? null : current);
+    notify("记录及专属附件已永久删除");
+  };
   const companyRows = contactState.companies
     .filter(
       (company) =>
@@ -849,10 +865,16 @@ export function RecycleBinPage() {
             </b>
             <span>{item.reason}</span>
             <span>{item.deletedAt}</span>
-            <StatusBadge tone="warning">{item.remaining}</StatusBadge>
+            <StatusBadge tone={recordCleanup[item.id]?.status === "failed" ? "danger" : "warning"}>
+              {recordCleanup[item.id]?.status === "processing" ? "清理中"
+                : recordCleanup[item.id]?.status === "failed" ? "清理失败"
+                : recordCleanup[item.id]?.status === "unknown" ? "结果待核对"
+                : item.remaining}
+            </StatusBadge>
             <div>
               <button
                 type="button"
+                disabled={Boolean(recordCleanup[item.id])}
                 onClick={() => {
                   setRestoreTarget(item);
                   setRestoreName(item.name);
@@ -867,7 +889,7 @@ export function RecycleBinPage() {
                 className="is-danger"
                 onClick={() => setDeleteTarget(item)}
               >
-                永久删除
+                {recordCleanup[item.id] ? "查看清理状态" : "永久删除"}
               </button>
             </div>
           </article>
@@ -964,13 +986,18 @@ export function RecycleBinPage() {
         open={Boolean(deleteTarget)}
         close={() => setDeleteTarget(null)}
         title={deleteTarget?.recordKind ? `永久删除${deleteTarget.type}` : "永久删除"}
-        description="此操作无法撤销"
+        description={cleanup ? "清理已受理，不能取消或恢复原记录" : "此操作无法撤销"}
         footer={
           <>
-            <Button onClick={() => setDeleteTarget(null)}>取消</Button>
+            <Button onClick={() => setDeleteTarget(null)}>{cleanup ? "关闭" : "取消"}</Button>
             <Button
               tone="danger"
+              disabled={cleanup?.status === "processing"}
               onClick={async () => {
+                if (deleteTarget.recordKind) {
+                  await runRecordCleanup(deleteTarget);
+                  return;
+                }
                 try {
                   if (deleteTarget.lifecycleType)
                     runOpportunityCommand(deleteTarget.lifecycleType + ".purge", { id: deleteTarget.id });
@@ -991,11 +1018,25 @@ export function RecycleBinPage() {
                 notify(deleteTarget.recordKind ? "记录及专属附件已永久删除" : "资产已永久删除");
               }}
             >
-              确认永久删除
+              {cleanup?.status === "processing" ? "正在清理"
+                : cleanup?.status === "failed" ? "重试清理"
+                : cleanup?.status === "unknown" ? "核对结果"
+                : "确认永久删除"}
             </Button>
           </>
         }
       >
+        {cleanup ? (
+          <StateBanner
+            tone={cleanup.status === "failed" ? "danger" : "warning"}
+            title={cleanup.status === "processing" ? "正在彻底清理"
+              : cleanup.status === "failed" ? "清理尚未完成"
+              : "清理结果待核对"}
+            description={cleanup.status === "processing" ? "记录和附件全部处理完成后才会从回收站移除。关闭窗口不会停止清理。"
+              : cleanup.status === "failed" ? "附件暂时无法清理。原记录不能恢复，可重试同一次清理。"
+              : "暂时无法确认是否完成，请先核对本次清理结果，不要重复提交永久删除。"}
+          />
+        ) : null}
         <div className="s4-delete-impact">
           <Icon name="warning" />
           <span>

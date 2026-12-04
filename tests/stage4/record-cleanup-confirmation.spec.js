@@ -25,6 +25,8 @@ for (const width of [1559, 390]) {
     await expect(candidate).toBeVisible();
     await candidate.getByRole("button", { name: "永久删除", exact: true }).click();
     await dialog.getByRole("button", { name: "确认永久删除", exact: true }).click();
+    await expect(dialog.getByRole("button", { name: "正在清理", exact: true })).toBeDisabled();
+    await expect(candidate).toBeVisible();
     await expect(candidate).toHaveCount(0);
     await expect(position).toBeVisible();
     await position.getByRole("button", { name: "永久删除", exact: true }).click();
@@ -33,5 +35,26 @@ for (const width of [1559, 390]) {
     await expect(page.locator(".s1-modal")).toBeVisible();
     await page.screenshot({ path: test.info().outputPath(`position-${width}.png`), animations: "disabled" });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
+for (const state of ["failed", "unknown"]) {
+  test(`record cleanup keeps ${state} visible`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 865 });
+    await page.goto(`#/recycle-bin?cleanupPreview=${state}`);
+    const row = page.locator(".s4-recycle-table > article").filter({ hasText: "沟通后确认下周继续了解岗位" });
+    await row.getByRole("button", { name: "永久删除", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "确认永久删除", exact: true }).click();
+    const action = state === "failed" ? "重试清理" : "核对结果";
+    await expect(dialog.getByRole("button", { name: action, exact: true })).toBeVisible();
+    await expect(row).toBeVisible();
+    await expect(row.getByRole("button", { name: "恢复", exact: true })).toBeDisabled();
+    await page.screenshot({ path: test.info().outputPath(`${state}-390.png`), animations: "disabled" });
+    await dialog.locator("footer").getByRole("button", { name: "关闭", exact: true }).click();
+    await row.getByRole("button", { name: "查看清理状态", exact: true }).click();
+    await expect(dialog.getByRole("button", { name: action, exact: true })).toBeVisible();
+    await dialog.getByRole("button", { name: action, exact: true }).click();
+    await expect(row).toHaveCount(0);
   });
 }
