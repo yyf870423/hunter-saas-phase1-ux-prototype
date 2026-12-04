@@ -782,7 +782,7 @@ export function RecycleBinPage() {
       <AssetPageHeader
         eyebrow="数据管理"
         title="回收站"
-        description="正式资产删除后保留 30 天；到期自动永久清理。候选人和联系人清理时，资料版本和文件一并删除，任务对话和运行记录里这个人的信息换成“已删除的候选人 / 联系人”；知识图谱里的节点和连线保留，只解除关联。"
+        description="已删除的资产和记录保留 30 天；到期自动永久清理。普通记录清理正文、编辑历史和专属附件，不删除所属候选人或岗位。候选人和联系人资产清理时，资料版本和文件一并删除，任务对话和运行记录里这个人的信息换成“已删除的候选人 / 联系人”；知识图谱里的节点和连线保留，只解除关联。"
         count={rows.length}
       />
       <DataManagementNav value="recycle" />
@@ -804,8 +804,10 @@ export function RecycleBinPage() {
             value: types,
             options: [
               "候选人",
+              "候选人跟进记录",
               "公司",
               "岗位",
+              "岗位沟通记录",
               "公司联系人",
               "招聘机会",
               "知识图谱",
@@ -908,7 +910,7 @@ export function RecycleBinPage() {
                   return;
                 }
                 setRestoreTarget(null);
-                notify(conflict ? "已进入公司身份合并审核" : "资产已恢复");
+                notify(conflict ? "已进入公司身份合并审核" : restoreTarget.recordKind ? "记录已恢复" : "资产已恢复");
               }}
             >
               {conflict ? "审核并合并" : "确认恢复"}
@@ -948,9 +950,11 @@ export function RecycleBinPage() {
           <div className="s4-restore-impact">
             <Icon name="refresh" />
             <span>
-              <b>恢复关系上下文</b>
+              <b>{restoreTarget?.recordKind ? "恢复原记录" : "恢复关系上下文"}</b>
               <p>
-                删除前的正式关系会在满足当前门禁后恢复；已删除或冲突关系会进入待确认。
+                {restoreTarget?.recordKind
+                  ? `原正文、发生时间、编辑历史与仍有效附件将恢复到“${restoreTarget.parentName}”，不会启动任务或发送消息。`
+                  : "删除前的正式关系会在满足当前门禁后恢复；已删除或冲突关系会进入待确认。"}
               </p>
             </span>
           </div>
@@ -959,7 +963,7 @@ export function RecycleBinPage() {
       <Modal
         open={Boolean(deleteTarget)}
         close={() => setDeleteTarget(null)}
-        title="永久删除"
+        title={deleteTarget?.recordKind ? `永久删除${deleteTarget.type}` : "永久删除"}
         description="此操作无法撤销"
         footer={
           <>
@@ -984,7 +988,7 @@ export function RecycleBinPage() {
                   return;
                 }
                 setDeleteTarget(null);
-                notify("资产已永久删除");
+                notify(deleteTarget.recordKind ? "记录及专属附件已永久删除" : "资产已永久删除");
               }}
             >
               确认永久删除
@@ -995,10 +999,20 @@ export function RecycleBinPage() {
         <div className="s4-delete-impact">
           <Icon name="warning" />
           <span>
-            <b>将永久清理资产和专属文件</b>
-            <p>
-              其他独立资产不会删除，相关页面显示“对象已删除”。
-            </p>
+            {deleteTarget?.recordKind ? (
+              <>
+                <b>将永久删除这条记录，无法恢复</b>
+                <p>所属{deleteTarget.recordKind === "candidate_communication" ? "候选人" : "岗位"}：{deleteTarget.parentName}</p>
+                <p>记录：{deleteTarget.name}</p>
+                <p>正文、编辑历史和本记录的附件将不可恢复。所属候选人或岗位、其他记录不会删除；其他记录仍在使用的共享附件会保留。</p>
+                <p>已独立生成的面试指南和任务结果不会随本记录删除。</p>
+              </>
+            ) : (
+              <>
+                <b>将永久清理资产和专属文件</b>
+                <p>其他独立资产不会删除，相关页面显示“对象已删除”。</p>
+              </>
+            )}
             {["候选人", "公司联系人", "联系人"].includes(deleteTarget?.type) ? (
               <p>
                 这是代表真实的人的资产：资料版本和文件（简历、附件）会删除；任务对话和运行记录里关于这个人的姓名、联系方式、简历摘录会换成“已删除的{deleteTarget?.type === "候选人" ? "候选人" : "联系人"}”；知识图谱里的节点和连线保留，只解除关联。

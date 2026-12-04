@@ -1482,6 +1482,28 @@ export const matchResults = candidates.slice(0, 8).map((candidate, index) => ({
 
 export const recycleItems = [
   [
+    "communication-recycle-demo",
+    "候选人跟进记录",
+    "沟通后确认下周继续了解岗位，保留本次交流要点。",
+    "所属候选人：林昊",
+    "沈岚",
+    "今天 10:15",
+    "剩余 29 天",
+    "candidate_communication",
+    "林昊",
+  ],
+  [
+    "interview-recycle-demo",
+    "岗位沟通记录",
+    "技术面反馈：系统设计符合要求，待补充下一轮时间。",
+    "所属岗位：具身智能 VLA 算法负责人",
+    "沈岚",
+    "昨天 16:40",
+    "剩余 28 天",
+    "position_interview",
+    "具身智能 VLA 算法负责人",
+  ],
+  [
     "candidate-old",
     "候选人",
     "沈明哲",
@@ -1517,7 +1539,7 @@ export const recycleItems = [
     "08-08 09:12",
     "剩余 17 天",
   ],
-].map(([id, type, name, reason, operator, deletedAt, remaining]) => ({
+].map(([id, type, name, reason, operator, deletedAt, remaining, recordKind, parentName]) => ({
   id,
   type,
   name,
@@ -1525,6 +1547,8 @@ export const recycleItems = [
   operator,
   deletedAt,
   remaining,
+  recordKind,
+  parentName,
 }));
 
 export const importTasks = [

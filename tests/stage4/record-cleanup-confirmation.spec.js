@@ -1,0 +1,37 @@
+import { expect, test } from "@playwright/test";
+
+for (const width of [1559, 390]) {
+  test(`record cleanup confirmation at ${width}`, async ({ page, baseURL }) => {
+    const origin = new URL(baseURL).origin;
+    await page.route("**/*", route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      return url.origin === origin && ["GET", "HEAD"].includes(request.method())
+        ? route.continue() : route.abort();
+    });
+    await page.setViewportSize({ width, height: 865 });
+    await page.goto("#/recycle-bin");
+    const rows = page.locator(".s4-recycle-table > article");
+    const candidate = rows.filter({ hasText: "沟通后确认下周继续了解岗位" });
+    const position = rows.filter({ hasText: "技术面反馈：系统设计符合要求" });
+    await expect(candidate).toBeVisible();
+    await candidate.getByRole("button", { name: "永久删除", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("所属候选人：林昊");
+    await expect(dialog).toContainText("正文、编辑历史和本记录的附件将不可恢复");
+    await expect(dialog).not.toContainText("姓名、联系方式、简历摘录");
+    await page.screenshot({ path: test.info().outputPath(`candidate-${width}.png`), animations: "disabled" });
+    await dialog.getByRole("button", { name: "取消", exact: true }).click();
+    await expect(candidate).toBeVisible();
+    await candidate.getByRole("button", { name: "永久删除", exact: true }).click();
+    await dialog.getByRole("button", { name: "确认永久删除", exact: true }).click();
+    await expect(candidate).toHaveCount(0);
+    await expect(position).toBeVisible();
+    await position.getByRole("button", { name: "永久删除", exact: true }).click();
+    await expect(dialog).toContainText("所属岗位：具身智能 VLA 算法负责人");
+    await expect(dialog).toContainText("其他记录仍在使用的共享附件会保留");
+    await expect(page.locator(".s1-modal")).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath(`position-${width}.png`), animations: "disabled" });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
