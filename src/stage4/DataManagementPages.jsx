@@ -1035,7 +1035,15 @@ export function RecycleBinPage() {
               : cleanup.status === "failed" ? "附件暂时无法清理。原记录不能恢复，可重试同一次清理。"
               : "暂时无法确认是否完成，请先核对本次清理结果，不要重复提交永久删除。"}
           />
-        ) : <p className="s1-modal-copy">删除后无法恢复。</p>}
+        ) : (
+          <p className="s1-modal-copy">
+            {deleteTarget?.recordKind
+              ? "将永久删除这条记录、编辑历史及附件，删除后无法恢复。"
+              : deleteTarget?.type === "公司"
+                ? "将永久删除该公司、本次一并删除的联系人及相关文件，删除后无法恢复。"
+                : `将永久删除该${deleteTarget?.type || "数据"}及其相关文件，删除后无法恢复。`}
+          </p>
+        )}
       </Modal>
     </div>
   );
