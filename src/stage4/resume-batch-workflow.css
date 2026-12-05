@@ -114,6 +114,10 @@
     border: 0;
     padding: 5px 0;
   }
+  .s4-resume-batch-workflow table.s4-data-table.s4-resume-batch-table td {
+    width: 100%;
+    max-width: none;
+  }
   .s4-resume-batch-table td::before {
     content: attr(data-label);
     display: inline-block;
