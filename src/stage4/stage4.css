@@ -7954,7 +7954,7 @@
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr);
   gap: 24px;
-  padding: 18px 0;
+  padding: 20px 0;
   border-top: 1px solid var(--s1-line);
 }
 .s4-experience-list > article:first-child {
@@ -7964,6 +7964,7 @@
 .s4-experience-time {
   color: var(--s1-muted);
   font-size: 12px;
+  white-space: pre-line;
 }
 .s4-experience-list header {
   display: flex;
@@ -8046,40 +8047,8 @@
   border: 0;
   cursor: pointer;
 }
-.s4-project-list article {
-  padding: 20px 0;
-  border-top: 1px solid var(--s1-line);
-}
-.s4-project-list article:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
 .s4-project-list .s4-asset-long-text > * + * {
   margin-top: 12px;
-}
-.s4-project-list header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-.s4-project-list header b,
-.s4-project-list header small {
-  display: block;
-}
-.s4-project-list header b {
-  font-size: 13px;
-}
-.s4-project-list header small {
-  margin-top: 3px;
-  color: var(--s1-muted);
-  font-size: 12px;
-}
-.s4-project-list article > p {
-  margin: 8px 0 0;
-  color: var(--s1-muted);
-  font-size: 12px;
-  line-height: 19px;
 }
 
 .s4-upload-rules {

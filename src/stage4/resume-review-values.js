@@ -67,6 +67,13 @@ function dateText(value, precision) {
 export function resumeReviewPeriod(item) {
   return `${item.start_date_raw || dateText(item.start_date, item.date_precision)} — ${item.is_current === true ? "至今" : item.end_date_raw || dateText(item.end_date, item.date_precision)}`;
 }
+export function resumeProjectPeriod(item, context) {
+  const hasDates = row => [row.start_date, row.end_date, row.start_date_raw, row.end_date_raw].some(value => typeof value === "string" && value.trim());
+  if (hasDates(item)) return resumeReviewPeriod(item);
+  const id = item.parent_work_experience_id || item.parent_work_item_key;
+  const work = !item.parent_link_missing && id && (context?.acceptedWorks || context?.works || []).find(row => row.id === id || row.item_key === id);
+  return work && hasDates(work) ? `任职期间\n${resumeReviewPeriod(work)}` : "时间未记录";
+}
 function parentText(item, context) {
   if (item.parent_link_missing) return "关联工作：原关联工作缺失";
   const id = item.parent_work_experience_id || item.parent_work_item_key;

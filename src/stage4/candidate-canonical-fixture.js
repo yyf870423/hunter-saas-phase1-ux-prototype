@@ -25,7 +25,7 @@ export function initialResumeDemoCandidate(base) {
   ] : [];
   const projects = detailed ? [
     { id: "fixture-project-1", name: "多任务机器人操作策略平台", role: "项目负责人", description: "面向多任务机器人操作策略的数据闭环平台。", responsibilities: ["统一 26 类操作任务的数据、训练和评测流程。"], achievements: ["真实场景成功率提升 18%。"], team_size: null, parent_work_experience_id: null, parent_link_missing: false, start_date: "2023-01-01", end_date: null, start_date_raw: "2023年", end_date_raw: "至今", date_precision: "year", source: "manual", manually_maintained: true, evidence: [], item_key: "fixture-project-1" },
-    { id: "fixture-project-2", name: "Sim2Real 数据闭环", role: "算法负责人", description: "面向仿真到真机迁移的数据闭环。", responsibilities: ["建立仿真数据生成和真机失败样本回流链路。"], achievements: ["支持每周稳定迭代。"], team_size: null, parent_work_experience_id: null, parent_link_missing: false, start_date: "2020-01-01", end_date: "2022-01-01", start_date_raw: "2020年", end_date_raw: "2022年", date_precision: "year", source: "manual", manually_maintained: true, evidence: [], item_key: "fixture-project-2" },
+    { id: "fixture-project-2", name: "Sim2Real 数据闭环", role: "算法负责人", description: "面向仿真到真机迁移的数据闭环。", responsibilities: ["建立仿真数据生成和真机失败样本回流链路。"], achievements: ["支持每周稳定迭代。"], team_size: null, parent_work_experience_id: "fixture-work-2", parent_link_missing: false, start_date: null, end_date: null, start_date_raw: null, end_date_raw: null, date_precision: "unknown", source: "manual", manually_maintained: true, evidence: [], item_key: "fixture-project-2" },
   ] : [];
   return { schema_version: 2, revision: 1, candidate_id: base.id, fields, experiences, education, projects, publications: [], manual_fields: [], provenance: { fields: {}, items: {} } };
 }

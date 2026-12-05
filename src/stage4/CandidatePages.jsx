@@ -1168,26 +1168,28 @@ function ExperienceTab({ candidate }) {
           </Button>
         }
       >
-        <div className="s4-project-list">
+        <div className="s4-experience-list s4-project-list">
           {projects.map(([name, role, period, detail], index) => (
             <article key={candidate._canonical?.projects[index]?.id || index}>
-              <header>
-                <span>
-                  <b>{name || "项目名称未记录"}</b>
-                  <small>
-                    {[role, period].filter(Boolean).join(" · ") || "角色及时间未记录"}
-                  </small>
-                </span>
-                <button
-                  type="button"
-                  aria-label={`编辑${name}项目经历`}
-                  disabled={!candidate._canonical}
-                  onClick={() => openRecord("project", candidate._canonical.projects[index])}
-                >
-                  <Icon name="edit" />
-                </button>
-              </header>
-              <AssetLongText value={detail} />
+              <span className="s4-experience-time">{period}</span>
+              <div>
+                <header>
+                  <span>
+                    <h3>{name || "项目名称未记录"}</h3>
+                    <p>{role || "角色未记录"}</p>
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`编辑${name}项目经历`}
+                    disabled={!candidate._canonical}
+                    onClick={() => openRecord("project", candidate._canonical.projects[index])}
+                  >
+                    <Icon name="edit" />
+                    编辑
+                  </button>
+                </header>
+                <AssetLongText value={detail} />
+              </div>
             </article>
           ))}
         </div>

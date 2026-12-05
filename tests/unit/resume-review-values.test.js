@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { inspectResumeReviewChange, inspectResumeReviewSnapshot, inspectResumeReviewValue, resumeReviewCoverageNotice, resumeReviewEvidence, resumeReviewFollowupDescription, resumeReviewValue } from "../../src/stage4/resume-review-values.js";
+import { inspectResumeReviewChange, inspectResumeReviewSnapshot, inspectResumeReviewValue, resumeReviewCoverageNotice, resumeReviewEvidence, resumeReviewFollowupDescription, resumeProjectPeriod, resumeReviewValue } from "../../src/stage4/resume-review-values.js";
 import { resumeReviewDemoComparison } from "../../src/stage4/resume-review-demo-data.js";
 import { initialResumeDemoCandidate } from "../../src/stage4/candidate-canonical-fixture.js";
 
@@ -88,6 +88,21 @@ test("project detail uses spaced bullet groups without duplicating the existing 
   assert.doesNotMatch(value, /项目标题|本人角色|2023年|1）/);
   assert.match(resumeReviewValue("projects", row), /项目标题\n本人角色：本人角色/);
   assert.doesNotMatch(resumeReviewValue("projects", { description: "仅有背景" }, { presentation: "project-detail" }), /主要职责|核心成果/);
+  assert.deepEqual(row, before);
+});
+
+test("project time references only an explicitly linked accepted employment without changing dates", () => {
+  const work = { id: "work", start_date_raw: "2022.03", end_date_raw: "至今", is_current: true };
+  const context = { works: [work], acceptedWorks: [work] };
+  const row = { parent_work_experience_id: "work", start_date: null, end_date: null };
+  const before = structuredClone(row);
+  assert.equal(resumeProjectPeriod(row, context), "任职期间\n2022.03 — 至今");
+  assert.equal(resumeProjectPeriod({ ...row, start_date_raw: "2023年" }, context), "2023年 — 未记录");
+  assert.equal(resumeProjectPeriod({ ...row, parent_work_experience_id: null }, context), "时间未记录");
+  assert.equal(resumeProjectPeriod({ ...row, parent_link_missing: true }, context), "时间未记录");
+  assert.equal(resumeProjectPeriod(row, { ...context, acceptedWorks: [] }), "时间未记录");
+  assert.equal(resumeProjectPeriod(row, { works: [{ id: "work" }] }), "时间未记录");
+  assert.equal(resumeProjectPeriod({ parent_work_item_key: "work" }, context), "任职期间\n2022.03 — 至今");
   assert.deepEqual(row, before);
 });
 
