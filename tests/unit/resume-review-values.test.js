@@ -4,6 +4,24 @@ import { inspectResumeReviewChange, inspectResumeReviewSnapshot, inspectResumeRe
 import { resumeReviewDemoComparison } from "../../src/stage4/resume-review-demo-data.js";
 import { initialResumeDemoCandidate } from "../../src/stage4/candidate-canonical-fixture.js";
 
+test("optional business fields accept meaningful partial facts without weakening shape checks", () => {
+  const rows = {
+    experiences: { company_name: null, title: "", department_text: "已知部门" },
+    education: { school_name: "", degree: null, major: "已知专业" },
+    projects: { name: null, description: null, responsibilities: ["已知职责"] },
+    publications: { raw_citation: null, title: "原文明示题名", authors: [] },
+  };
+  for (const [family, row] of Object.entries(rows)) {
+    assert.deepEqual(inspectResumeReviewValue(family, [row]).issues, []);
+    assert.ok(inspectResumeReviewValue(family, [{ item_key: "empty", source: "resume" }]).issues.length);
+  }
+  assert.ok(inspectResumeReviewValue("experiences", [{ department_text: "已知部门", company_name: 12 }]).issues.length);
+  assert.ok(inspectResumeReviewValue("education", [{ major: "专业", unknown_data: { nested: true } }]).issues.length);
+  const parent = resumeReviewValue("projects", { role: "有据角色", parent_work_item_key: "partial" }, { context: { works: [{ item_key: "partial", company_name: null, title: "" }], acceptedWorks: [] } });
+  assert.match(parent, /公司未记录 · 职务未记录/);
+  assert.doesNotMatch(parent, /undefined|null/);
+});
+
 test("coverage notice distinguishes incomplete input, honest unknown counts and complete input", () => {
   assert.equal(resumeReviewCoverageNotice({ complete: true, input_characters: 100, total_characters: 100, limitations: [] }), null);
   assert.equal(resumeReviewCoverageNotice(null), null);

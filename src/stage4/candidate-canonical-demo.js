@@ -1,10 +1,12 @@
-import { inspectResumeReviewChange, inspectResumeReviewSnapshot, resumeReviewDegree, resumeReviewFields, resumeReviewPeriod, resumeReviewValue } from "./resume-review-values.js";
+import { inspectResumeReviewChange, inspectResumeReviewSnapshot, resumeReviewDegree, resumeReviewFields, resumeReviewPeriod, resumeReviewRecordHasFacts, resumeReviewValue } from "./resume-review-values.js";
 
 export const cloneCandidateFacts = value => structuredClone(value);
+export const isEnglishCandidateName = value => typeof value === "string" && /\p{Script=Latin}/u.test(value) && /^[\p{Script=Latin}\p{M}\s.'’·()-]+$/u.test(value);
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const families = ["experiences", "education", "projects", "publications"];
 const check = record => {
   if (record?.schema_version !== 2 || typeof record.candidate_id !== "string" || !Number.isSafeInteger(record.revision) || record.revision < 1 || !Array.isArray(record.manual_fields) || !record.provenance?.fields || !record.provenance?.items || inspectResumeReviewSnapshot(record).length) throw new Error("演示事实不完整，未改变原资料。");
+  if (typeof record.fields?.full_name !== "string" || !record.fields.full_name.trim()) throw new Error("请输入姓名。");
   return record;
 };
 export function canonicalTarget(record) {
@@ -93,6 +95,12 @@ export function patchCanonicalFields(record, expected, patch) {
     if (!next.manual_fields.includes(key)) next.manual_fields.push(key);
     if (key === "name_en") next.fields.name_en_source = "user";
   }
+  if ((Object.hasOwn(patch, "full_name") || Object.hasOwn(patch, "name_en")) && isEnglishCandidateName(next.fields.full_name)) {
+    next.fields.name_en = next.fields.full_name;
+    next.fields.name_en_source = "user";
+    next.provenance.fields.name_en = [{ kind: "manual" }];
+    if (!next.manual_fields.includes("name_en")) next.manual_fields.push("name_en");
+  }
   if (equal(record, next)) return record;
   next.revision += 1;
   return check(next);
@@ -107,6 +115,7 @@ export function patchCanonicalRecord(record, expected, family, id, patch) {
   check(record);
   if (record.revision !== expected) throw new Error("资料已更新，请重新打开编辑窗口，当前输入仍保留。");
   if (!editable[family] || Object.keys(patch).some(key => !editable[family].includes(key))) throw new Error("记录字段尚未接通，未保存。");
+  if (!id && !resumeReviewRecordHasFacts(family, patch)) return record;
   const next = cloneCandidateFacts(record);
   let row = next[family].find(item => item.id === id);
   if (id && !row) throw new Error("原记录已变化，当前输入仍保留。");

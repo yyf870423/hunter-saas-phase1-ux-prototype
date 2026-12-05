@@ -1,8 +1,10 @@
+import { isEnglishCandidateName } from "./candidate-canonical-demo.js";
+
 // Explicit fictional source facts. Never reconstruct these from display tuples or array indexes.
 export function initialResumeDemoCandidate(base) {
   const detailed = base.id === "candidate-linhao";
   const fields = {
-    full_name: base.name, name_en: detailed ? "Hao Lin" : null, name_en_source: detailed ? "legacy_unknown" : null,
+    full_name: base.name, name_en: isEnglishCandidateName(base.name) ? base.name : detailed ? "Hao Lin" : base.englishName || null, name_en_source: isEnglishCandidateName(base.name) || base.englishName ? base.nameEnSource || "legacy_unknown" : detailed ? "legacy_unknown" : null,
     phone: base.phone ?? null, email: base.email ?? null, current_company_text: base.company ?? null, current_company_id: null, current_title: base.title ?? null,
     birth_year: detailed ? 1989 : null, gender: detailed ? "male" : "unknown", experience_years: detailed ? 12.3 : null,
     location: { country: detailed ? "中国" : null, state: null, city: base.location ?? null }, skills: [...(base.skills || [])],

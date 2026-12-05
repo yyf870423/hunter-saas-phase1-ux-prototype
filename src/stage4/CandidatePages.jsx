@@ -515,9 +515,9 @@ function CandidateSectionEditModal({ section, close, candidate }) {
   const [draft, setDraft] = useState(() => ({ summary: candidate.summary, full_name: candidate.name, name_en: candidate.englishName,
     birth_year: candidate.birthYear, gender: candidate.gender, location: candidate.location, preference: candidate.preference,
     current_company_text: candidate.company, current_title: candidate.title, experience_years: candidate._canonical?.fields.experience_years?.toString() ?? "",
-    education: candidate.education, level: candidate.level ?? "技术总监 / 负责人", phone: candidate.phone, email: candidate.email,
+    education: candidate.education, level: candidate.level ?? "", phone: candidate.phone, email: candidate.email,
     phoneStatus: candidate.phoneStatus || "可用", emailStatus: candidate.emailStatus || "已回复", skills: candidate.skills.join("、"),
-    industries: candidate.industries || ["机器人", "人工智能"], soft_skills: (candidate.softSkills || []).join("、") }));
+    industries: candidate.industries || [], soft_skills: (candidate.softSkills || []).join("、") }));
   const edit = key => value => { setDraft(current => ({ ...current, [key]: value })); setDirty(current => current.includes(key) ? current : [...current, key]); setError(""); };
   const save = () => {
     try {
@@ -533,7 +533,7 @@ function CandidateSectionEditModal({ section, close, candidate }) {
         else if (key === "location") value = { ...candidate._canonical.fields.location, city: value || null };
         fields[key] = value;
       }
-      if (Object.hasOwn(fields, "full_name") && !fields.full_name.trim()) throw new Error("请输入中文名。");
+      if (Object.hasOwn(fields, "full_name") && !fields.full_name.trim()) throw new Error("请输入姓名。");
       saveCandidateFieldsDemo(candidate.id, revision, fields, presentation); close(); notify(`${config[section].title}已保存`);
     } catch (e) { setError(e.message || "未能保存，当前输入已保留。"); }
   };
@@ -542,7 +542,7 @@ function CandidateSectionEditModal({ section, close, candidate }) {
       title: "编辑职业概览",
       description: "人工维护的概览不会被后续 Agent 结果静默覆盖",
       body: (
-        <FormField label="职业概览" required span={2}>
+        <FormField label="职业概览" span={2}>
           <TextArea value={draft.summary} onChange={edit("summary")} rows={7} />
         </FormField>
       ),
@@ -552,7 +552,7 @@ function CandidateSectionEditModal({ section, close, candidate }) {
       description: "出生年份用于动态计算年龄",
       body: (
         <>
-          <FormField label="中文名" required>
+          <FormField label="姓名" required>
             <TextInput value={draft.full_name} onChange={edit("full_name")} />
           </FormField>
           <FormField label="英文名">
@@ -840,7 +840,7 @@ function ProfileTab({
       >
         <DefinitionGrid
           items={[
-            ["中文名", candidate.name],
+            ["姓名", candidate.name],
             ["英文名", `${candidate.englishName || "未记录"}${candidate.nameEnSource ? `（${({ user: "用户维护", generated_pinyin: "根据中文名生成拼音", resume_original: "简历原文", legacy_unknown: "来源未确认" })[candidate.nameEnSource] || "来源未确认"}）` : ""}`],
             [
               "出生年份",
@@ -871,7 +871,7 @@ function ProfileTab({
             ["当前职位", candidate.title],
             ["工作年限", candidate.experience],
             ["最高教育", candidate.education],
-            ["职级", candidate.level || "技术总监 / 负责人"],
+            ["职级", candidate.level || "未记录"],
           ]}
         />
       </FieldGroup>
@@ -939,7 +939,7 @@ function ProfileTab({
         </div>
         <div className="s4-labeled-row">
           <b>行业标签</b>
-          <TagList items={candidate.industries || ["机器人", "人工智能"]} />
+          <TagList items={candidate.industries || []} />
         </div>
         <div className="s4-labeled-row">
           <b>软性能力</b>
@@ -1090,14 +1090,14 @@ function ExperienceTab({ candidate }) {
       >
         <div className="s4-experience-list">
           {experiences.map((item, index) => (
-            <article key={index}>
+            <article key={item.id || index}>
               <span className="s4-experience-time">{item.period}</span>
               <div>
                 <header>
                   <span>
-                    <h3>{item.company}</h3>
+                    <h3>{item.company || "公司未记录"}</h3>
                     <p>
-                      {item.title} · {item.department}
+                      {[item.title, item.department].filter(Boolean).join(" · ") || "职务未记录"}
                     </p>
                   </span>
                   <button
@@ -1134,12 +1134,12 @@ function ExperienceTab({ candidate }) {
       >
         <div className="s4-simple-records">
           {candidate.educationHistory.map(([school, degree, period], index) => (
-            <article key={school}>
+            <article key={candidate._canonical?.education[index]?.id || index}>
               <i>
                 <Icon name="school" />
               </i>
               <span>
-                <b>{school}</b>
+                <b>{school || "学校未记录"}</b>
                 <p>{degree}</p>
               </span>
               <time>{period}</time>
@@ -1170,10 +1170,10 @@ function ExperienceTab({ candidate }) {
       >
         <div className="s4-project-list">
           {projects.map(([name, role, period, detail], index) => (
-            <article key={name}>
+            <article key={candidate._canonical?.projects[index]?.id || index}>
               <header>
                 <span>
-                  <b>{name}</b>
+                  <b>{name || "项目名称未记录"}</b>
                   <small>
                     {[role, period].filter(Boolean).join(" · ") || "角色及时间未记录"}
                   </small>
@@ -1229,7 +1229,7 @@ function CandidateRecordModal({ config, close, onSave }) {
   const [error, setError] = useState("");
   const edit = key => value => { setDraft(current => ({ ...current, [key]: value })); setDirty(current => current.includes(key) ? current : [...current, key]); setError(""); };
   const save = () => {
-    if (isEducation ? !draft.school_name.trim() || !draft.degree : !draft.name.trim()) { setError(isEducation ? "请填写学校和学历。" : "请输入项目名称。"); return; }
+    if (!isEdit && !Object.values(draft).some(value => typeof value === "string" && value.trim())) { close(); return; }
     try {
       const patch = {}, fields = isEducation ? ["school_name", "degree", "major"] : ["name", "role", "description"];
       for (const key of fields) if (!isEdit || dirty.includes(key)) patch[key] = key === "degree" ? ({ 博士: "doctor", 硕士: "master", 本科: "bachelor", 大专: "associate", 专科: "associate" })[draft[key]] || draft[key] : draft[key] || (key === "description" ? null : "");
@@ -1256,18 +1256,18 @@ function CandidateRecordModal({ config, close, onSave }) {
       <div className="s4-form-grid">
         {isEducation ? (
           <>
-            <FormField label="学校" required>
+            <FormField label="学校">
               <TextInput
                 value={draft.school_name}
                 onChange={edit("school_name")}
               />
             </FormField>
-            <FormField label="学历" required>
+            <FormField label="学历">
               <SelectMenu
                 label="选择学历"
-                value={draft.degree}
-                options={[...new Set(["博士", "硕士", "本科", "大专", ...[resumeReviewDegree(config.raw?.degree), draft.degree].filter(Boolean)])]}
-                onChange={edit("degree")}
+                value={draft.degree || "未记录"}
+                options={[...new Set(["未记录", "博士", "硕士", "本科", "大专", ...[resumeReviewDegree(config.raw?.degree), draft.degree].filter(Boolean)])]}
+                onChange={value => edit("degree")(value === "未记录" ? "" : value)}
               />
             </FormField>
             <FormField label="专业">
@@ -1284,7 +1284,7 @@ function CandidateRecordModal({ config, close, onSave }) {
           </>
         ) : (
           <>
-            <FormField label="项目名称" required>
+            <FormField label="项目名称">
               <TextInput
                 value={draft.name}
                 onChange={edit("name")}
@@ -1339,7 +1339,7 @@ function ExperienceModal({ open, close, onSave }) {
       }
     >
       <div className="s4-form-grid">
-        <FormField label="公司原文" required>
+        <FormField label="公司原文">
           <TextInput value={company} onChange={setCompany} />
         </FormField>
         <FormField label="正式公司关联">
@@ -1351,7 +1351,7 @@ function ExperienceModal({ open, close, onSave }) {
             searchable
           />
         </FormField>
-        <FormField label="职位" required>
+        <FormField label="职位">
           <TextInput value={title} onChange={setTitle} />
         </FormField>
         <FormField label="部门">
@@ -1369,7 +1369,7 @@ function ExperienceModal({ open, close, onSave }) {
         <FormField label="团队规模">
           <TextInput value="14 人" onChange={() => {}} />
         </FormField>
-        <FormField label="职责与亮点" required span={2}>
+        <FormField label="职责与亮点" span={2}>
           <TextArea value={detail} onChange={setDetail} rows={6} />
         </FormField>
       </div>
@@ -2831,11 +2831,7 @@ export function CandidateCreatePage() {
   const [duplicate, setDuplicate] = useState(false);
   const create = () => {
     setSubmitted(true);
-    if (
-      !name.trim() ||
-      (!company.trim() && !title.trim() && !phone.trim() && !email.trim())
-    )
-      return;
+    if (!name.trim()) return;
     if (name.includes("林昊")) {
       setDuplicate(true);
       return;
@@ -2885,7 +2881,6 @@ export function CandidateCreatePage() {
             <>
               <header>
                 <h2>候选人身份与当前资料</h2>
-                <p>只有姓名不能创建正式候选人，至少还需要一项可识别信息。</p>
               </header>
               <div className="s4-form-grid">
                 <FormField
@@ -2934,30 +2929,6 @@ export function CandidateCreatePage() {
                   <TextArea value="" onChange={() => {}} rows={5} />
                 </FormField>
               </div>
-              {submitted &&
-              !company.trim() &&
-              !title.trim() &&
-              !phone.trim() &&
-              !email.trim() ? (
-                <StateBanner
-                  tone="danger"
-                  icon="warning"
-                  title="资料不足，不能创建正式候选人"
-                  description="请至少补充公司、职位、手机或邮箱中的一项。不知道这些信息时，可以让 Hunter 在任务里先核实这个人，核实后在对话里建档或放弃。"
-                  action={
-                    <Button
-                      size="sm"
-                      onClick={() =>
-                        navigate(
-                          `/new?prompt=${encodeURIComponent(`核实一下“${name.trim()}”是谁：现在在哪家公司、做什么，能确认就建为候选人`)}`,
-                        )
-                      }
-                    >
-                      让 Hunter 核实
-                    </Button>
-                  }
-                />
-              ) : null}
               <footer>
                 <Button tone="primary" onClick={create}>
                   创建候选人

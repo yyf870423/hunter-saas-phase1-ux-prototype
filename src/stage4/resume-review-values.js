@@ -4,7 +4,7 @@ export const resumeReviewDegree = value => degrees[value?.trim().toLowerCase()] 
 const nameSources = { user: "用户维护", resume_original: "简历原文", generated_pinyin: "根据中文名生成拼音", legacy_unknown: "来源未确认" };
 export const resumeReviewFields = ["full_name", "name_en", "phone", "email", "current_company_text", "current_title", "birth_year", "gender", "location", "experience_years", "skills", "soft_skills", "links", "summary"];
 export const resumeReviewFamilies = ["experiences", "education", "projects", "publications"];
-const labels = { full_name: "中文名", name_en: "英文名", phone: "手机", email: "邮箱", current_company_text: "公司", current_title: "职位", birth_year: "出生年份", gender: "性别", location: "地点", experience_years: "工作年限", skills: "关键技能", soft_skills: "软性能力", links: "公开资料", summary: "职业概览", experiences: "工作经历", education: "教育经历", projects: "项目经历", publications: "论文声明" };
+const labels = { full_name: "姓名", name_en: "英文名", phone: "手机", email: "邮箱", current_company_text: "公司", current_title: "职位", birth_year: "出生年份", gender: "性别", location: "地点", experience_years: "工作年限", skills: "关键技能", soft_skills: "软性能力", links: "公开资料", summary: "职业概览", experiences: "工作经历", education: "教育经历", projects: "项目经历", publications: "论文声明" };
 export const resumeReviewFieldLabel = field => labels[field] || "未识别资料";
 const object = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const empty = value => value === null || value === undefined || value === "" || (Array.isArray(value) && !value.length);
@@ -15,13 +15,24 @@ const metadata = ["id", "candidate_id", "company_id", "parent_work_experience_id
 const dates = ["start_date", "end_date", "start_date_raw", "end_date_raw", "date_precision"];
 // F/E/M registry: only these known facts and evidence are expanded; metadata never becomes prose.
 const schemas = {
-  experiences: { text: ["company_name", "title", "department_text", "team_size", "description", "source", "source_quote", "record_kind", "evidence_status", ...dates], bool: ["is_current"], arrays: [], required: ["company_name", "title"] },
-  education: { text: ["school_name", "degree", "major", "source", "source_quote", "evidence_status", ...dates], bool: [], arrays: [], required: ["school_name"] },
-  projects: { text: ["name", "role", "description", "team_size", "source", "source_quote", ...dates], bool: ["parent_link_missing", "manually_maintained"], arrays: ["responsibilities", "achievements"], required: ["name"] },
-  publications: { text: ["raw_citation", "title", "url", "kind", "source", "verification_status", "review_status"], bool: [], arrays: ["authors"], numbers: ["year", "source_index"], required: ["raw_citation"] },
+  experiences: { text: ["company_name", "title", "department_text", "team_size", "description", "source", "source_quote", "record_kind", "evidence_status", ...dates], bool: ["is_current"], arrays: [], required: [] },
+  education: { text: ["school_name", "degree", "major", "source", "source_quote", "evidence_status", ...dates], bool: [], arrays: [], required: [] },
+  projects: { text: ["name", "role", "description", "team_size", "source", "source_quote", ...dates], bool: ["parent_link_missing", "manually_maintained"], arrays: ["responsibilities", "achievements"], required: [] },
+  publications: { text: ["raw_citation", "title", "url", "kind", "source", "verification_status", "review_status"], bool: [], arrays: ["authors"], numbers: ["year", "source_index"], required: [] },
   location: { text: ["country", "state", "city"], bool: [], arrays: [], required: [] },
   links: { text: ["kind", "type", "label", "url", "status"], bool: [], arrays: [], required: ["url"] },
 };
+
+export function resumeReviewRecordHasFacts(field, item) {
+  if (!object(item)) return false;
+  const fields = {
+    experiences: ["company_name", "title", "department_text", "team_size", "description", "start_date", "end_date", "start_date_raw", "end_date_raw"],
+    education: ["school_name", "degree", "major", "start_date", "end_date", "start_date_raw", "end_date_raw"],
+    projects: ["name", "role", "description", "team_size", "responsibilities", "achievements", "start_date", "end_date", "start_date_raw", "end_date_raw"],
+    publications: ["raw_citation", "title", "authors", "year", "url"],
+  };
+  return (fields[field] || []).some(key => typeof item[key] === "string" ? item[key].trim().length > 0 : Array.isArray(item[key]) ? item[key].some(value => typeof value === "string" && value.trim()) : typeof item[key] === "number" && Number.isFinite(item[key]));
+}
 
 function recordIssues(field, item, path) {
   if (!object(item)) return [path];
@@ -36,6 +47,7 @@ function recordIssues(field, item, path) {
   for (const key of schema.numbers || []) if (!empty(item[key]) && (typeof item[key] !== "number" || !Number.isFinite(item[key]))) issues.push(`${path}.${key}`);
   for (const key of schema.arrays) if (item[key] !== undefined && item[key] !== null && (!Array.isArray(item[key]) || item[key].some(value => typeof value !== "string"))) issues.push(`${path}.${key}`);
   for (const key of schema.required) if (typeof item[key] !== "string" || !item[key].trim()) issues.push(`${path}.${key}`);
+  if (resumeReviewFamilies.includes(field) && !item.id && !resumeReviewRecordHasFacts(field, item)) issues.push(`${path}.facts`);
   if (item.evidence !== undefined && (!Array.isArray(item.evidence) || item.evidence.some(value => !object(value)))) issues.push(`${path}.evidence`);
   for (const key of ["start_date", "end_date"]) if (typeof item[key] === "string" && item[key] && (!/^\d{4}-\d{2}-\d{2}$/.test(item[key]) || !Number.isFinite(Date.parse(`${item[key]}T00:00:00Z`)) || new Date(`${item[key]}T00:00:00Z`).toISOString().slice(0, 10) !== item[key])) issues.push(`${path}.${key}`);
   if (field === "experiences" && present(item.record_kind) && !["employment", "internship"].includes(item.record_kind)) issues.push(`${path}.record_kind`);
@@ -60,8 +72,9 @@ function parentText(item, context) {
   const id = item.parent_work_experience_id || item.parent_work_item_key;
   if (!id) return "关联工作：未关联";
   const work = (context?.works || []).find(row => row.id === id || row.item_key === id);
-  if (work && context?.acceptedWorks && !context.acceptedWorks.some(row => row.id === id || row.item_key === id)) return `关联工作：本次简历的${work.company_name} · ${work.title}（采用该工作后才关联）`;
-  return work ? `关联工作：${work.company_name} · ${work.title}` : "关联工作：未确认（快照中未包含原关联）";
+  const label = work ? `${work.company_name || "公司未记录"} · ${work.title || "职务未记录"}` : "";
+  if (work && context?.acceptedWorks && !context.acceptedWorks.some(row => row.id === id || row.item_key === id)) return `关联工作：本次简历的${label}（采用该工作后才关联）`;
+  return work ? `关联工作：${label}` : "关联工作：未确认（快照中未包含原关联）";
 }
 function evidenceState(item) {
   if (item.evidence_status === "conflicting") return "原文依据：引用存在冲突，请核对原件";
@@ -71,17 +84,17 @@ function evidenceState(item) {
 }
 function recordText(field, item, options) {
   if (field === "experiences") return lines([
-    item.company_name, item.title, resumeReviewPeriod(item),
+    item.company_name || "公司未记录", item.title || "职务未记录", resumeReviewPeriod(item),
     item.record_kind && `经历类型：${({ employment: "工作经历", internship: "实习经历" })[item.record_kind] || "未确认"}`,
     item.is_current === false && "当前任职：否", item.department_text && `部门：${item.department_text}`, item.team_size && `团队规模：${item.team_size}`,
     item.description, item.source && `来源：${sources[item.source] || "来源未确认"}`, evidenceState(item),
   ]);
   if (field === "education") return lines([
-    item.school_name, [resumeReviewDegree(item.degree), item.major].filter(Boolean).join(" · "), resumeReviewPeriod(item),
+    item.school_name || "学校未记录", [resumeReviewDegree(item.degree), item.major].filter(Boolean).join(" · "), resumeReviewPeriod(item),
     item.source && `来源：${sources[item.source] || "来源未确认"}`, evidenceState(item),
   ]);
   if (field === "projects") return lines([
-    item.name, item.role && `本人角色：${item.role}`, (item.start_date || item.end_date || item.start_date_raw || item.end_date_raw) && resumeReviewPeriod(item),
+    item.name || "项目名称未记录", item.role && `本人角色：${item.role}`, (item.start_date || item.end_date || item.start_date_raw || item.end_date_raw) && resumeReviewPeriod(item),
     item.team_size && `团队规模：${item.team_size}`, item.description,
     item.responsibilities?.length ? `承担职责：\n${listText(item.responsibilities)}` : null,
     item.achievements?.length ? `成果：\n${listText(item.achievements)}` : null, parentText(item, options.context),

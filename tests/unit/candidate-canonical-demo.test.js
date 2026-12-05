@@ -5,6 +5,29 @@ import { resumeReviewDemoComparison } from "../../src/stage4/resume-review-demo-
 import { applyCanonicalSelection, canonicalCandidateProjection, canonicalTarget, patchCanonicalFields, patchCanonicalRecord } from "../../src/stage4/candidate-canonical-demo.js";
 
 const initial = () => initialResumeDemoCandidate({ id: "candidate-linhao", name: "林昊", company: "拓界机器人", title: "机器人学习负责人", location: "上海", skills: ["系统研发"] });
+
+test("only the person name is mandatory and partial child records never copy reading placeholders", () => {
+  const before = initial();
+  assert.equal(patchCanonicalRecord(before, 1, "education", null, { school_name: "", degree: null, major: "" }), before);
+  const work = patchCanonicalRecord(before, 1, "experiences", null, { company_name: "", title: null, description: null, department_text: "已知部门" });
+  const edu = patchCanonicalRecord(work, 2, "education", null, { school_name: null, degree: "", major: "已知专业" });
+  const project = patchCanonicalRecord(edu, 3, "projects", null, { name: "", role: "有据角色", description: null });
+  assert.equal(project.experiences.at(-1).company_name, "");
+  assert.equal(project.education.at(-1).school_name, null);
+  assert.equal(project.projects.at(-1).name, "");
+  assert.deepEqual(canonicalTarget(project).projects, project.projects);
+  assert.throws(() => patchCanonicalFields(project, 4, { full_name: " " }), /请输入姓名/);
+});
+
+test("an explicit English person name fills both name fields without pinyin or a guessed Chinese name", () => {
+  const base = initialResumeDemoCandidate({ id: "english-fixture", name: "Jane O'Neill", skills: [] });
+  assert.equal(base.fields.full_name, "Jane O'Neill");
+  assert.equal(base.fields.name_en, "Jane O'Neill");
+  const edited = patchCanonicalFields(initial(), 1, { full_name: "Alex Morgan" });
+  assert.equal(edited.fields.full_name, "Alex Morgan");
+  assert.equal(edited.fields.name_en, "Alex Morgan");
+  assert.equal(edited.fields.name_en_source, "user");
+});
 function scenario(record, includeWork = false) {
   const comparison = resumeReviewDemoComparison(record), t = comparison.target, s = comparison.staged;
   comparison.changes = [
