@@ -9,6 +9,7 @@ import { ReviewPage } from "./stage1/ReviewPage";
 import { Stage1Shell } from "./stage1/Stage1Shell";
 import { FilePreviewPage } from "./stage4/FilePreviewPage";
 import { CandidateResumeUpdateReview } from "./stage4/CandidateResumeUpdateReview";
+import { GlobalCandidateDedupePage } from "./stage4/GlobalCandidateDedupePage";
 import { TaskHeaderControlsProvider } from "./stage2/TaskWorkspaceControls";
 import { TaskFeedbackProvider } from "./stage2/TaskFeedback";
 import { NewWork } from "./stage2/NewWork";
@@ -131,6 +132,7 @@ export default function App() {
         />
         <Route path="/signals" element={<SignalsPage />} />
         <Route path="/candidates" element={<CandidatesListPage />} />
+        <Route path="/candidates/duplicates" element={<GlobalCandidateDedupePage />} />
         <Route path="/candidates/new" element={<CandidateCreatePage />} />
         <Route
           path="/candidates/:candidateId"

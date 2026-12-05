@@ -494,6 +494,11 @@ export function AssetListPage({ type }) {
         count={listed.length}
         primaryLabel={`新建${config.title}`}
         onPrimary={() => navigate(`/${type}/new`)}
+        actions={type === "candidates" ? (
+          <Button icon="users" onClick={() => navigate("/candidates/duplicates")}>
+            重复检查
+          </Button>
+        ) : undefined}
       />
       {type === "candidates" ? (
         <CandidateFilterBar
