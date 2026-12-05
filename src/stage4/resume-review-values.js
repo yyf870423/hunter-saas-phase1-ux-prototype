@@ -82,6 +82,17 @@ function evidenceState(item) {
   if (item.evidence_status || Object.hasOwn(item, "source_quote")) return "原文依据：未提供逐项原文引用";
   return null;
 }
+function projectDetailText(item, options) {
+  const bullets = values => values.map(value => `- ${value.replace(/\n/g, "\n  ")}`).join("\n");
+  const metadata = lines([parentText(item, options.context), item.manually_maintained === true && "已有人工维护内容", item.source && `来源：${sources[item.source] || "来源未确认"}`]);
+  return [
+    item.description && `**项目背景**\n\n${item.description}`,
+    item.team_size && `团队规模：${item.team_size}`,
+    item.responsibilities?.length ? `**主要职责**\n\n${bullets(item.responsibilities)}` : null,
+    item.achievements?.length ? `**核心成果**\n\n${bullets(item.achievements)}` : null,
+    metadata,
+  ].filter(Boolean).join("\n\n");
+}
 function recordText(field, item, options) {
   if (field === "experiences") return lines([
     item.company_name || "公司未记录", item.title || "职务未记录", resumeReviewPeriod(item),
@@ -93,6 +104,7 @@ function recordText(field, item, options) {
     item.school_name || "学校未记录", [resumeReviewDegree(item.degree), item.major].filter(Boolean).join(" · "), resumeReviewPeriod(item),
     item.source && `来源：${sources[item.source] || "来源未确认"}`, evidenceState(item),
   ]);
+  if (field === "projects" && options.presentation === "project-detail") return projectDetailText(item, options);
   if (field === "projects") return lines([
     item.name || "项目名称未记录", item.role && `本人角色：${item.role}`, (item.start_date || item.end_date || item.start_date_raw || item.end_date_raw) && resumeReviewPeriod(item),
     item.team_size && `团队规模：${item.team_size}`, item.description,

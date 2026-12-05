@@ -8047,12 +8047,15 @@
   cursor: pointer;
 }
 .s4-project-list article {
-  padding: 13px 0;
+  padding: 20px 0;
   border-top: 1px solid var(--s1-line);
 }
 .s4-project-list article:first-child {
   padding-top: 0;
   border-top: 0;
+}
+.s4-project-list .s4-asset-long-text > * + * {
+  margin-top: 12px;
 }
 .s4-project-list header {
   display: flex;

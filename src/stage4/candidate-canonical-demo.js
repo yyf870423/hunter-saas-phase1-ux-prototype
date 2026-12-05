@@ -29,7 +29,7 @@ export function canonicalCandidateProjection(record) {
     links: (f.links ?? []).map(link => [link.label || link.kind || "公开资料", link.url, ({ verified: "已验证", accessible: "可访问", user: "用户提供", unverified: "未核实" })[link.status] || "未核实"]),
     experiences: record.experiences.map(row => ({ id: row.id, company: row.company_name, companyId: row.company_id, title: row.title, department: text(row.department_text), teamSize: text(row.team_size), period: resumeReviewPeriod(row), detail: text(row.description) })),
     educationHistory: record.education.map(row => [row.school_name, [row.major, resumeReviewDegree(row.degree)].filter(Boolean).join(" · "), resumeReviewPeriod(row)]),
-    projects: record.projects.map(row => [row.name, text(row.role), resumeReviewPeriod(row), resumeReviewValue("projects", row, { context })]),
+    projects: record.projects.map(row => [row.name, text(row.role), resumeReviewPeriod(row), resumeReviewValue("projects", row, { context, presentation: "project-detail" })]),
     resumeDeclarations: cloneCandidateFacts(record.publications),
   };
 }

@@ -77,6 +77,20 @@ test("S1 project responsibilities, achievements, team and parent survive an empt
   assert.match(resumeReviewValue("projects", project, { context: { works: [{ item_key: "work-one", company_name: "样例单位", title: "工程师" }], acceptedWorks: [] } }), /采用该工作后才关联/);
 });
 
+test("project detail uses spaced bullet groups without duplicating the existing header", () => {
+  const row = { name: "项目标题", role: "本人角色", description: "第一段原文。\n第二行保留。", responsibilities: ["职责甲", "职责乙\n继续说明"], achievements: ["成果甲"], team_size: "20+", start_date_raw: "2023年", source: "resume" };
+  const before = structuredClone(row);
+  const value = resumeReviewValue("projects", row, { presentation: "project-detail" });
+  assert.match(value, /\*\*项目背景\*\*\n\n第一段原文。\n第二行保留。/);
+  assert.match(value, /\*\*主要职责\*\*\n\n- 职责甲\n- 职责乙\n  继续说明\n\n\*\*核心成果\*\*\n\n- 成果甲/);
+  assert.match(value, /团队规模：20\+/);
+  assert.match(value, /关联工作：未关联\n来源：简历原文/);
+  assert.doesNotMatch(value, /项目标题|本人角色|2023年|1）/);
+  assert.match(resumeReviewValue("projects", row), /项目标题\n本人角色：本人角色/);
+  assert.doesNotMatch(resumeReviewValue("projects", { description: "仅有背景" }, { presentation: "project-detail" }), /主要职责|核心成果/);
+  assert.deepEqual(row, before);
+});
+
 test("S2 known degree aliases use Chinese, unknown qualifications and exact dates remain honest", () => {
   const rows = [{ school_name: "学校甲", degree: "master", start_date: "2023-09-01", end_date: null, date_precision: "month", is_current: undefined }, { school_name: "学校乙", degree: "博士后研究", start_date: null, end_date: null }];
   delete rows[0].is_current;
