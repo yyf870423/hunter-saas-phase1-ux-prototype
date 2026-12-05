@@ -199,7 +199,7 @@ export function resumeReviewFollowupDescription(progress, receipt) {
   const stage = value => {
     if (!object(value)) return "未记录更新状态";
     const labels = { pending: "待处理", calling: "处理中", completed: "已完成", partial: "部分完成需核对", failed: "处理失败，写入状态待核", result_unknown: "结果未知", blocked: "更新状态待核" };
-    if (value.status === "skipped") return value.reason === "protected" ? "受人工保护未更新" : value.reason === "not_needed" ? "本次无需更新" : "更新状态待核";
+    if (value.status === "skipped") return value.reason === "protected" ? "受人工保护未更新" : value.reason === "not_needed" ? "无需后续处理" : "更新状态待核";
     if (value.reason !== null || !labels[value.status]) return "更新状态待核";
     if (value.write_outcome === "applied") return value.status === "completed" ? "已更新" : ["blocked", "failed"].includes(value.status) ? "更新状态待核（本次已写入）" : `${labels[value.status]}（本次已写入）`;
     if (value.write_outcome === "not_applied" && ["blocked", "failed"].includes(value.status)) return value.status === "blocked" ? "未更新，保留原资料" : "失败，保留原资料";

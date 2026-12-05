@@ -153,6 +153,6 @@ test("followup stage text distinguishes write proof, protected/not-needed, and a
   const stage = (status, write_outcome = "unknown", reason = null) => ({ status, write_outcome, reason });
   const progress = { revision: 1, receipt_binding: { ...receipt }, industry: stage("completed"), summary: stage("blocked", "applied") };
   assert.equal(resumeReviewFollowupDescription(progress, receipt), "行业：已完成；职业概览：更新状态待核（本次已写入）");
-  assert.equal(resumeReviewFollowupDescription({ ...progress, industry: stage("skipped", "not_applied", "not_needed"), summary: stage("skipped", "not_applied", "protected") }, receipt), "行业：本次无需更新；职业概览：受人工保护未更新");
+  assert.equal(resumeReviewFollowupDescription({ ...progress, industry: stage("skipped", "not_applied", "not_needed"), summary: stage("skipped", "not_applied", "protected") }, receipt), "行业：无需后续处理；职业概览：受人工保护未更新");
   assert.equal(resumeReviewFollowupDescription({ ...progress, receipt_binding: { ...receipt, candidate_id: "other" } }, receipt), "行业：未记录更新状态；职业概览：未记录更新状态");
 });
