@@ -7,7 +7,8 @@ export function resumeReviewDemoComparison(record) {
   const incoming = initialResumeDemoCandidate({ id: record.candidate_id, name: record.candidate_id === "candidate-linhao" ? "林昊" : record.fields.full_name, company: "拓界机器人", title: "机器人学习负责人", location: "上海", skills: ["机器人学习"] });
   const { fields, experiences, education, projects } = incoming;
   const stagedFields = { ...fields, name_en: "Hao Lin", name_en_source: "generated_pinyin", current_title: "机器人学习与数据平台负责人", experience_years: 13, location: { country: "中国", state: null, city: "上海" }, soft_skills: [], links: fields.links.map(link => ({ ...link, status: "unverified" })) };
-  delete stagedFields.summary; delete stagedFields.current_company_id; delete stagedFields._resume_files;
+  stagedFields.summary = "围绕机器人学习与数据平台开展算法研发，具备多模态评测和跨团队协作经验。（虚构原型资料）";
+  delete stagedFields.current_company_id; delete stagedFields._resume_files;
   return {
     target,
     staged: {

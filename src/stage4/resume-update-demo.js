@@ -83,6 +83,7 @@ function buildDemoChanges(comparison) {
   const target = comparison.target;
   const changes = [
     { id: "title", field: "current_title", before: target.fields.current_title, after: comparison.staged.fields.current_title, evidence: quote("机器人学习与数据平台负责人，负责团队及跨团队交付。") },
+    { id: "summary", field: "summary", before: target.fields.summary, after: comparison.staged.fields.summary, protected: target.manual_fields?.includes("summary") || false, evidence: [{ kind: "resume_processing", field: "summary", status: "processed", complete: true }] },
     { id: "location", field: "location", before: comparison.target.fields.location, after: comparison.staged.fields.location, evidence: quote("所在地：上海市。") },
     { id: "experience", field: "experience_years", before: comparison.target.fields.experience_years, after: 13, evidence: quote("本地原型示例任职区间，仅模拟待审核变化。") },
     { id: "english-name", field: "name_en", before: comparison.target.fields.name_en, after: comparison.staged.fields.name_en, evidence: comparison.staged.evidence.filter(item => item.kind === "name_transliteration") },
@@ -108,8 +109,8 @@ export function applyResumeUpdateDemo(job) {
   const applied = { ...job, step: "applied", applied: selected.map((change) => change.id) };
   const now = new Date().toISOString();
   applied.receipt = { job_id: job.id, candidate_id: job.candidateId, applied_change_ids: applied.applied, profile_version: canonicalTarget(current.canonical[job.candidateId]).profile_version, candidate_updated_at: now, resume_file: { id: job.fileId, candidate_id: job.candidateId, filename: job.filename, content_type: null, size_bytes: job.size, sha256: job.comparison.staged.file_sha256, uploaded_by: null, is_current: job.makeCurrent, created_at: now }, make_current_resume: job.makeCurrent, applied_at: now };
-  const stage = { status: "pending", reason: null, message: null, error_code: null, usage: null, write_outcome: "unknown" };
-  applied.followups = { revision: 1, status: "pending", receipt_binding: { job_id: job.id, candidate_id: job.candidateId, applied_at: now, profile_version: applied.receipt.profile_version, candidate_updated_at: now }, industry: { ...stage }, summary: { ...stage }, summary_job_id: null, used_cny: 0, unsettled_reserved_cny: 0, cap_cny: 0.15 };
+  const stage = { status: "skipped", reason: "not_needed", message: null, error_code: null, usage: null, write_outcome: "not_applied" };
+  applied.followups = { revision: 1, status: "completed", receipt_binding: { job_id: job.id, candidate_id: job.candidateId, applied_at: now, profile_version: applied.receipt.profile_version, candidate_updated_at: now }, industry: { ...stage }, summary: { ...stage }, summary_job_id: null, used_cny: 0, unsettled_reserved_cny: 0, cap_cny: 0.15 };
   current.jobs[job.id] = applied;
   write(current);
   return applied;

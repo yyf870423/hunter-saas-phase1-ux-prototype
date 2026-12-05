@@ -2,9 +2,9 @@ const sources = { manual: "人工维护", resume: "简历原文", resume_rules: 
 const degrees = { associate: "专科", bachelor: "本科", master: "硕士", doctor: "博士", doctorate: "博士", phd: "博士", mba: "MBA", other: "其他" };
 export const resumeReviewDegree = value => degrees[value?.trim().toLowerCase()] || value;
 const nameSources = { user: "用户维护", resume_original: "简历原文", generated_pinyin: "根据中文名生成拼音", legacy_unknown: "来源未确认" };
-export const resumeReviewFields = ["full_name", "name_en", "phone", "email", "current_company_text", "current_title", "birth_year", "gender", "location", "experience_years", "skills", "soft_skills", "links", "summary"];
+export const resumeReviewFields = ["full_name", "name_en", "phone", "email", "current_company_text", "current_title", "seniority", "birth_year", "gender", "location", "experience_years", "skills", "soft_skills", "links", "summary"];
 export const resumeReviewFamilies = ["experiences", "education", "projects", "publications"];
-const labels = { full_name: "姓名", name_en: "英文名", phone: "手机", email: "邮箱", current_company_text: "公司", current_title: "职位", birth_year: "出生年份", gender: "性别", location: "地点", experience_years: "工作年限", skills: "关键技能", soft_skills: "软性能力", links: "公开资料", summary: "职业概览", experiences: "工作经历", education: "教育经历", projects: "项目经历", publications: "论文声明" };
+const labels = { full_name: "姓名", name_en: "英文名", phone: "手机", email: "邮箱", current_company_text: "公司", current_title: "职位", seniority: "职级", birth_year: "出生年份", gender: "性别", location: "地点", experience_years: "工作年限", skills: "关键技能", soft_skills: "软性能力", links: "公开资料", summary: "职业概览", experiences: "工作经历", education: "教育经历", projects: "项目经历", publications: "论文声明" };
 export const resumeReviewFieldLabel = field => labels[field] || "未识别资料";
 const object = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const empty = value => value === null || value === undefined || value === "" || (Array.isArray(value) && !value.length);
@@ -113,7 +113,7 @@ function recordText(field, item, options) {
 
 export function inspectResumeReviewValue(field, value, options = {}) {
   const missing = options.incoming && (options.operation || "set") === "set";
-  if (field === "summary" && options.role === "staged") return { text: "本次不更新职业概览", issues: [] };
+  if (field === "summary" && options.role === "staged" && empty(value)) return { text: "本次不更新职业概览", issues: [] };
   if (empty(value)) return { text: Array.isArray(value) ? missing ? "空列表（将清空此组）" : "未记录" : missing ? "空（将清空此项）" : "未记录", issues: [] };
   let issues = [], text = "该内容暂无法展开，请查看原件。";
   if (schemas[field]) {
@@ -154,7 +154,7 @@ export function inspectResumeReviewChange(change) {
   if (!object(change) || typeof change.id !== "string" || !change.id.trim()) return ["change.id"];
   const field = change.field;
   if (!resumeReviewFields.includes(field) && !resumeReviewFamilies.includes(field)) return ["change.field"];
-  if (field === "summary" || !["set", "append", "update"].includes(change.operation)) return ["change.operation"];
+  if (!["set", "append", "update"].includes(change.operation) || (field === "summary" && change.operation !== "set")) return ["change.operation"];
   return [...inspectResumeReviewValue(field, change.before, { single: change.operation !== "set" }).issues, ...inspectResumeReviewValue(field, change.after, { single: change.operation !== "set", incoming: true, operation: change.operation }).issues];
 }
 

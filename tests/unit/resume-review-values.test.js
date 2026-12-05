@@ -121,10 +121,17 @@ test("S6 unknown nonempty facts and invalid shapes are blocking rather than JSON
   assert.ok(inspectResumeReviewChange({ id: "x", field: "projects", operation: "set", before: [], after: { name: "非数组" } }).length);
 });
 
-test("summary is explicitly not updated and English-name generation stays attached to its name", () => {
+test("summary displays a real incoming value and permits the existing explicit selection", () => {
   assert.equal(resumeReviewValue("summary", null, { role: "staged" }), "本次不更新职业概览");
+  const summary = "原生生成的职业概览。\n第二行保持。";
+  assert.equal(resumeReviewValue("summary", summary, { role: "staged" }), summary);
   assert.match(resumeReviewValue("name_en", "Hao Lin", { nameSource: "generated_pinyin" }), /根据中文名生成拼音/);
-  assert.ok(inspectResumeReviewChange({ id: "x", field: "summary", operation: "set", before: null, after: "自评" }).length);
+  assert.deepEqual(inspectResumeReviewChange({ id: "x", field: "summary", operation: "set", before: null, after: summary }), []);
+  assert.ok(inspectResumeReviewChange({ id: "x", field: "summary", operation: "append", before: null, after: summary }).length);
+  assert.ok(inspectResumeReviewChange({ id: "x", field: "summary", operation: "set", before: null, after: { text: summary } }).length);
+  assert.equal(resumeReviewValue("seniority", "高级"), "高级");
+  assert.deepEqual(inspectResumeReviewChange({ id: "level", field: "seniority", operation: "set", before: null, after: "高级" }), []);
+  assert.ok(inspectResumeReviewChange({ id: "level", field: "seniority", operation: "set", before: null, after: { level: "高级" } }).length);
 });
 
 test("the fictional demo uses the complete known target/staged shape, not a sparse description-only project", () => {

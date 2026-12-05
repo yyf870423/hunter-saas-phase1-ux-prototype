@@ -40,6 +40,17 @@ function scenario(record, includeWork = false) {
   return { comparison, selected: comparison.changes.filter(change => includeWork || change.id !== "work").map(change => change.id) };
 }
 
+test("only an explicitly selected incoming summary replaces the old summary", () => {
+  const before = initial(), comparison = resumeReviewDemoComparison(before);
+  comparison.changes = [{ id: "summary", field: "summary", operation: "set", before: comparison.target.fields.summary, after: comparison.staged.fields.summary, evidence: [{ kind: "resume_processing", field: "summary", status: "processed" }] }];
+  const unselected = applyCanonicalSelection(before, { comparison, selected: [] });
+  assert.equal(unselected.fields.summary, before.fields.summary);
+  const selected = applyCanonicalSelection(before, { comparison, selected: ["summary"] });
+  assert.equal(selected.fields.summary, comparison.staged.fields.summary);
+  assert.deepEqual(selected.experiences, before.experiences);
+  assert.equal(before.fields.summary, comparison.target.fields.summary);
+});
+
 test("one complete adoption retains canonical fields/four families across projection and the next comparison", () => {
   const before = initial(), job = scenario(before), after = applyCanonicalSelection(before, job), view = canonicalCandidateProjection(after);
   assert.equal(after.fields.experience_years, 13); assert.deepEqual(after.fields.soft_skills, []);
