@@ -6,6 +6,8 @@ import { CandidateImportExampleLink } from "./CandidateImportExampleLink";
 import { createUploadedImportSample } from "./import-task-details";
 import { addImportTask } from "./import-task-store";
 import "./candidate-batch-import.css";
+import { ResumeBatchWorkflow } from "./ResumeBatchWorkflow";
+import { createResumeBatch, readResumeBatch, resumeBatchExamples, saveResumeBatch } from "./resume-batch-demo";
 
 export function CandidateBatchImport() {
   const navigate = useNavigate();
@@ -17,6 +19,8 @@ export function CandidateBatchImport() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState(null);
+  const [resumeBatch, setResumeBatch] = useState(readResumeBatch);
+  const [showResumeIntake, setShowResumeIntake] = useState(false);
   const timer = useRef(null);
   const submitting = useRef(false);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -32,6 +36,17 @@ export function CandidateBatchImport() {
   };
   const finish = () => {
     if (submitting.current) return;
+    if (files.every(file => /\.(pdf|docx)$/i.test(file.name))) {
+      submitting.current = true;
+      const added = createResumeBatch(files);
+      const next = resumeBatch ? { ...resumeBatch, items: [...resumeBatch.items, ...added.items] } : added;
+      next.matching = { enabled: matchEnabled, scope: matchScope, positions: [...selectedPositions] };
+      saveResumeBatch(next);
+      setResumeBatch(next);
+      setShowResumeIntake(false);
+      setConfirmOpen(false);
+      return;
+    }
     submitting.current = true;
     setBusy(true);
     timer.current = window.setTimeout(() => {
@@ -50,6 +65,8 @@ export function CandidateBatchImport() {
     ? `只对成功写入的候选人匹配已选择的 ${selectedPositions.length} 个岗位；待身份确认和失败记录不会启动。`
     : "只对成功写入的候选人匹配全部招聘中岗位；待身份确认和失败记录不会启动。";
 
+  if (resumeBatch && !showResumeIntake) return <ResumeBatchWorkflow key={resumeBatch.id} initialBatch={resumeBatch} onBatchChange={setResumeBatch} onContinue={() => { setShowResumeIntake(true); setFiles([]); submitting.current = false; }} />;
+
   return <>
     <header><h2>批量导入候选人</h2><p>导入多份简历、简历压缩包或候选人表格，统一查看每一项的处理结果。</p></header>
     <p className="s4-import-prototype-note s4-candidate-batch-note">【原型说明，正式实现不展示】仅演示文件选择、确认和任务状态；不上传文件、不解析正文或写入真实候选人。</p>
@@ -62,7 +79,9 @@ export function CandidateBatchImport() {
       </div>
     </div> : <>
       <div className="s4-import-step s4-candidate-batch-import">
+        {resumeBatch ? <StateBanner title="已保留前面的导入结果" action={<Button icon="arrowLeft" onClick={() => setShowResumeIntake(false)}>返回导入结果</Button>} /> : null}
         <FileDrop files={files} onFiles={setFiles} accept="PDF、DOCX、ZIP、XLSX" maxFiles={candidateBatchFileLimit} sizeLabel="20 MB" error={errors.join("\n")} />
+        <div className="s4-candidate-batch-example"><p className="s4-import-prototype-note">【原型说明，正式实现不展示】可使用四份虚构演示文件查看新增、疑似重复、不同人及单文件失败的完整流程。</p><Button icon="file" onClick={() => setFiles(resumeBatchExamples.map(name => new File(["fictional prototype fixture"], name, { type: name.endsWith(".pdf") ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document" })))}>使用演示文件</Button></div>
         <PostWriteMatchingOptions entityType="candidate" enabled={matchEnabled} onEnabledChange={next => { setMatchEnabled(next); setMatchError(""); }} scope={matchScope} onScopeChange={next => { setMatchScope(next); setMatchError(""); }} selectedPositions={selectedPositions} onSelectedPositionsChange={next => { setSelectedPositions(next); setMatchError(""); }} error={matchError} />
         <CandidateImportExampleLink />
       </div>

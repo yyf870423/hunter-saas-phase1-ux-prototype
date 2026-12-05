@@ -1,0 +1,158 @@
+.s4-resume-batch-workflow {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.s4-resume-batch-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 16px;
+}
+.s4-resume-batch-heading h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+.s4-resume-batch-heading p,
+.s4-resume-batch-progress p {
+  margin: 0;
+  color: var(--s1-muted);
+  font-size: 12px;
+}
+.s4-resume-batch-progress {
+  display: grid;
+  gap: 8px;
+}
+.s4-resume-batch-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.s4-resume-batch-table {
+  width: 100%;
+}
+.s4-resume-batch-table th:nth-child(1) {
+  width: 24%;
+}
+.s4-resume-batch-table th:nth-child(2) {
+  width: 10%;
+}
+.s4-resume-batch-table th:nth-child(3) {
+  width: 12%;
+}
+.s4-resume-batch-table th:nth-child(5) {
+  width: 140px;
+}
+.s4-resume-batch-table td,
+.s4-resume-compare-table td {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.s4-resume-batch-table .s1-button {
+  white-space: nowrap;
+}
+.s4-resume-identity-review {
+  display: grid;
+  gap: 16px;
+}
+.s4-resume-compare-table {
+  width: 100%;
+  table-layout: fixed;
+}
+.s4-resume-identity-review table.s4-resume-compare-table th:first-child {
+  width: 90px;
+}
+.s4-resume-compare-table ul,
+.s4-resume-saved-result ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.s4-resume-compare-table li + li,
+.s4-resume-saved-result li + li {
+  margin-top: 8px;
+}
+.s4-resume-merge-note {
+  margin: 0;
+  color: var(--s1-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.s4-resume-saved-result {
+  display: grid;
+  gap: 16px;
+}
+.s4-resume-saved-result > ul {
+  font-size: 13px;
+  line-height: 1.7;
+}
+.s4-resume-saved-result h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.s4-resume-match-options {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  .s4-resume-batch-heading {
+    flex-wrap: wrap;
+  }
+  .s4-resume-batch-table,
+  .s4-resume-batch-table tbody,
+  .s4-resume-batch-table tr,
+  .s4-resume-batch-table td {
+    display: block;
+  }
+  .s4-resume-batch-table thead {
+    display: none;
+  }
+  .s4-resume-batch-table tr {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--s1-line);
+  }
+  .s4-resume-batch-table td {
+    border: 0;
+    padding: 5px 0;
+  }
+  .s4-resume-batch-table td::before {
+    content: attr(data-label);
+    display: inline-block;
+    width: 80px;
+    color: var(--s1-muted);
+    font-weight: 400;
+  }
+  .s4-resume-batch-table td:first-child {
+    font-weight: 600;
+  }
+  .s4-resume-compare-table,
+  .s4-resume-compare-table tbody,
+  .s4-resume-compare-table tr,
+  .s4-resume-compare-table th,
+  .s4-resume-compare-table td {
+    display: block;
+    width: auto;
+  }
+  .s4-resume-compare-table thead {
+    display: none;
+  }
+  .s4-resume-compare-table tr {
+    border-bottom: 1px solid var(--s1-line);
+    padding: 8px 0;
+  }
+  .s4-resume-compare-table th,
+  .s4-resume-compare-table td {
+    border: 0;
+    padding: 6px 0;
+  }
+  .s4-resume-compare-table td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 5px;
+    color: var(--s1-muted);
+    font-size: 12px;
+  }
+  .s4-resume-identity-review table.s4-resume-compare-table th:first-child {
+    width: 100%;
+    background: transparent;
+  }
+}
