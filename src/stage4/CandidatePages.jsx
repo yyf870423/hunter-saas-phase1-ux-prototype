@@ -841,7 +841,7 @@ function ProfileTab({
         <DefinitionGrid
           items={[
             ["姓名", candidate.name],
-            ["英文名", `${candidate.englishName || "未记录"}${candidate.nameEnSource && candidate.nameEnSource !== "resume_original" ? `（${({ user: "用户维护", generated_pinyin: "根据中文名生成拼音", legacy_unknown: "来源未确认" })[candidate.nameEnSource] || "来源未确认"}）` : ""}`],
+            ["英文名", candidate.englishName || "未记录"],
             [
               "出生年份",
               candidate.birthYear ? `${candidate.birthYear}（${new Date().getFullYear() - Number(candidate.birthYear)} 岁）` : "未记录",
