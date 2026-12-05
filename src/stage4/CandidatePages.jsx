@@ -930,7 +930,7 @@ function ProfileTab({
           </Button>
         }
       >
-        <div className="s4-labeled-row">
+        <div className="s4-labeled-row s4-candidate-skill-tags">
           <b>关键技能</b>
           <TagList
             items={candidate.skills}

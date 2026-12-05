@@ -7147,6 +7147,15 @@
   font-size: 12px;
   line-height: 19px;
 }
+.s4-candidate-skill-tags > .s4-tag-list {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+.s4-candidate-skill-tags .s4-tag {
+  flex: 0 0 auto;
+  overflow: visible;
+  text-overflow: clip;
+}
 .s4-inline-link {
   padding: 0;
   color: var(--s1-accent);
