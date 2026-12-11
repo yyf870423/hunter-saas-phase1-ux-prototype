@@ -55,7 +55,9 @@ export function candidateEnrichmentDemo(id) {
 export function startCandidateEnrichmentDemo(id, revision, status = "running") {
   const current = writableState();
   if (current.canonical[id]?.revision !== revision) throw new Error("资料已更新，请重新读取。");
-  const run = { id: crypto.randomUUID(), candidateId: id, expectedRevision: revision, state: status, createdAt: Date.now(), selected: [], applied: [], declined: [] };
+  // 直接打开已结束状态（如 ?ai=review）时，按一次 1分10秒 的已结束运行演示开始时间与用时。
+  const now = Date.now(), running = status === "running";
+  const run = { id: crypto.randomUUID(), candidateId: id, expectedRevision: revision, state: status, createdAt: running ? now : now - 70000, finishedAt: running ? undefined : now, selected: [], applied: [], declined: [] };
   current.enrichment = { ...current.enrichment, [id]: run }; write(current); return run;
 }
 export function updateCandidateEnrichmentDemo(id, runId, patch) {

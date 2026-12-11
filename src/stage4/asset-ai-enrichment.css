@@ -427,3 +427,28 @@
   .s4-ai-process-history > article.s4-ai-process-history-row { grid-template-columns: 34px minmax(0, 1fr) auto; }
   .s4-ai-process-history > article > time { grid-column: 2; }
 }
+
+/* 本次补全结果（与正式产品 enrichment.css 一致） */
+.s4-enrichment-result {
+  display: grid;
+  min-height: calc(100vh - 190px);
+  align-content: start;
+  gap: 14px;
+}
+.s4-enrichment-result-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.s4-enrichment-result-heading > .s4-ai-review-heading {
+  margin-bottom: 0;
+}
+.s4-enrichment-result-heading > .s1-button {
+  flex: 0 0 auto;
+}
+.s4-enrichment-result-message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.8;
+}

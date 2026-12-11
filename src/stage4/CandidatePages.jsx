@@ -59,6 +59,7 @@ import {
   AssetAiProcessHistory,
   AssetAiReviewWorkspace,
 } from "./AssetAiProcessing";
+import { EnrichmentResultPanel, EnrichmentStatusBar } from "./AssetAiEnrichment";
 import {
   candidateDetail,
   candidates,
@@ -705,36 +706,13 @@ function CandidateSectionEditModal({ section, close, candidate }) {
 function CandidatePendingStatus({
   candidate,
   hasIdentityIssue = false,
-  aiState,
-  aiRecord,
-  onOpenAiDetails,
-  onOpenAiReview,
-  onStopAi,
-  onRetryAi,
+  enrichment,
 }) {
   const navigate = useNavigate();
   const pending = pendingGroup(candidate?.id === "candidate-linhao" || !candidate?.id ? "candidate-linhao" : candidate.id);
   return (
     <div className="s4-candidate-status-bar">
-      {!["unknown", "complete"].includes(aiState) && <AssetAiProcessBanner
-        compact
-        showDetails={false}
-        state={aiState}
-        title="候选人信息补全"
-        description={aiRecord.summary}
-        target={aiRecord.target}
-        onDetails={onOpenAiDetails}
-        onPrimary={aiState === "review" ? onOpenAiReview : onRetryAi}
-        primaryLabel={
-          aiState === "review"
-            ? "审核补全结果"
-            : aiState === "failed"
-              ? "重新运行"
-              : undefined
-        }
-        onSecondary={onStopAi}
-        secondaryLabel={aiState === "running" ? "停止" : undefined}
-      />}
+      {enrichment ? <EnrichmentStatusBar {...enrichment} /> : null}
       {pending?.open.length || hasIdentityIssue ? (
       <section className="s4-candidate-review-strip is-compact">
         {pending?.open.length ? (
@@ -2466,13 +2444,13 @@ export function CandidateDetailPage() {
     catch (failure) { notify(failure.message, "error"); }
   };
   useEffect(() => {
-    if (!candidate?._canonical || !["running", "review", "failed", "unknown", "cancelled"].includes(aiState) || enrichmentRun) return;
+    if (!candidate?._canonical || !["running", "review", "empty", "failed", "unknown", "cancelled"].includes(aiState) || enrichmentRun) return;
     startCandidateEnrichmentDemo(candidate.id, candidate._canonical.revision, aiState);
   }, [candidate?.id, candidate?._canonical?.revision, aiState, enrichmentRun?.id]);
   useEffect(() => {
     if (aiState !== "running" || !enrichmentRun) return;
     const timer = window.setTimeout(() => {
-      updateCandidateEnrichmentDemo(candidateId, enrichmentRun.id, { state: "review" });
+      updateCandidateEnrichmentDemo(candidateId, enrichmentRun.id, { state: "review", finishedAt: Date.now() });
       aiQueryWriter.current({ ai: "review" });
       notify("补全建议已整理，等待逐项审核", "info");
     }, Math.max(0, 12000 - (Date.now() - enrichmentRun.createdAt)));
@@ -2578,14 +2556,27 @@ export function CandidateDetailPage() {
     );
   const aiRecord = enrichmentProcessRecord(buildCandidateAiRecord(["running", "review", "failed"].includes(aiState) ? aiState : "complete"), candidate, aiState, enrichmentRun);
   const enrichmentGroups = candidateEnrichmentGroups(candidate);
+  const unhandledEnrichment = enrichmentGroups.flatMap(group => group.alternatives).filter(item =>
+    ![...(enrichmentRun?.applied || []), ...(enrichmentRun?.declined || [])].includes(item.id),
+  ).length;
   const candidateAttentionCount =
     (pendingGroup(candidate.id)?.open.length || 0) +
     (state === "identity-conflict" ? 1 : 0) +
-    (aiState === "review"
-      ? enrichmentGroups.flatMap(group => group.alternatives).filter(item =>
-          ![...(enrichmentRun?.applied || []), ...(enrichmentRun?.declined || [])].includes(item.id),
-        ).length
-      : 0);
+    (aiState === "review" ? unhandledEnrichment : 0);
+  // 状态条与正式产品一致：执行中可停止；结束后保留到本次建议全部处理完（complete）为止。
+  const enrichmentBarState = { running: "running", review: "ended", empty: "ended", failed: "interrupted", cancelled: "stopped" }[aiState];
+  const enrichmentBar = enrichmentBarState ? {
+    state: enrichmentBarState,
+    startedAt: enrichmentRun?.createdAt,
+    endedAt: enrichmentRun?.finishedAt,
+    onResult: ["review", "empty"].includes(aiState) ? () => updateQuery({ tab: "profile", panel: "review", process: null }) : undefined,
+    onStop: aiState === "running" ? () => {
+      if (aiTimerRef.current) window.clearTimeout(aiTimerRef.current);
+      if (enrichmentRun) updateCandidateEnrichmentDemo(candidate.id, enrichmentRun.id, { state: "cancelled", finishedAt: Date.now() });
+      setAiState("cancelled");
+      notify("本次补全已停止，未写入任何资料", "info");
+    } : undefined,
+  } : null;
   const processingRecords = enrichmentRun || ["running", "review", "failed", "unknown", "cancelled"].includes(aiState)
     ? [aiRecord, buildCandidateAiRecord("complete")]
     : [buildCandidateAiRecord("complete")];
@@ -2631,8 +2622,8 @@ export function CandidateDetailPage() {
         >
           检查疑似重复
         </Button>
-        <Button icon="sparkles" onClick={() => aiState === "unknown" ? setBlockedStartOpen(true) : aiState === "running" ? updateQuery({ tab: "profile", panel: null }) : aiState === "review" ? setReplaceStartOpen(true) : setAiState("setup")}>
-          信息补全
+        <Button icon="sparkles" disabled={aiState === "running"} onClick={() => aiState === "unknown" ? setBlockedStartOpen(true) : aiState === "review" ? setReplaceStartOpen(true) : setAiState("setup")}>
+          {aiState === "running" ? "正在补全" : "信息补全"}
         </Button>
         <Button icon="folder" onClick={() => setFavoriteOpen(true)}>
           加入收藏夹
@@ -2683,17 +2674,7 @@ export function CandidateDetailPage() {
       <CandidatePendingStatus
         candidate={candidate}
         hasIdentityIssue={state === "identity-conflict"}
-        aiState={aiState}
-        aiRecord={aiRecord}
-        onOpenAiDetails={() => updateQuery({ panel: "details", process: aiRecord.id })}
-        onOpenAiReview={() => updateQuery({ tab: "profile", panel: "review", process: null })}
-        onStopAi={() => {
-          if (aiTimerRef.current) window.clearTimeout(aiTimerRef.current);
-          if (enrichmentRun) updateCandidateEnrichmentDemo(candidate.id, enrichmentRun.id, { state: "cancelled" });
-          setAiState("cancelled");
-          notify("本次补全已停止，处理记录已保留", "info");
-        }}
-        onRetryAi={startAiProcessing}
+        enrichment={enrichmentBar}
       />
       <DetailTabs
         tabs={candidateTabs}
@@ -2702,8 +2683,18 @@ export function CandidateDetailPage() {
           updateQuery({ tab: value, panel: null, process: null })
         }
       />
-      {tab === "profile" && aiState === "review" && aiPanel === "review" ? (
-        <AssetAiReviewWorkspace
+      {tab === "profile" && ["review", "empty"].includes(aiState) && aiPanel === "review" ? (
+        <EnrichmentResultPanel
+          startedAt={enrichmentRun?.createdAt}
+          endedAt={enrichmentRun?.finishedAt}
+          message={aiState === "empty"
+            ? "本轮未形成可审核更新，现有资料未修改。"
+            : `当前有${unhandledEnrichment}条建议待审核，未自动采用；请逐条核对内容和来源证据。`}
+          onBack={() => updateQuery({ panel: null, process: null })}
+          onRestart={() => (aiState === "review" ? setReplaceStartOpen(true) : setAiState("setup"))}
+        >
+        {aiState === "review" ? <AssetAiReviewWorkspace
+          embedded
           key={enrichmentRun?.id || "preview"}
           assetLabel="候选人资料"
           currentVersion={`v${candidate._canonical?.revision || 1}`}
@@ -2726,9 +2717,10 @@ export function CandidateDetailPage() {
             updateQuery({ tab: "profile", ai: complete ? "complete" : "review", panel: complete ? null : "review" });
             notify(`已采用${selected.length}条建议，其余资料保持不变`);
           }}
-        />
+        /> : null}
+        </EnrichmentResultPanel>
       ) : null}
-      {tab === "profile" && !(aiState === "review" && aiPanel === "review") ? (
+      {tab === "profile" && !(["review", "empty"].includes(aiState) && aiPanel === "review") ? (
         <ProfileTab
           candidate={{ ...candidateDetail, ...candidate }}
         />

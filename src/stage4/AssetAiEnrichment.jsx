@@ -15,6 +15,99 @@ import {
 } from "./asset-ui";
 import "./asset-ai-enrichment.css";
 
+const clockText = (ms) => {
+  const date = new Date(ms);
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+};
+
+export function enrichmentDuration(seconds) {
+  const value = Math.max(0, Math.floor(seconds));
+  if (value >= 3600) return `${Math.floor(value / 3600)}小时${Math.floor(value / 60) % 60}分${value % 60}秒`;
+  return value >= 60 ? `${Math.floor(value / 60)}分${value % 60}秒` : `${value}秒`;
+}
+
+function useEnrichmentElapsed(startedAt, endedAt) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!startedAt || endedAt) return undefined;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [startedAt, endedAt]);
+  return startedAt ? enrichmentDuration(((endedAt || now) - startedAt) / 1000) : null;
+}
+
+const enrichmentStatusLabels = {
+  running: "正在补全资料",
+  stopping: "正在停止",
+  ended: "本轮查阅已结束",
+  interrupted: "补全中断",
+  stopped: "已停止",
+};
+
+// 候选人详情的补全状态条：r33 已审批样式；2026-12-11 用户决定加开始时间，本次建议全部处理完后不再显示（由页面控制）。
+export function EnrichmentStatusBar({ state, startedAt, endedAt, onResult, onStop }) {
+  const active = state === "running" || state === "stopping";
+  const elapsed = useEnrichmentElapsed(startedAt, active ? null : endedAt || startedAt);
+  const timeLine = [
+    startedAt ? `开始时间：${clockText(startedAt)}` : null,
+    elapsed ? `累计用时：${elapsed}` : null,
+  ].filter(Boolean).join(" · ");
+  return (
+    <article className="s4-ai-process-banner is-compact" aria-label="信息补全状态">
+      <i>
+        <Icon name={state === "interrupted" ? "warning" : state === "ended" ? "info" : "sparkles"} />
+      </i>
+      <div>
+        <header>
+          <b>{enrichmentStatusLabels[state]}</b>
+        </header>
+        {timeLine ? <small>{timeLine}</small> : null}
+      </div>
+      <footer>
+        {!active && onResult ? (
+          <Button size="sm" tone="primary" onClick={onResult}>
+            查看补全结果
+          </Button>
+        ) : null}
+        {active && onStop ? (
+          <Button size="sm" disabled={state === "stopping"} onClick={onStop}>
+            停止
+          </Button>
+        ) : null}
+      </footer>
+    </article>
+  );
+}
+
+// 本次补全结果：标题、累计用时、重新补全与结论，下面放审核工作区（与正式产品一致）。
+export function EnrichmentResultPanel({ startedAt, endedAt, message, onBack, onRestart, children }) {
+  const elapsed = startedAt ? enrichmentDuration(((endedAt || startedAt) - startedAt) / 1000) : null;
+  return (
+    <section className="s4-enrichment-result" aria-label="本次补全结果">
+      <header className="s4-enrichment-result-heading">
+        <div className="s4-ai-review-heading">
+          <div>
+            <button type="button" onClick={onBack}>
+              <Icon name="chevronLeft" />
+              返回候选人资料
+            </button>
+            <h2>本次补全结果</h2>
+            {elapsed ? <p>累计用时：{elapsed}</p> : null}
+          </div>
+        </div>
+        {onRestart ? (
+          <Button icon="sparkles" onClick={onRestart}>
+            重新补全
+          </Button>
+        ) : null}
+      </header>
+      <p className="s4-enrichment-result-message">{message}</p>
+      {children}
+    </section>
+  );
+}
+
 const flatten = (groups) =>
   groups.flatMap((group) =>
     group.alternatives.map((item) => ({ ...item, group })),
@@ -41,6 +134,7 @@ export function MultiSuggestionReview({
   onDraft,
   onDecline,
   onReadCurrent,
+  embedded = false,
 }) {
   const [activeId, setActiveId] = useState(groups[0]?.id);
   const [selected, setSelected] = useState(run?.selected || []);
@@ -103,7 +197,7 @@ export function MultiSuggestionReview({
       className="s4-ai-review-workspace s4-enrichment-review"
       aria-label={title}
     >
-      <header className="s4-ai-review-heading">
+      {!embedded ? <header className="s4-ai-review-heading">
         <div>
           <button type="button" onClick={onBack}>
             <Icon name="chevronLeft" />
@@ -118,7 +212,7 @@ export function MultiSuggestionReview({
           <StatusBadge tone="warning">{pending}条未处理</StatusBadge>
           <small>当前资料 {currentVersion}</small>
         </span>
-      </header>
+      </header> : null}
       {error ? (
         <StateBanner
           tone="warning"
