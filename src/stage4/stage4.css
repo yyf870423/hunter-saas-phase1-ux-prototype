@@ -12281,7 +12281,8 @@
 .s4-match-workspace {
   height: clamp(620px, calc(100vh - 250px), 780px);
   min-height: 0;
-  grid-template-columns: minmax(390px, 0.95fr) minmax(0, 1.25fr);
+  /* 左侧候选人列表固定 340px：只放姓名、公司 · 职位、分类和分数，右侧详情拿到其余宽度。 */
+  grid-template-columns: 340px minmax(0, 1fr);
 }
 .s4-match-workspace > aside {
   display: flex;
@@ -12783,7 +12784,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .s4-match-workspace {
-    grid-template-columns: minmax(350px, 0.9fr) minmax(0, 1.1fr);
+    grid-template-columns: 340px minmax(0, 1fr);
   }
   .s4-context-review {
     grid-template-columns: minmax(250px, 0.65fr) minmax(0, 1.45fr);
