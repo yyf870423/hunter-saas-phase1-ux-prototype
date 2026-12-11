@@ -8555,6 +8555,13 @@
   color: var(--s1-muted);
   font-size: 12px;
 }
+/* 工作区里的提示条和下方内容留出与标题相同的间距；放在最后的提示条改为与上方留距。 */
+.s4-create-workspace > .s4-state-banner {
+  margin-bottom: 22px;
+}
+.s4-create-workspace > .s4-state-banner:last-child {
+  margin: 16px 0 0;
+}
 .s4-create-workspace > footer {
   display: flex;
   justify-content: flex-end;
