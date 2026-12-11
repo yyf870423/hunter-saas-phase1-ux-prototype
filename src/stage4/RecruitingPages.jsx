@@ -2308,6 +2308,8 @@ const matchingCatalog = Array.from({ length: 128 }, (_, index) => {
     title: base.title || matchTitles[index % matchTitles.length],
     score,
     roleGate,
+    // 地点与求职意愿都没写明：这一项显示“资料未写明”，不计入综合分（12-11 用户确认）。
+    locationIntentUnknown: !unmatched && index % 4 === 1,
     pipelineStage:
       index < 8 && index % 2 === 0 ? pipelineStages[index % 5] : null,
     reason:
@@ -2645,18 +2647,25 @@ function MatchingResults() {
                         : Math.min(96, current.score),
                   ],
                   ["行业与场景", Math.max(62, current.score - 3)],
-                  ["地点与意愿", Math.max(58, current.score - 8)],
+                  [
+                    "地点与意愿",
+                    current.locationIntentUnknown
+                      ? null
+                      : Math.max(58, current.score - 8),
+                  ],
                 ].map(([label, score]) => (
                   <div key={label}>
                     <span>
                       <b>{label}</b>
-                      <em>{score}</em>
+                      <em>{score === null ? "资料未写明，不计入综合分" : score}</em>
                     </span>
                     <i>
-                      <b
-                        className={`is-${scoreTone(score)}`}
-                        style={{ width: `${score}%` }}
-                      />
+                      {score === null ? null : (
+                        <b
+                          className={`is-${scoreTone(score)}`}
+                          style={{ width: `${score}%` }}
+                        />
+                      )}
                     </i>
                   </div>
                 ))}
