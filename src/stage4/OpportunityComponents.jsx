@@ -4,7 +4,7 @@ import {
   Button, CustomCheckbox, DatePicker, DefinitionGrid, DetailTabs, EntitySelect,
   FieldGroup, FormField, Modal, SelectMenu, StateBanner, StatusBadge, TextArea, TextInput, useToast,
 } from "./asset-ui";
-import { currentFollowup, OPPORTUNITY_FIELDS, opportunityContactIds, opportunityNow, summarizeOpportunity } from "./opportunity-domain";
+import { currentFollowup, OPPORTUNITY_FIELDS, opportunityContactIds, opportunityNow, summarizeOpportunity, validatePosition } from "./opportunity-domain";
 import { getOpportunityPermission, runOpportunityCommand, useOpportunityState } from "./opportunity-store";
 import { useCompanyContacts } from "./company-contact-store";
 import { OpportunityFiles } from "./OpportunityFiles";
@@ -114,23 +114,35 @@ export function InitialOpportunityFollowup({ value, onChange, disabled = false }
     </div></fieldset>;
 }
 
-export function PositionFields({ value, onChange, fixedCompany = false, disabled = false, errors = {} }) {
+export function PositionFields({ value, onChange, fixedCompany = false, disabled = false, errors = {}, showAllErrors = false }) {
   const { companies, deletedCompanies } = useCompanyContacts();
   const set = (key, next) => onChange({ ...value, [key]: next });
+  // 即时校验：离开输入框后显示该字段的问题，之后边输边更新，改对即消失；提交时（showAllErrors）全部显示。
+  const [touched, setTouched] = useState({});
+  const touch = (key) => setTouched((current) => (current[key] ? current : { ...current, [key]: true }));
+  const local = positionFieldErrors(value, { companies, deletedCompanies }, fixedCompany);
+  const errorOf = (key) => (showAllErrors || touched[key] ? local[key] : errors?.[key]);
   return <fieldset className="s4-opportunity-fields" disabled={disabled}><div className="s4-form-grid">
-    <FormField label="岗位名称" required error={errors.name}><TextInput value={value.name} onChange={(next) => set("name", next)} /></FormField>
-    <FormField label="招聘公司" required error={errors.companyId}>{fixedCompany ? <TextInput value={value.company} disabled /> :
+    <FormField label="岗位名称" required error={errorOf("name")} onBlur={() => touch("name")}><TextInput value={value.name} onChange={(next) => set("name", next)} /></FormField>
+    <FormField label="招聘公司" required error={errorOf("companyId")}>{fixedCompany ? <TextInput value={value.company} disabled /> :
       <EntitySelect label="选择公司" value={value.companyId} options={companies.filter((item) => !deletedCompanies.includes(item.id)).map((item) => ({ value: item.id, label: item.name }))}
-        onChange={(companyId) => onChange({ ...value, companyId, company: companies.find((item) => item.id === companyId)?.name || "" })} searchable />}</FormField>
-    {!fixedCompany && !value.companyId ? <FormField label="尚未建档的招聘公司" span={2}><TextInput value={value.company} onChange={(next) => set("company", next)} /></FormField> : null}
+        onChange={(companyId) => { touch("companyId"); onChange({ ...value, companyId, company: companies.find((item) => item.id === companyId)?.name || "" }); }} searchable />}</FormField>
+    {!fixedCompany && !value.companyId ? <FormField label="尚未建档的招聘公司" span={2} onBlur={() => touch("companyId")}><TextInput value={value.company} onChange={(next) => set("company", next)} /></FormField> : null}
     {[["location", "工作地点"], ["salary", "薪资范围"], ["experience", "最低工作年限"]].map(([key, label]) =>
-      <FormField label={label} key={key}><TextInput value={value[key]} onChange={(next) => set(key, next)} placeholder="待确认" /></FormField>)}
+      <FormField label={label} key={key} error={errorOf(key)} onBlur={() => touch(key)}><TextInput value={value[key]} onChange={(next) => set(key, next)} placeholder="待确认" /></FormField>)}
     <FormField label="学历要求"><SelectMenu label="学历要求" value={normalizeEducation(value.education)} options={EDUCATION_LEVELS} onChange={(next) => set("education", next)} /></FormField>
     <FormField label="学历要求程度" help="可酌情降低时只放宽一级，匹配结果会写明折算原因"><SelectMenu label="学历要求程度" value={normalizeEducationMode(value.educationMode)} options={EDUCATION_MODES} onChange={(next) => set("educationMode", next)} /></FormField>
     <FormField label="关键技能" span={2}><SelectMenu label="关键技能" value={value.skills || []} options={value.skills || []} onChange={(next) => set("skills", next)} multiple searchable creatable /></FormField>
-    <FormField label="完整岗位 JD" required span={2} error={errors.jd}><TextArea value={value.jd} onChange={(next) => set("jd", next)} rows={14} /></FormField>
+    <FormField label="完整岗位 JD" required span={2} error={errorOf("jd")} onBlur={() => touch("jd")}><TextArea value={value.jd} onChange={(next) => set("jd", next)} rows={14} /></FormField>
     <FormField label="用户备注" span={2}><TextArea value={value.note} onChange={(next) => set("note", next)} rows={3} /></FormField>
   </div></fieldset>;
+}
+
+/** 岗位表单的字段错误：与保存时的校验同一套规则；招聘公司由机会固定时不校验公司。 */
+export function positionFieldErrors(value, context, fixedCompany = false) {
+  const errors = validatePosition(value, context);
+  if (fixedCompany) delete errors.companyId;
+  return errors;
 }
 
 export function OpportunityDirectionFields({ value, onChange }) {

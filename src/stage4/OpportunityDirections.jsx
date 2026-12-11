@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Button, CustomCheckbox, DefinitionGrid, DetailTabs, EntitySelect, FieldGroup, FormField,
   Modal, PostWriteMatchingOptions, StateBanner, StatusBadge, TextArea, TextInput, useToast } from "./asset-ui";
 import { getOpportunityPermission, runOpportunityCommand, useOpportunityState } from "./opportunity-store";
-import { OpportunityDirectionFields, OpportunityJdSource, PositionFields, positionFromDirection, useOpportunityAction } from "./OpportunityComponents";
+import { OpportunityDirectionFields, OpportunityJdSource, PositionFields, positionFieldErrors, positionFromDirection, useOpportunityAction } from "./OpportunityComponents";
 import { directionJdInfo, directionJdSource } from "./opportunity-jd";
 
 export function OpportunityDirectionEditor({ opportunity, direction, split = false, close }) {
@@ -30,6 +30,7 @@ export function OpportunityPositionConversion({ opportunity, direction, close })
   const navigate = useNavigate();
   const [mode, setMode] = useState("create");
   const [draft, setDraft] = useState(() => positionFromDirection(opportunity, direction));
+  const [submitted, setSubmitted] = useState(false);
   const [positionId, setPositionId] = useState("");
   const [match, setMatch] = useState(false);
   const [result, setResult] = useState(null);
@@ -37,7 +38,14 @@ export function OpportunityPositionConversion({ opportunity, direction, close })
   const selected = state.positions.find((position) => position.id === positionId);
   const owner = state.opportunities.find((entry) => entry.directions.some((item) => !item.archived && item.positionId === positionId));
   const positions = state.positions.filter((position) => !position.deletedAt && position.companyId === opportunity.companyId && position.status !== "已关闭");
-  const save = () => action.run("position.convert", { opportunityId: opportunity.id, directionId: direction.id, expectedVersion,
+  const save = () => {
+    if (mode !== "existing") {
+      setSubmitted(true);
+      if (Object.keys(positionFieldErrors(draft, {}, true)).length) return;
+    }
+    convert();
+  };
+  const convert = () => action.run("position.convert", { opportunityId: opportunity.id, directionId: direction.id, expectedVersion,
     mode: mode === "existing" ? "existing" : "new", positionId, patch: draft, sources: mode === "existing" ? [] : [directionJdSource(direction, opportunity, draft.jd)] }, {}, (output) => {
       setResult(output);
       if (match && output.created) {
@@ -59,7 +67,7 @@ export function OpportunityPositionConversion({ opportunity, direction, close })
       <DetailTabs variant="inset" value={mode} onChange={setMode} tabs={[{ value: "create", label: "创建新岗位" }, { value: "existing", label: "关联已有岗位" }]} />
       {mode === "create" ? <div className="s4-detail-stack"><div className="s4-command-actions"><Button icon="sparkles" onClick={createAiTask} disabled={action.busy || getOpportunityPermission()}>AI 整理岗位</Button></div>
         <OpportunityJdSource direction={direction} opportunity={opportunity} value={draft.jd} />
-        <PositionFields value={draft} onChange={(next) => { setDraft(next); action.setError(null); }} fixedCompany errors={action.error?.details?.fields} disabled={action.busy} />
+        <PositionFields value={draft} onChange={(next) => { setDraft(next); action.setError(null); }} fixedCompany errors={action.error?.details?.fields} showAllErrors={submitted} disabled={action.busy} />
         <PostWriteMatchingOptions entityType="position" enabled={match} onEnabledChange={setMatch} disabled={action.busy || getOpportunityPermission()} />
       </div> : <div className="s4-detail-stack"><FormField label="选择已有岗位" required><EntitySelect label="搜索同公司岗位" value={positionId}
         options={positions.map((position) => ({ value: position.id, label: position.name + " · " + position.status }))} onChange={setPositionId} searchable /></FormField>

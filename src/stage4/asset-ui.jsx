@@ -1488,10 +1488,13 @@ export function FormField({
   error,
   children,
   span = 1,
+  onBlur,
 }) {
+  // onBlur：字段内任一输入离开焦点时触发（React 的 blur 会冒泡），用于“离开后即时校验”。
   return (
     <label
       className={`s4-form-field s4-form-span-${span} ${error ? "has-error" : ""}`}
+      onBlur={onBlur}
     >
       <span>
         {label}

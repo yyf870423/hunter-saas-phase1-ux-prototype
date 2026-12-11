@@ -1,5 +1,6 @@
 import { updatePositionTalentMap } from "./position-talent-results.js";
 import { executionApprovalCopy } from "../stage2/execution-approval-copy.js";
+import { compactErrors, placeName, salaryRange, yearsValue } from "./field-validation.js";
 
 export const OPPORTUNITY_STATUSES = ["跟进中", "已完成", "已关闭"];
 export const DIRECTION_STATUSES = ["待处理", "已形成或关联岗位", "不再推进"];
@@ -92,6 +93,13 @@ export function validatePosition(draft, context = {}, fromOpportunity = false) {
   if (!text(draft.name)) errors.name = "请输入岗位名称";
   if (!text(draft.jd) || normalized(draft.jd) === normalized(draft.name))
     errors.jd = "请提供实际岗位职责与任职要求，不能只填写岗位名称";
+  else if (text(draft.jd).length < 20) errors.jd = "岗位 JD 内容太少，请粘贴完整的岗位职责和任职要求";
+  // 按字段类型校验（公共规则，表单即时提示同一套）。
+  Object.assign(errors, compactErrors({
+    location: placeName(draft.location),
+    salary: salaryRange(draft.salary),
+    experience: yearsValue(draft.experience),
+  }));
   const company = context.companies?.find((item) => item.id === draft.companyId);
   if (fromOpportunity || draft.companyId) {
     if (!company || context.deletedCompanies?.includes(company.id))
