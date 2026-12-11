@@ -655,7 +655,7 @@ export function Stage1Shell() {
           <button
             type="button"
             className="s1-mobile-brand"
-            aria-label="Hunter 工作台"
+            aria-label="返回首页"
             onClick={() => navigate("/home")}
           >
             <Brand />
@@ -710,9 +710,9 @@ export function Stage1Shell() {
         </main>
       </section>
 
+      {/* 工作台已隐藏（用户 2026-12-03 决定，2026-12-11 确认移动端也去掉）：底栏只保留四项。 */}
       <nav className="s1-mobile-tabs" aria-label="移动端主导航">
         {[
-          ["dashboard", "工作台", "home"],
           ["task", "任务", "tasks"],
           ["signal", "洞察", "signals"],
           ["layers", "业务资产", "assets"],
@@ -722,7 +722,6 @@ export function Stage1Shell() {
             type="button"
             key={id}
             className={
-              (id === "home" && location.pathname === "/home") ||
               (id === "tasks" &&
                 (location.pathname.startsWith("/tasks") ||
                   location.pathname === "/new")) ||
@@ -732,8 +731,7 @@ export function Stage1Shell() {
                 : ""
             }
             onClick={() => {
-              if (id === "home") navigate("/home");
-              else if (id === "assets" || id === "more") setMobileMode(id);
+              if (id === "assets" || id === "more") setMobileMode(id);
               else selectNavigation({ id, label });
             }}
           >

@@ -3225,7 +3225,7 @@ a:focus-visible {
     left: 0;
     display: grid;
     height: 66px;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     padding: 6px max(6px, env(safe-area-inset-right))
       max(7px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
     background: color-mix(in srgb, var(--s1-surface) 94%, transparent);
