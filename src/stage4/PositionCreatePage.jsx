@@ -9,9 +9,12 @@ import { draftFromJd } from "./position-jd-parse";
 
 const JD_MIN_LENGTH = 20;
 
+const HINT_LABELS = { location: "工作地点", salary: "薪资范围", experience: "最低工作年限", education: "学历要求" };
+
 function jdError(text) {
   const value = text.trim();
   if (!value) return "请粘贴岗位 JD";
+  if (/^https?:\/\/\S+$/i.test(value)) return "暂时不能读取链接，请粘贴 JD 正文";
   return value.length < JD_MIN_LENGTH ? "岗位 JD 内容太少，请粘贴完整的岗位职责和任职要求" : "";
 }
 
@@ -30,6 +33,12 @@ export function PositionCreatePage() {
   const [jd, setJd] = useState("");
   const [jdTouched, setJdTouched] = useState(false);
   const [parsedFromJd, setParsedFromJd] = useState(false);
+  // 解析校验没填入的字段说明；用户改了该字段就不再显示。
+  const [hints, setHints] = useState({});
+  const changeDraft = (next) => {
+    setHints((current) => Object.fromEntries(Object.entries(current).filter(([key]) => next[key] === draft[key])));
+    setDraft(next);
+  };
   const [match, setMatch] = useState(params.get("match") === "all");
   const [parsing, setParsing] = useState(false);
   const action = useOpportunityAction();
@@ -51,7 +60,9 @@ export function PositionCreatePage() {
     if (parsing || jdError(jd)) return;
     setParsing(true); action.setError(null);
     window.setTimeout(() => {
-      setDraft((current) => ({ ...current, ...draftFromJd(jd, context.companies) }));
+      const parsed = draftFromJd(jd, context.companies);
+      setDraft((current) => ({ ...current, ...parsed.draft }));
+      setHints(parsed.hints);
       setParsing(false);
       setParsedFromJd(true);
       setSubmitted(true);
@@ -65,8 +76,9 @@ export function PositionCreatePage() {
       <button type="button" key={id} className={mode === id ? "is-active" : ""} disabled={parsing} onClick={() => setMode(id)}><Icon name={icon} /><span><b>{label}</b></span></button>)}</aside>
       <section className="s4-create-workspace"><header><h2>{mode === "manual" ? "岗位资料" : "整理岗位资料"}</h2></header>
         {mode === "manual" ? <>
-          {parsedFromJd ? <StateBanner icon="sparkles" title="AI 已按 JD 填好岗位资料" description="请核对每一项，标红的字段需要修改，留空的字段可补充后再创建岗位。" /> : null}
-          <PositionFields value={draft} onChange={setDraft} errors={action.error?.details?.fields} showAllErrors={submitted} disabled={action.busy || readOnly} />
+          {parsedFromJd ? <StateBanner icon="sparkles" tone={Object.keys(hints).length ? "warning" : "info"} title="AI 已按 JD 填好岗位资料"
+            description={Object.keys(hints).length ? `${Object.keys(hints).map((key) => HINT_LABELS[key]).join("、")}没有通过校验，未填入，请按字段下方说明确认。其余各项也请核对后再创建岗位。` : "请核对每一项，标红的字段需要修改，留空的字段可补充后再创建岗位。"} /> : null}
+          <PositionFields value={draft} onChange={changeDraft} errors={action.error?.details?.fields} showAllErrors={submitted} hints={hints} disabled={action.busy || readOnly} />
           <PostWriteMatchingOptions entityType="position" enabled={match} onEnabledChange={setMatch} disabled={action.busy || readOnly} /><footer><Button tone="primary" disabled={action.busy || readOnly} onClick={save}>{action.busy ? "保存中" : "创建岗位"}</Button></footer></> :
           <><FormField label="岗位 JD" required span={2} error={jdMessage} onBlur={() => setJdTouched(true)}>
             <TextArea value={jd} onChange={setJd} rows={14} disabled={parsing || readOnly} placeholder="粘贴完整岗位 JD，可包含岗位名称、公司、地点、薪资、职责与要求" /></FormField>

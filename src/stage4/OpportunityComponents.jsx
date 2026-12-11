@@ -7,6 +7,8 @@ import {
 import { currentFollowup, OPPORTUNITY_FIELDS, opportunityContactIds, opportunityNow, summarizeOpportunity, validatePosition } from "./opportunity-domain";
 import { getOpportunityPermission, runOpportunityCommand, useOpportunityState } from "./opportunity-store";
 import { useCompanyContacts } from "./company-contact-store";
+import { LocationCascade } from "./CandidateFilters";
+import { joinLocations, splitLocations } from "./field-validation";
 import { OpportunityFiles } from "./OpportunityFiles";
 import { directionJdInfo } from "./opportunity-jd";
 import { EDUCATION_LEVELS, EDUCATION_MODES, normalizeEducation, normalizeEducationMode } from "./education-policy";
@@ -114,7 +116,7 @@ export function InitialOpportunityFollowup({ value, onChange, disabled = false }
     </div></fieldset>;
 }
 
-export function PositionFields({ value, onChange, fixedCompany = false, disabled = false, errors = {}, showAllErrors = false }) {
+export function PositionFields({ value, onChange, fixedCompany = false, disabled = false, errors = {}, showAllErrors = false, hints = {} }) {
   const { companies, deletedCompanies } = useCompanyContacts();
   const set = (key, next) => onChange({ ...value, [key]: next });
   // 即时校验：离开输入框后显示该字段的问题，之后边输边更新，改对即消失；提交时（showAllErrors）全部显示。
@@ -128,9 +130,11 @@ export function PositionFields({ value, onChange, fixedCompany = false, disabled
       <EntitySelect label="选择公司" value={value.companyId} options={companies.filter((item) => !deletedCompanies.includes(item.id)).map((item) => ({ value: item.id, label: item.name }))}
         onChange={(companyId) => { touch("companyId"); onChange({ ...value, companyId, company: companies.find((item) => item.id === companyId)?.name || "" }); }} searchable />}</FormField>
     {!fixedCompany && !value.companyId ? <FormField label="尚未建档的招聘公司" span={2} onBlur={() => touch("companyId")}><TextInput value={value.company} onChange={(next) => set("company", next)} /></FormField> : null}
-    {[["location", "工作地点"], ["salary", "薪资范围"], ["experience", "最低工作年限"]].map(([key, label]) =>
-      <FormField label={label} key={key} error={errorOf(key)} onBlur={() => touch(key)}><TextInput value={value[key]} onChange={(next) => set(key, next)} placeholder="待确认" /></FormField>)}
-    <FormField label="学历要求"><SelectMenu label="学历要求" value={normalizeEducation(value.education)} options={EDUCATION_LEVELS} onChange={(next) => set("education", next)} /></FormField>
+    <FormField label="工作地点" error={errorOf("location")} help={hints.location}>
+      <LocationCascade value={splitLocations(value.location)} onChange={(cities) => { touch("location"); set("location", joinLocations(cities)); }} placeholder="待确认" disabled={disabled} /></FormField>
+    {[["salary", "薪资范围"], ["experience", "最低工作年限"]].map(([key, label]) =>
+      <FormField label={label} key={key} error={errorOf(key)} help={hints[key]} onBlur={() => touch(key)}><TextInput value={value[key]} onChange={(next) => set(key, next)} placeholder="待确认" /></FormField>)}
+    <FormField label="学历要求" help={hints.education}><SelectMenu label="学历要求" value={normalizeEducation(value.education)} options={EDUCATION_LEVELS} onChange={(next) => set("education", next)} /></FormField>
     <FormField label="学历要求程度" help="可酌情降低时只放宽一级，匹配结果会写明折算原因"><SelectMenu label="学历要求程度" value={normalizeEducationMode(value.educationMode)} options={EDUCATION_MODES} onChange={(next) => set("educationMode", next)} /></FormField>
     <FormField label="关键技能" span={2}><SelectMenu label="关键技能" value={value.skills || []} options={value.skills || []} onChange={(next) => set("skills", next)} multiple searchable creatable /></FormField>
     <FormField label="完整岗位 JD" required span={2} error={errorOf("jd")} onBlur={() => touch("jd")}><TextArea value={value.jd} onChange={(next) => set("jd", next)} rows={14} /></FormField>

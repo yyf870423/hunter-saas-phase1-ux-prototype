@@ -5134,6 +5134,17 @@
   background: var(--s1-canvas);
   border-right: 1px solid var(--s1-line);
 }
+.s4-cascade > button .is-placeholder {
+  color: var(--s1-subtle);
+}
+.s4-cascade-section {
+  margin: 8px 10px 4px;
+  color: var(--s1-subtle);
+  font-size: 12px;
+}
+.s4-cascade-section:first-child {
+  margin-top: 2px;
+}
 .s4-cascade-primary button {
   display: flex;
   width: 100%;

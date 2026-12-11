@@ -12,7 +12,7 @@ import {
   TagList,
   useToast,
 } from "./asset-ui";
-import { candidateFavoriteTree, candidateIndustryTree } from "./data";
+import { candidateFavoriteTree, candidateIndustryTree, locationTree } from "./data";
 
 function useDismiss(open, close, anchorRef, panelRef) {
   useEffect(() => {
@@ -40,6 +40,78 @@ function toggleArray(values, value) {
   return values.includes(value)
     ? values.filter((item) => item !== value)
     : [...values, value];
+}
+
+/**
+ * 地点选择（公共业务组件）：两级结构，左侧国内省级 / 国外国家，右侧城市，可跨级搜索。
+ * 与产品候选人地点 CitySelector 同一结构；岗位工作地点可多选。value 是城市名数组，
+ * 不在目录里的旧值也会显示为已选，可以取消。
+ */
+export function LocationCascade({ value = [], onChange, multiple = true, placeholder = "选择城市", disabled = false }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [primary, setPrimary] = useState(locationTree[0].group);
+  const ref = useRef(null);
+  const panelRef = useRef(null);
+  useDismiss(open, () => setOpen(false), ref, panelRef);
+  const results = useMemo(() => {
+    const normalized = query.trim().toLowerCase();
+    if (!normalized) return [];
+    return locationTree.flatMap(({ group, cities }) =>
+      cities.filter((city) => `${group}${city}`.toLowerCase().includes(normalized)).map((city) => ({ group, city })));
+  }, [query]);
+  const choose = (city) => {
+    if (!multiple) {
+      onChange(value.includes(city) ? [] : [city]);
+      setOpen(false);
+      return;
+    }
+    onChange(toggleArray(value, city));
+  };
+  const countIn = (group) => locationTree.find((entry) => entry.group === group).cities.filter((city) => value.includes(city)).length;
+  const option = (city, label = city) => <CustomCheckbox key={city} checked={value.includes(city)} label={label} onChange={() => choose(city)} />;
+  const outside = value.filter((city) => !locationTree.some((entry) => entry.cities.includes(city)));
+  return (
+    <div className={`s4-select s4-cascade ${open ? "is-open" : ""}`} ref={ref}>
+      <button type="button" aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>
+        <span className={value.length ? "" : "is-placeholder"}>{value.length ? value.join("、") : placeholder}</span>
+        <Icon name={open ? "chevronUp" : "chevronDown"} />
+      </button>
+      <FloatingPanel open={open} anchorRef={ref} panelRef={panelRef} className="s4-cascade-panel" portalTarget={ref.current?.closest(".s1-app")} width={560}>
+        <label className="s4-cascade-search">
+          <Icon name="search" />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索城市、省份或国家" autoFocus />
+        </label>
+        {query.trim() ? (
+          <div className="s4-cascade-results">
+            {results.length ? results.map(({ group, city }) => option(city, group === city ? city : `${city}（${group}）`)) : <p>没有匹配的城市</p>}
+          </div>
+        ) : (
+          <div className="s4-cascade-body">
+            <div className="s4-cascade-primary">
+              {["国内", "国外"].map((section) => [
+                <p className="s4-cascade-section" key={section}>{section}</p>,
+                ...locationTree.filter((entry) => entry.section === section).map(({ group }) => (
+                  <button type="button" className={primary === group ? "is-active" : ""} key={group} onClick={() => setPrimary(group)}>
+                    <span>{group}</span>
+                    {countIn(group) ? <em>{countIn(group)}</em> : null}
+                  </button>
+                )),
+              ])}
+            </div>
+            <div className="s4-cascade-secondary">
+              {locationTree.find((entry) => entry.group === primary).cities.map((city) => option(city))}
+              {outside.map((city) => option(city, `${city}（不在城市目录中）`))}
+            </div>
+          </div>
+        )}
+        <footer>
+          <span>已选 <b>{value.length}</b> 个城市</span>
+          <button type="button" disabled={!value.length} onClick={() => onChange([])}>清空</button>
+        </footer>
+      </FloatingPanel>
+    </div>
+  );
 }
 
 export function IndustryCascade({ value = [], onChange }) {

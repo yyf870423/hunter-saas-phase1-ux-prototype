@@ -1,3 +1,28 @@
+// 地点选择结构（与产品候选人城市选择 CitySelector 同一结构：国内按省级、国外按国家分组，下级是城市）。
+// 原型只放常用城市；正式实现读取城市目录接口。
+export const locationTree = [
+  { section: "国内", group: "北京", cities: ["北京"] },
+  { section: "国内", group: "上海", cities: ["上海"] },
+  { section: "国内", group: "广东", cities: ["深圳", "广州", "东莞", "佛山", "珠海"] },
+  { section: "国内", group: "浙江", cities: ["杭州", "宁波"] },
+  { section: "国内", group: "江苏", cities: ["苏州", "南京", "无锡", "常州"] },
+  { section: "国内", group: "四川", cities: ["成都"] },
+  { section: "国内", group: "湖北", cities: ["武汉"] },
+  { section: "国内", group: "陕西", cities: ["西安"] },
+  { section: "国内", group: "安徽", cities: ["合肥"] },
+  { section: "国内", group: "山东", cities: ["青岛", "济南"] },
+  { section: "国内", group: "福建", cities: ["厦门", "福州"] },
+  { section: "国内", group: "湖南", cities: ["长沙"] },
+  { section: "国内", group: "天津", cities: ["天津"] },
+  { section: "国内", group: "重庆", cities: ["重庆"] },
+  { section: "国外", group: "美国", cities: ["旧金山湾区", "西雅图", "纽约", "波士顿"] },
+  { section: "国外", group: "新加坡", cities: ["新加坡"] },
+  { section: "国外", group: "日本", cities: ["东京"] },
+  { section: "国外", group: "英国", cities: ["伦敦"] },
+  { section: "国外", group: "德国", cities: ["慕尼黑"] },
+];
+export const locationCities = locationTree.flatMap((entry) => entry.cities);
+
 export const candidateIndustryTree = {
   "AI/互联网/IT": [
     "游戏",

@@ -46,6 +46,15 @@ export function yearsValue(value) {
   return years >= 0 && years <= 50 ? "" : "年限请填写 0 到 50 之间的数字";
 }
 
+/** 地点文字与城市列表互转：表单里用地点选择组件（数组），保存仍是“北京、上海”这样的文字。 */
+export function splitLocations(value) {
+  return clean(value).split(/[、,，;；/|\s]+/).map((item) => item.trim()).filter((item) => item && item !== "待确认");
+}
+
+export function joinLocations(values) {
+  return values.join("、");
+}
+
 /** 只保留有错误的字段。 */
 export function compactErrors(errors) {
   return Object.fromEntries(Object.entries(errors).filter(([, message]) => message));
