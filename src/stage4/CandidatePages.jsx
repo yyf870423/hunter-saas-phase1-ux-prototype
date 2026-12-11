@@ -9,7 +9,8 @@ import {
 import { Icon } from "../components/Icon";
 import { AssetLongText } from "./AssetLongText";
 import { CandidateExperienceModal } from "./CandidateExperienceModal";
-import { candidateAddedResumes, candidateCurrentResume, candidateProfileOverrides, createResumeUpdateDemo, initializeCandidateDemo, selectCandidateCurrentResume, saveCandidateFieldsDemo, saveCandidateRecordDemo } from "./resume-update-demo";
+import { candidateAddedResumes, candidateCurrentResume, candidateProfileOverrides, createResumeUpdateDemo, initializeCandidateDemo, selectCandidateCurrentResume, saveCandidateFieldsDemo, saveCandidateRecordDemo, candidateEnrichmentDemo, startCandidateEnrichmentDemo, updateCandidateEnrichmentDemo, applyCandidateEnrichmentDemo } from "./resume-update-demo";
+import { candidateEnrichmentGroups, enrichmentProcessRecord } from "./candidate-enrichment-demo";
 import { changedDemoMonthRange } from "./candidate-canonical-demo";
 import { resumeReviewDegree, resumeReviewPeriod } from "./resume-review-values";
 import { RelationshipCanvas } from "../stage3/RelationshipCanvas";
@@ -701,7 +702,7 @@ function CandidateSectionEditModal({ section, close, candidate }) {
   );
 }
 
-function ProfileTab({
+function CandidatePendingStatus({
   candidate,
   hasIdentityIssue = false,
   aiState,
@@ -712,14 +713,12 @@ function ProfileTab({
   onRetryAi,
 }) {
   const navigate = useNavigate();
-  const notify = useToast();
-  const [editSection, setEditSection] = useState(null);
-  const publicLinks = candidate.links;
-  // Pending updates found by tasks stay in the candidate's own review (design review topic 14).
   const pending = pendingGroup(candidate?.id === "candidate-linhao" || !candidate?.id ? "candidate-linhao" : candidate.id);
   return (
-    <div className="s4-detail-stack">
-      <AssetAiProcessBanner
+    <div className="s4-candidate-status-bar">
+      {!["unknown", "complete"].includes(aiState) && <AssetAiProcessBanner
+        compact
+        showDetails={false}
         state={aiState}
         title="候选人信息补全"
         description={aiRecord.summary}
@@ -735,9 +734,9 @@ function ProfileTab({
         }
         onSecondary={onStopAi}
         secondaryLabel={aiState === "running" ? "停止" : undefined}
-      />
+      />}
       {pending?.open.length || hasIdentityIssue ? (
-      <section className="s4-candidate-review-strip">
+      <section className="s4-candidate-review-strip is-compact">
         {pending?.open.length ? (
         <article className="is-warning">
           <i>
@@ -745,12 +744,6 @@ function ProfileTab({
           </i>
           <span>
             <b>{pending.open.length} 项资料变化等待审核</b>
-            <p>
-              {pending.assetId === "candidate-linhao"
-                ? "新简历带来工作经历、教育经历、论文、专利和技能变化。"
-                : pending.open.map((item) => `${item.field}：${item.before} → ${item.after}`).join("；")}
-            </p>
-            <small className="s4-pending-strip-source">来自：{pending.foundBy.label}</small>
           </span>
           <Button
             size="sm"
@@ -767,7 +760,6 @@ function ProfileTab({
             </i>
             <span>
               <b>发现疑似重复候选人</b>
-              <p>手机后四位和工作轨迹高度一致，需要确认是否合并。</p>
             </span>
             <Button
               size="sm"
@@ -779,6 +771,17 @@ function ProfileTab({
         ) : null}
       </section>
       ) : null}
+    </div>
+  );
+}
+
+function ProfileTab({ candidate }) {
+  const navigate = useNavigate();
+  const notify = useToast();
+  const [editSection, setEditSection] = useState(null);
+  const publicLinks = candidate.links;
+  return (
+    <div className="s4-detail-stack">
       <FieldGroup
         title="职业概览"
         action={
@@ -826,9 +829,6 @@ function ProfileTab({
             </ul>
           </div>
         ) : null}
-        <small className="s4-generated-meta">
-          {candidate._canonical?.manual_fields.includes("summary") ? "用户维护的职业概览" : "已有职业概览"}
-        </small>
       </FieldGroup>
       <FieldGroup
         title="基本资料"
@@ -995,72 +995,57 @@ function ProfileTab({
   );
 }
 
-function CandidateAiStartModal({ open, close, onStart }) {
-  const [scope, setScope] = useState([
-    "工作与教育经历",
-    "技能与行业",
-    "公开资料链接",
-    "论文与专利",
-  ]);
-  const options = [
-    "工作与教育经历",
-    "技能与行业",
-    "公开资料链接",
-    "论文与专利",
-  ];
+// 用户决定 2026-12-11：随时可以发起补全；上一次还有未处理建议时提醒（replacing），新补全开始后这些建议作废。
+export function CandidateAiStartModal({ open, close, onStart, candidate, blockedReason, replacing = false }) {
   return (
     <Modal
       open={open}
       close={close}
       size="lg"
       title="补全当前候选人资料"
-      description="处理结果保存在当前候选人，确认前不会修改正式资料，也不会新增任务"
       footer={
         <>
           <Button onClick={close}>取消</Button>
           <Button
             tone="primary"
             icon="sparkles"
-            disabled={!scope.length}
-            onClick={() => onStart({ scope })}
+            disabled={Boolean(blockedReason)}
+            onClick={onStart}
           >
-            开始补全
+            {replacing ? "重新补全" : "开始补全"}
           </Button>
         </>
       }
     >
       <div className="s4-ai-start-form">
-        <section className="s4-ai-target-summary">
-          <i>
-            <Icon name="users" />
-          </i>
-          <span>
-            <small>处理对象</small>
-            <b>林昊</b>
-            <p>拓界机器人 · 机器人学习负责人 · 候选人资料 v6</p>
-          </span>
-        </section>
-        <FormField
-          label="本次补全范围"
-          help="Hunter 使用现有资料和公开网络信息，逐项生成待审核建议。"
-        >
-          <SelectMenu
-            label="选择补全范围"
-            value={scope}
-            options={options}
-            multiple
-            onChange={setScope}
+        {blockedReason ? <StateBanner tone="warning" title={blockedReason} /> : null}
+        <p className="s4-enrichment-scope-intro">
+          将为{candidate.name}核对并补充以下资料：
+        </p>
+        <ul className="s4-enrichment-scope-list">
+          {[
+            ["基本资料与职业概览", "当前公司、职位及职业经历摘要"],
+            ["工作与教育经历", "任职经历、工作职责、项目贡献与教育背景"],
+            ["技能与行业", "专业技能、软性能力及所属行业"],
+            ["公开资料与学术成果", "个人主页、公开账号、论文与专利"],
+          ].map(([label, detail]) => (
+            <li key={label}>
+              <b>{label}</b>
+              <span>{detail}</span>
+            </li>
+          ))}
+        </ul>
+        <StateBanner
+          title="建议用于公开资料较多的候选人"
+          description="信息补全依靠公开网页、论文、专利、媒体报道和公司公告等资料，更适合业内知名度较高的候选人。公开信息较少时，可能查不到可用内容，但仍会产生费用。"
+        />
+        {replacing ? (
+          <StateBanner
+            tone="warning"
+            title="上一次补全的建议还未全部处理"
+            description="开始新的补全后，未处理的建议将作废，不会写入资料；已采用的内容不受影响。"
           />
-        </FormField>
-        <section className="s4-ai-write-policy">
-          <Icon name="lock" />
-          <span>
-            <b>审核后更新</b>
-            <p>
-              身份冲突和同名作者不会自动确认；只有选中的建议会写入候选人资料。
-            </p>
-          </span>
-        </section>
+        ) : null}
       </div>
     </Modal>
   );
@@ -1176,7 +1161,7 @@ function ExperienceTab({ candidate }) {
                 <header>
                   <span>
                     <h3>{name || "项目名称未记录"}</h3>
-                    <p>{role || "角色未记录"}</p>
+                    {role?.trim() ? <p>{role}</p> : null}
                   </span>
                   <button
                     type="button"
@@ -2413,6 +2398,7 @@ function RelationsTab({ processingRecords, onOpenProcessing, candidateId }) {
         <AssetAiProcessHistory
           records={processingRecords}
           onOpen={onOpenProcessing}
+          reviewOnly
         />
       </FieldGroup> : null}
     </div>
@@ -2427,7 +2413,8 @@ export function CandidateDetailPage() {
   const [params, setParams] = useSearchParams();
   const tab = isAssetDetailTabVisible(params.get("tab")) ? params.get("tab") || "profile" : "profile";
   const state = params.get("state") || "normal";
-  const aiState = params.get("ai") || "idle";
+  const enrichmentRun = candidateEnrichmentDemo(candidateId);
+  const aiState = params.get("ai") || enrichmentRun?.state || "idle";
   const aiPanel = params.get("panel") || "";
   const aiTimerRef = useRef(null);
   const linkedCandidate = location.state?.candidate;
@@ -2450,17 +2437,20 @@ export function CandidateDetailPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [rematchOpen, setRematchOpen] = useState(false);
   const [favoriteOpen, setFavoriteOpen] = useState(false);
+  const [blockedStartOpen, setBlockedStartOpen] = useState(false);
+  const [replaceStartOpen, setReplaceStartOpen] = useState(false);
   const favorites = useCandidateFavorites();
   const [checkingDuplicates, setCheckingDuplicates] = useState(false);
   const [refreshing, setRefreshing] = useState(state === "matching-running");
   const updateQuery = (changes) => {
-    const next = new URLSearchParams(params);
-    Object.entries(changes).forEach(([key, value]) => {
-      if (value === undefined || value === null || value === "")
-        next.delete(key);
-      else next.set(key, value);
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      Object.entries(changes).forEach(([key, value]) => {
+        if (value === undefined || value === null || value === "") next.delete(key);
+        else next.set(key, value);
+      });
+      return next;
     });
-    setParams(next);
   };
   const setAiState = (nextState) =>
     updateQuery({
@@ -2469,14 +2459,25 @@ export function CandidateDetailPage() {
       panel: null,
       process: null,
     });
+  const aiQueryWriter = useRef(updateQuery);
+  aiQueryWriter.current = updateQuery;
   const startAiProcessing = () => {
-    if (aiTimerRef.current) window.clearTimeout(aiTimerRef.current);
-    setAiState("running");
-    aiTimerRef.current = window.setTimeout(() => {
-      updateQuery({ tab: "profile", ai: "review", panel: null, process: null });
-      notify("候选人信息补全完成，6 项建议等待审核", "info");
-    }, 4200);
+    try { startCandidateEnrichmentDemo(candidate.id, candidate._canonical.revision); setAiState("running"); }
+    catch (failure) { notify(failure.message, "error"); }
   };
+  useEffect(() => {
+    if (!candidate?._canonical || !["running", "review", "failed", "unknown", "cancelled"].includes(aiState) || enrichmentRun) return;
+    startCandidateEnrichmentDemo(candidate.id, candidate._canonical.revision, aiState);
+  }, [candidate?.id, candidate?._canonical?.revision, aiState, enrichmentRun?.id]);
+  useEffect(() => {
+    if (aiState !== "running" || !enrichmentRun) return;
+    const timer = window.setTimeout(() => {
+      updateCandidateEnrichmentDemo(candidateId, enrichmentRun.id, { state: "review" });
+      aiQueryWriter.current({ ai: "review" });
+      notify("补全建议已整理，等待逐项审核", "info");
+    }, Math.max(0, 12000 - (Date.now() - enrichmentRun.createdAt)));
+    return () => window.clearTimeout(timer);
+  }, [aiState, enrichmentRun?.id]);
   useEffect(
     () => () => {
       if (aiTimerRef.current) window.clearTimeout(aiTimerRef.current);
@@ -2496,7 +2497,7 @@ export function CandidateDetailPage() {
     return () => window.clearTimeout(timer);
   }, [state]);
   useEffect(() => {
-    const active = ["running", "review", "failed"].includes(aiState);
+    const active = ["running", "review", "failed", "unknown"].includes(aiState);
     const payload = active
       ? {
           state: aiState,
@@ -2575,10 +2576,17 @@ export function CandidateDetailPage() {
         </Button>
       </div>
     );
-  const aiRecord = buildCandidateAiRecord(
-    ["running", "review", "failed"].includes(aiState) ? aiState : "complete",
-  );
-  const processingRecords = ["running", "review", "failed"].includes(aiState)
+  const aiRecord = enrichmentProcessRecord(buildCandidateAiRecord(["running", "review", "failed"].includes(aiState) ? aiState : "complete"), candidate, aiState, enrichmentRun);
+  const enrichmentGroups = candidateEnrichmentGroups(candidate);
+  const candidateAttentionCount =
+    (pendingGroup(candidate.id)?.open.length || 0) +
+    (state === "identity-conflict" ? 1 : 0) +
+    (aiState === "review"
+      ? enrichmentGroups.flatMap(group => group.alternatives).filter(item =>
+          ![...(enrichmentRun?.applied || []), ...(enrichmentRun?.declined || [])].includes(item.id),
+        ).length
+      : 0);
+  const processingRecords = enrichmentRun || ["running", "review", "failed", "unknown", "cancelled"].includes(aiState)
     ? [aiRecord, buildCandidateAiRecord("complete")]
     : [buildCandidateAiRecord("complete")];
   const selectedProcessId = params.get("process");
@@ -2623,7 +2631,7 @@ export function CandidateDetailPage() {
         >
           检查疑似重复
         </Button>
-        <Button icon="sparkles" onClick={() => setAiState("setup")}>
+        <Button icon="sparkles" onClick={() => aiState === "unknown" ? setBlockedStartOpen(true) : aiState === "running" ? updateQuery({ tab: "profile", panel: null }) : aiState === "review" ? setReplaceStartOpen(true) : setAiState("setup")}>
           信息补全
         </Button>
         <Button icon="folder" onClick={() => setFavoriteOpen(true)}>
@@ -2651,17 +2659,17 @@ export function CandidateDetailPage() {
       >
         <span>
           <Icon name="warning" />
-          <b>2 个区域有待处理事项</b>
+          <b>{candidateAttentionCount ? 2 : 1} 个区域有待处理事项</b>
         </span>
         <div>
-          <button
+          {candidateAttentionCount ? <button
             type="button"
-            aria-label={`候选人资料，${state === "identity-conflict" ? 8 : 7} 项待处理`}
+            aria-label={`候选人资料，${candidateAttentionCount} 项待处理`}
             onClick={() => setParams({ tab: "profile" })}
           >
             候选人资料
-            <em>{state === "identity-conflict" ? 8 : 7}</em>
-          </button>
+            <em>{candidateAttentionCount}</em>
+          </button> : null}
           <button
             type="button"
             aria-label="匹配与推进，1 项待处理"
@@ -2672,6 +2680,21 @@ export function CandidateDetailPage() {
           </button>
         </div>
       </nav>
+      <CandidatePendingStatus
+        candidate={candidate}
+        hasIdentityIssue={state === "identity-conflict"}
+        aiState={aiState}
+        aiRecord={aiRecord}
+        onOpenAiDetails={() => updateQuery({ panel: "details", process: aiRecord.id })}
+        onOpenAiReview={() => updateQuery({ tab: "profile", panel: "review", process: null })}
+        onStopAi={() => {
+          if (aiTimerRef.current) window.clearTimeout(aiTimerRef.current);
+          if (enrichmentRun) updateCandidateEnrichmentDemo(candidate.id, enrichmentRun.id, { state: "cancelled" });
+          setAiState("cancelled");
+          notify("本次补全已停止，处理记录已保留", "info");
+        }}
+        onRetryAi={startAiProcessing}
+      />
       <DetailTabs
         tabs={candidateTabs}
         value={tab}
@@ -2681,42 +2704,33 @@ export function CandidateDetailPage() {
       />
       {tab === "profile" && aiState === "review" && aiPanel === "review" ? (
         <AssetAiReviewWorkspace
+          key={enrichmentRun?.id || "preview"}
           assetLabel="候选人资料"
-          currentVersion="v6"
-          nextVersion="v7"
+          currentVersion={`v${candidate._canonical?.revision || 1}`}
+          nextVersion={`v${(candidate._canonical?.revision || 1) + 1}`}
           title="审核候选人补全结果"
-          suggestions={candidateAiSuggestions}
-          initialSelected={[
-            "当前公司与职位",
-            "工作经历",
-            "教育经历",
-            "技能与行业",
-            "公开资料链接",
-          ]}
+          suggestions={enrichmentGroups}
+          run={enrichmentRun}
           sourceLabel="当前简历 · 公开职业资料"
           onBack={() => updateQuery({ panel: null, process: null })}
-          onApply={(selected) => {
-            updateQuery({ tab: "profile", ai: "complete", panel: null });
-            notify(`已确认 ${selected.length} 项建议，候选人资料更新为 v7`);
+          onDraft={selected => updateCandidateEnrichmentDemo(candidate.id, enrichmentRun.id, { selected })}
+          onReadCurrent={() => updateCandidateEnrichmentDemo(candidate.id, enrichmentRun.id, { expectedRevision: candidateProfileOverrides(candidate.id)._canonical.revision })}
+          onDecline={ids => {
+            const next = updateCandidateEnrichmentDemo(candidate.id, enrichmentRun.id, { declined: [...new Set([...enrichmentRun.declined, ...ids])], selected: enrichmentRun.selected.filter(id => !ids.includes(id)) });
+            if (enrichmentGroups.flatMap(group => group.alternatives).every(item => [...next.applied, ...next.declined].includes(item.id))) { updateCandidateEnrichmentDemo(candidate.id, next.id, { state: "complete" }); updateQuery({ ai: "complete", panel: null }); }
+          }}
+          onApply={selected => {
+            const next = applyCandidateEnrichmentDemo(candidate.id, enrichmentRun.id, enrichmentGroups, selected);
+            const complete = enrichmentGroups.flatMap(group => group.alternatives).every(item => [...next.applied, ...next.declined].includes(item.id));
+            if (complete) updateCandidateEnrichmentDemo(candidate.id, next.id, { state: "complete" });
+            updateQuery({ tab: "profile", ai: complete ? "complete" : "review", panel: complete ? null : "review" });
+            notify(`已采用${selected.length}条建议，其余资料保持不变`);
           }}
         />
       ) : null}
       {tab === "profile" && !(aiState === "review" && aiPanel === "review") ? (
         <ProfileTab
           candidate={{ ...candidateDetail, ...candidate }}
-          hasIdentityIssue={state === "identity-conflict"}
-          aiState={aiState}
-          aiRecord={aiRecord}
-          onOpenAiDetails={() =>
-            updateQuery({ panel: "details", process: aiRecord.id })
-          }
-          onOpenAiReview={() => updateQuery({ panel: "review" })}
-          onStopAi={() => {
-            if (aiTimerRef.current) window.clearTimeout(aiTimerRef.current);
-            setAiState("idle");
-            notify("候选人信息补全已停止，正式资料没有变化", "info");
-          }}
-          onRetryAi={startAiProcessing}
         />
       ) : null}
       {tab === "experience" ? (
@@ -2736,7 +2750,7 @@ export function CandidateDetailPage() {
           candidateId={candidate.id}
           processingRecords={processingRecords}
           onOpenProcessing={(record) =>
-            updateQuery({ panel: "details", process: record.id })
+            updateQuery({ tab: "profile", panel: record.state === "review" ? "review" : null, process: record.id })
           }
         />
       ) : null}
@@ -2745,14 +2759,18 @@ export function CandidateDetailPage() {
         <AssetRelatedTasks assetType="candidate" assetId={candidateId} />
       ) : null}
       <CandidateAiStartModal
-        open={aiState === "setup"}
-        close={() => setAiState("idle")}
-        onStart={startAiProcessing}
+        candidate={candidate}
+        open={aiState === "setup" || blockedStartOpen || replaceStartOpen}
+        close={() => blockedStartOpen ? setBlockedStartOpen(false) : replaceStartOpen ? setReplaceStartOpen(false) : setAiState("idle")}
+        blockedReason={aiState === "unknown" ? "上次补全未收到完整结果，暂时无法再次发起。现有资料可正常查看和编辑。" : undefined}
+        replacing={replaceStartOpen}
+        onStart={() => { setReplaceStartOpen(false); startAiProcessing(); }}
       />
       <AssetAiProcessDrawer
-        open={aiPanel === "details"}
+        open={aiPanel === "details" && !selectedProcessingRecord.events}
         close={() => updateQuery({ panel: null, process: null })}
         record={selectedProcessingRecord}
+        onRefresh={() => setFactsEpoch(epoch => epoch + 1)}
         primaryLabel={
           selectedProcessingRecord.state === "review"
             ? "审核补全结果"

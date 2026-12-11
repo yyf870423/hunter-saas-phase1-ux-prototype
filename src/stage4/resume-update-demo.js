@@ -3,6 +3,7 @@ import { resumeReviewDemoComparison } from "./resume-review-demo-data";
 import { inspectResumeReviewSnapshot } from "./resume-review-values";
 import { initialResumeDemoCandidate } from "./candidate-canonical-fixture";
 import { applyCanonicalSelection, canonicalCandidateProjection, canonicalTarget, cloneCandidateFacts, patchCanonicalFields, patchCanonicalRecord } from "./candidate-canonical-demo";
+import { applyEnrichmentCanonical } from "./candidate-enrichment-demo";
 
 const jobsKey = "hunter-prototype-resume-update-jobs-v1";
 function state() {
@@ -47,6 +48,30 @@ export function saveCandidateFieldsDemo(id, revision, patch, presentation = {}) 
 }
 export function saveCandidateRecordDemo(id, revision, family, rowId, patch) {
   const current = writableState(); current.canonical[id] = patchCanonicalRecord(current.canonical[id], revision, family, rowId, patch); write(current);
+}
+export function candidateEnrichmentDemo(id) {
+  try { return state().enrichment?.[id] || null; } catch { return null; }
+}
+export function startCandidateEnrichmentDemo(id, revision, status = "running") {
+  const current = writableState();
+  if (current.canonical[id]?.revision !== revision) throw new Error("资料已更新，请重新读取。");
+  const run = { id: crypto.randomUUID(), candidateId: id, expectedRevision: revision, state: status, createdAt: Date.now(), selected: [], applied: [], declined: [] };
+  current.enrichment = { ...current.enrichment, [id]: run }; write(current); return run;
+}
+export function updateCandidateEnrichmentDemo(id, runId, patch) {
+  const current = writableState(), run = current.enrichment?.[id];
+  if (run?.id !== runId) throw new Error("本次补全记录已变化，请重新读取。");
+  current.enrichment[id] = { ...run, ...patch }; write(current); return current.enrichment[id];
+}
+export function applyCandidateEnrichmentDemo(id, runId, groups, selected) {
+  const current = writableState(), run = current.enrichment?.[id];
+  if (run?.id !== runId) throw new Error("补全记录已变化，未保存。");
+  const result = applyEnrichmentCanonical(current.canonical[id], run.expectedRevision, groups, selected, [...run.applied, ...run.declined]);
+  current.canonical[id] = result.record;
+  if (result.presentation) current.presentation = { ...current.presentation, [id]: { ...current.presentation?.[id], ...result.presentation } };
+  const next = { ...run, state: "review", selected: [], expectedRevision: result.record.revision, applied: [...run.applied, ...result.applied], declined: [...new Set([...run.declined, ...result.declined])] };
+  current.enrichment[id] = next;
+  write(current); return next;
 }
 export function selectCandidateCurrentResume(candidateId, fileId) {
   const current = writableState(); current.current[candidateId] = fileId;

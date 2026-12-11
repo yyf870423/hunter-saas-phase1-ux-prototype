@@ -7,8 +7,11 @@ import {
   Drawer,
   StatusBadge,
 } from "./asset-ui";
+import { AgentProcessDetails, MultiSuggestionReview } from "./AssetAiEnrichment";
 
 const stateMeta = {
+  unknown: { label: "结果未确认", tone: "warning", icon: "warning", className: "is-review" },
+  cancelled: { label: "已停止", tone: "neutral", icon: "clock", className: "is-complete" },
   running: {
     label: "运行中",
     tone: "info",
@@ -49,12 +52,14 @@ export function AssetAiProcessBanner({
   primaryLabel,
   onSecondary,
   secondaryLabel,
+  compact = false,
+  showDetails = true,
 }) {
   if (!state || state === "idle" || state === "setup") return null;
   const meta = getStateMeta(state);
   return (
     <section
-      className={`s4-ai-process-banner ${meta.className}`}
+      className={`s4-ai-process-banner ${meta.className}${compact ? " is-compact" : ""}`}
       aria-label={`${title}，${meta.label}`}
     >
       <i>
@@ -62,24 +67,24 @@ export function AssetAiProcessBanner({
       </i>
       <div>
         <header>
-          <b>{title}</b>
+          <b>{compact ? title.replace(/^候选人/, "") : title}</b>
           <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
         </header>
-        <p>{description}</p>
-        <small>处理对象：{target}</small>
+        {!compact ? <p>{description}</p> : null}
+        {!compact ? <small>处理对象：{target}</small> : null}
       </div>
       <footer>
-        <Button size="sm" onClick={onDetails}>
-          查看处理详情
-        </Button>
+        {showDetails ? <Button size="sm" onClick={onDetails} aria-label="查看处理详情">
+          {compact ? "处理详情" : "查看处理详情"}
+        </Button> : null}
         {secondaryLabel ? (
           <Button size="sm" onClick={onSecondary}>
             {secondaryLabel}
           </Button>
         ) : null}
         {primaryLabel ? (
-          <Button size="sm" tone="primary" onClick={onPrimary}>
-            {primaryLabel}
+          <Button size="sm" tone="primary" onClick={onPrimary} aria-label={primaryLabel}>
+            {compact && primaryLabel === "审核补全结果" ? "审核" : primaryLabel}
           </Button>
         ) : null}
       </footer>
@@ -87,13 +92,15 @@ export function AssetAiProcessBanner({
   );
 }
 
-export function AssetAiProcessHistory({ records, onOpen }) {
+export function AssetAiProcessHistory({ records, onOpen, reviewOnly = false }) {
   return (
     <div className="s4-ai-process-history">
       {records.map((record) => {
         const meta = getStateMeta(record.state);
+        const actionable = !reviewOnly || record.state === "review";
+        const Row = actionable ? "button" : "article";
         return (
-          <button type="button" key={record.id} onClick={() => onOpen(record)}>
+          <Row className="s4-ai-process-history-row" type={actionable ? "button" : undefined} key={record.id} onClick={actionable ? () => onOpen(record) : undefined}>
             <i className={meta.className}>
               <Icon name={meta.icon} />
             </i>
@@ -104,8 +111,8 @@ export function AssetAiProcessHistory({ records, onOpen }) {
             </span>
             <time>{record.updatedAt}</time>
             <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
-            <Icon name="chevronRight" />
-          </button>
+            {actionable ? <Icon name="chevronRight" /> : null}
+          </Row>
         );
       })}
     </div>
@@ -118,8 +125,10 @@ export function AssetAiProcessDrawer({
   record,
   onPrimary,
   primaryLabel,
+  onRefresh,
 }) {
   if (!record) return null;
+  if (record.events) return <AgentProcessDetails key={record.id} open={open} close={close} record={record} onPrimary={onPrimary} primaryLabel={primaryLabel} onRefresh={onRefresh} />;
   const meta = getStateMeta(record.state);
   return (
     <Drawer
@@ -211,7 +220,11 @@ export function AssetAiProcessDrawer({
   );
 }
 
-export function AssetAiReviewWorkspace({
+export function AssetAiReviewWorkspace(props) {
+  return props.suggestions.some(item => Array.isArray(item.alternatives)) ? <MultiSuggestionReview {...props} /> : <LegacyAssetAiReviewWorkspace {...props} />;
+}
+
+function LegacyAssetAiReviewWorkspace({
   assetLabel,
   currentVersion,
   nextVersion,
