@@ -60,8 +60,38 @@ export function validateParsedPosition(raw, source, companies = []) {
   return { draft, hints };
 }
 
-/** 从粘贴的 JD 整理出岗位表单草稿：抽取 → 校验。 */
+// 【原型说明，正式实现不展示】模拟“整理 JD”：正式实现由模型排版、只改有把握的错别字，
+// 代码逐字核对，改数字、否定、比较词或改写的地方一律还原成原文。原型只演示几个固定的错别字。
+const SURE_TYPOS = [["负则", "负责"], ["经念", "经验"], ["Pyhton", "Python"], ["团队写作", "团队协作"]];
+
+/** 整理 JD：一项一行、分段，返回整理后的文字和改过的错别字（带前后文）。 */
+export function tidyJd(source) {
+  let text = String(source || "")
+    .replace(/[ \t\u3000]+/g, " ")
+    .replace(/\s*(岗位职责|职责|任职要求|要求)\s*[:：]\s*/g, "\n\n$1：\n")
+    .replace(/[；;]?\s*(\d{1,2})[、.．]\s*/g, "\n$1. ")
+    .replace(/\n{3,}/g, "\n\n")
+    .split("\n").map((line) => line.trim()).join("\n").trim();
+  const corrections = [];
+  for (const [wrong, right] of SURE_TYPOS) {
+    const at = text.indexOf(wrong);
+    if (at < 0) continue;
+    const next = text.slice(at + wrong.length, at + wrong.length + 1);
+    const after = /[\p{L}\p{N}]/u.test(next) ? next : "";
+    corrections.push({ original: wrong + after, corrected: right + after });
+    text = text.split(wrong).join(right);
+  }
+  return { text, corrections };
+}
+
+/** 从粘贴的 JD 整理出岗位表单草稿：抽取 → 校验（字段按原文核对），JD 填整理后的文字。 */
 export function draftFromJd(text, companies = []) {
   const source = String(text || "").trim();
-  return validateParsedPosition(extractFromJd(source), source, companies);
+  const parsed = validateParsedPosition(extractFromJd(source), source, companies);
+  const tidied = tidyJd(source);
+  parsed.draft.jd = tidied.text;
+  parsed.hints.jd = tidied.corrections.length
+    ? `已整理格式，并更正 ${tidied.corrections.length} 处疑似错别字：${tidied.corrections.map((item) => `${item.original}→${item.corrected}`).join("、")}。请核对`
+    : "已整理格式，原文内容未改动";
+  return parsed;
 }
