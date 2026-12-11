@@ -76,8 +76,8 @@ export function PositionCreatePage() {
       <button type="button" key={id} className={mode === id ? "is-active" : ""} disabled={parsing} onClick={() => setMode(id)}><Icon name={icon} /><span><b>{label}</b></span></button>)}</aside>
       <section className="s4-create-workspace"><header><h2>{mode === "manual" ? "岗位资料" : "整理岗位资料"}</h2></header>
         {mode === "manual" ? <>
-          {parsedFromJd ? <StateBanner icon="sparkles" tone={Object.keys(hints).some((key) => HINT_LABELS[key]) ? "warning" : "info"} title="AI 已按 JD 填好岗位资料"
-            description={Object.keys(hints).some((key) => HINT_LABELS[key]) ? `${Object.keys(hints).filter((key) => HINT_LABELS[key]).map((key) => HINT_LABELS[key]).join("、")}没有通过校验，未填入，请按字段下方说明确认。其余各项也请核对后再创建岗位。` : "请核对每一项，标红的字段需要修改，留空的字段可补充后再创建岗位。"} /> : null}
+          {parsedFromJd ? <StateBanner icon="sparkles" tone={Object.keys(hints).length ? "warning" : "info"} title="AI 已按 JD 填好岗位资料"
+            description={Object.keys(hints).length ? `${Object.keys(hints).map((key) => HINT_LABELS[key]).join("、")}没有通过校验，未填入，请按字段下方说明确认。其余各项也请核对后再创建岗位。` : "请核对每一项，标红的字段需要修改，留空的字段可补充后再创建岗位。"} /> : null}
           <PositionFields value={draft} onChange={changeDraft} errors={action.error?.details?.fields} showAllErrors={submitted} hints={hints} disabled={action.busy || readOnly} />
           <PostWriteMatchingOptions entityType="position" enabled={match} onEnabledChange={setMatch} disabled={action.busy || readOnly} /><footer><Button tone="primary" disabled={action.busy || readOnly} onClick={save}>{action.busy ? "保存中" : "创建岗位"}</Button></footer></> :
           <><FormField label="岗位 JD" required span={2} error={jdMessage} onBlur={() => setJdTouched(true)}>
