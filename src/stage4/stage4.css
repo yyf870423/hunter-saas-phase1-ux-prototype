@@ -9816,36 +9816,39 @@
   font-size: 12px;
   font-weight: 500;
 }
+/* 四项评估（方案 A，12-12 用户选定）：结论标签 + 一句依据，代替四条分数条。 */
 .s4-score-breakdown {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 18px;
   margin: 18px 0;
+  padding: 2px 14px;
+  list-style: none;
+  border: 1px solid var(--s1-line);
+  border-radius: 8px;
 }
-.s4-score-breakdown > div > span {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 5px;
+.s4-score-breakdown > li {
+  display: grid;
+  grid-template-columns: 76px 82px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 10px 0;
 }
-.s4-score-breakdown b,
-.s4-score-breakdown em {
-  font-size: 12px;
+.s4-score-breakdown > li + li {
+  border-top: 1px solid var(--s1-line);
 }
-.s4-score-breakdown em {
+.s4-score-breakdown > li > b {
   color: var(--s1-muted);
-  font-style: normal;
+  font-size: 12px;
+  font-weight: 500;
 }
-.s4-score-breakdown i {
-  display: block;
-  height: 6px;
-  overflow: hidden;
-  background: var(--s1-line);
-  border-radius: 99px;
+.s4-score-breakdown > li > .s1-status {
+  justify-self: start;
 }
-.s4-score-breakdown i b {
-  display: block;
-  height: 100%;
-  background: var(--s1-accent);
+.s4-score-breakdown > li > p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.s4-score-breakdown > li > p.is-muted {
+  color: var(--s1-muted);
 }
 .s4-match-workspace > section > .s4-field-group {
   margin-top: 10px;
@@ -12281,8 +12284,8 @@
 .s4-match-workspace {
   height: clamp(620px, calc(100vh - 250px), 780px);
   min-height: 0;
-  /* 左侧候选人列表固定 340px：只放姓名、公司 · 职位、分类和分数，右侧详情拿到其余宽度。 */
-  grid-template-columns: 340px minmax(0, 1fr);
+  /* 左侧候选人列表固定 420px（12-12 用户要求放宽；1455 实测 37 张卡片中 36 张的“公司 · 职位”能完整显示）。 */
+  grid-template-columns: 420px minmax(0, 1fr);
 }
 .s4-match-workspace > aside {
   display: flex;
@@ -12474,18 +12477,6 @@
   color: var(--s1-muted);
   background: var(--s1-surface);
   border: 1px solid var(--s1-line);
-}
-.s4-score-breakdown i b.is-strong {
-  background: #16a37d;
-}
-.s4-score-breakdown i b.is-good {
-  background: var(--s1-accent);
-}
-.s4-score-breakdown i b.is-watch {
-  background: var(--s1-warning);
-}
-.s4-score-breakdown i b.is-weak {
-  background: var(--s1-danger);
 }
 .s4-match-pending-detail {
   display: grid;
@@ -12784,7 +12775,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .s4-match-workspace {
-    grid-template-columns: 340px minmax(0, 1fr);
+    grid-template-columns: 420px minmax(0, 1fr);
   }
   .s4-context-review {
     grid-template-columns: minmax(250px, 0.65fr) minmax(0, 1.45fr);

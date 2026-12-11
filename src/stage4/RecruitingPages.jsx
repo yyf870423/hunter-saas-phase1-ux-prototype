@@ -1486,6 +1486,63 @@ function scoreTone(score) {
   return "weak";
 }
 
+// 四项评估：代码按分数换算结论标签（方案 A，12-12 用户选定），悬停看具体分数。
+function matchVerdict(score) {
+  if (score === null || score === undefined) return { label: "资料未写明", tone: "neutral" };
+  if (score >= 85) return { label: "高度符合", tone: "success" };
+  if (score >= 70) return { label: "基本符合", tone: "info" };
+  if (score >= 60) return { label: "部分符合", tone: "warning" };
+  return { label: "不符合", tone: "danger" };
+}
+
+function matchDimensions(current) {
+  const role =
+    current.roleGate === "有条件" ? 68 : current.roleGate === "拒绝" ? 42 : Math.min(96, current.score);
+  const location = current.locationIntentUnknown ? null : Math.max(58, current.score - 8);
+  const skills = Math.min(98, current.score + 2);
+  const industry = Math.max(62, current.score - 3);
+  return [
+    {
+      label: "技能与经验",
+      score: skills,
+      basis:
+        skills >= 85
+          ? `${current.title}方向经验完整，主导过真机数据闭环和模型部署。`
+          : "核心算法经验与岗位要求基本重合，真机部署经历较少。",
+    },
+    {
+      label: "岗位角色",
+      score: role,
+      basis:
+        current.roleGate === "有条件"
+          ? "当前职级和管理跨度高于目标岗位，需要先确认角色预期。"
+          : current.roleGate === "拒绝"
+            ? "当前以工程交付为主，与算法负责人的职业方向不一致。"
+            : `现任${current.title}，带领算法团队，层级与岗位目标一致。`,
+    },
+    {
+      label: "行业与场景",
+      score: industry,
+      basis:
+        industry >= 85
+          ? `一直在${current.company}等具身智能公司，业务场景与岗位相同。`
+          : "所在领域与岗位接近，具体业务场景有差异。",
+    },
+    {
+      label: "地点与意愿",
+      score: location,
+      basis:
+        location === null
+          ? "地点和求职意愿都没有写明，不计入综合分。"
+          : location >= 85
+            ? "常驻北京，简历写明正在看机会。"
+            : location >= 70
+              ? "在上海，岗位支持北京 / 上海，地点可以接受。"
+              : "在深圳，是否接受到北京或上海工作没有写明。",
+    },
+  ];
+}
+
 function MatchScore({ score, compact = false }) {
   return (
     <span
@@ -2635,41 +2692,20 @@ function MatchingResults() {
             </div>
           ) : (
             <>
-              <div className="s4-score-breakdown">
-                {[
-                  ["技能与经验", Math.min(98, current.score + 2)],
-                  [
-                    "岗位角色",
-                    current.roleGate === "有条件"
-                      ? 68
-                      : current.roleGate === "拒绝"
-                        ? 42
-                        : Math.min(96, current.score),
-                  ],
-                  ["行业与场景", Math.max(62, current.score - 3)],
-                  [
-                    "地点与意愿",
-                    current.locationIntentUnknown
-                      ? null
-                      : Math.max(58, current.score - 8),
-                  ],
-                ].map(([label, score]) => (
-                  <div key={label}>
-                    <span>
+              <ul className="s4-score-breakdown">
+                {matchDimensions(current).map(({ label, score, basis }) => {
+                  const verdict = matchVerdict(score);
+                  return (
+                    <li key={label} title={score === null ? undefined : `${label} ${score} 分`}>
                       <b>{label}</b>
-                      <em>{score === null ? "资料未写明，不计入综合分" : score}</em>
-                    </span>
-                    <i>
-                      {score === null ? null : (
-                        <b
-                          className={`is-${scoreTone(score)}`}
-                          style={{ width: `${score}%` }}
-                        />
-                      )}
-                    </i>
-                  </div>
-                ))}
-              </div>
+                      <StatusBadge tone={verdict.tone} dot={false}>
+                        {verdict.label}
+                      </StatusBadge>
+                      <p className={score === null ? "is-muted" : undefined}>{basis}</p>
+                    </li>
+                  );
+                })}
+              </ul>
               <FieldGroup title="推荐理由">
                 <p className="s4-long-copy">{current.reason}</p>
               </FieldGroup>
