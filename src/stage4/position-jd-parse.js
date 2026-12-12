@@ -4,7 +4,7 @@
 
 import { normalizeEducation } from "./education-policy";
 import { locationCities } from "./data";
-import { joinLocations, salaryRange, splitLocations, yearsValue } from "./field-validation";
+import { joinLocations, salaryFromText, splitLocations, yearsValue } from "./field-validation";
 
 const LABELED = (labels) => new RegExp(`(?:^|\\n)\\s*(?:${labels})\\s*[:：]\\s*([^\\n]+)`);
 
@@ -44,9 +44,9 @@ export function validateParsedPosition(raw, source, companies = []) {
   if (known.length) draft.location = joinLocations(known);
   if (unknown.length) hints.location = `JD 写的是“${unknown.join("、")}”，不在城市目录中，请从列表选择`;
 
-  const salaryProblem = raw.salary ? salaryRange(raw.salary) : "";
-  if (raw.salary && !salaryProblem) draft.salary = raw.salary;
-  else if (salaryProblem) hints.salary = `JD 写的是“${raw.salary}”：${salaryProblem}`;
+  const salary = raw.salary ? salaryFromText(raw.salary) : {};
+  if (salary.value) draft.salary = salary.value;
+  else if (salary.problem) hints.salary = `JD 写的是“${raw.salary}”：${salary.problem}`;
 
   const yearsProblem = raw.experience ? yearsValue(raw.experience) : "";
   if (raw.experience && !yearsProblem) draft.experience = raw.experience;

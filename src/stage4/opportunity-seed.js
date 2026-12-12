@@ -54,7 +54,7 @@ export function createOpportunitySeed() {
       ...item, companyId: companies.find((company) => company.name === item.company)?.id || "",
       jd: item.id === "position-vla" ? positionDetail.jd :
         "岗位职责\n负责" + item.name + "相关研发与项目交付。\n\n任职要求\n具有" + item.skills.join("、") + "相关项目经验，能够独立完成设计、验证和工程协作。",
-      salary: item.id === "position-vla" ? positionDetail.salary : "",
+      salary: item.id === "position-vla" ? "80-120" : "",
       experience: item.id === "position-vla" ? positionDetail.experience : "",
       education: item.id === "position-vla" ? positionDetail.education : "",
       legacyCounts: { matches: item.matches, reserve: item.reserve, progress: item.progress, hired: item.hired, failed: item.failed },

@@ -1,5 +1,6 @@
 import { createMarkdownTable } from "../stage2/automation-ui";
 import { displayDateTime } from "./OpportunityComponents";
+import { salaryLabel } from "./field-validation.js";
 
 export const markdownText = (value) => String(value ?? "待确认").replace(/[\\`*_{}\[\]()#+.!>~-]/g, "\\$&");
 
@@ -14,7 +15,7 @@ export function draftSummaryMarkdown(task, state, askConfirmation = true, confir
     ["发现依据", "evidence"], ["预计人数", "people"], ["预计时间", "period"], ["已确认要求", "requirements"], ["待确认事项", "missing"]];
   const required = position ? ["name", "jd"] : ["title", "summary", "evidence"];
   const rows = [["所属公司", company?.name || patch.company || "待确认"],
-    ...fields.filter(([, key]) => patch[key] || required.includes(key)).map(([label, key]) => [label, patch[key] || "未提供"])];
+    ...fields.filter(([, key]) => patch[key] || required.includes(key)).map(([label, key]) => [label, (key === "salary" ? salaryLabel(patch[key]) : patch[key]) || "未提供"])];
   const changes = previous ? fields.filter(([, key]) => (previous[key] || "") !== (patch[key] || "")).map(([label, key]) =>
     "- **" + label + "**：" + markdownText(previous[key] || "未提供") + " → " + markdownText(patch[key] || "未提供")) : [];
   return ["## " + (task.phase === "cancelled" ? "草稿已保留，未写入正式资料" : position ? "待确认的岗位" : "待确认的招聘机会"),

@@ -9,6 +9,7 @@ import { getOpportunityPermission, runOpportunityCommand, useOpportunityState } 
 import { candidates } from "./data";
 import { PositionTalentMap } from "./PositionTalentMap";
 import { educationLabel } from "./education-policy";
+import { salaryLabel } from "./field-validation";
 import { JD_SOURCE_LABEL } from "./position-jd-draft";
 
 export function RecruitingTaskStart({ position, close }) {
@@ -115,7 +116,7 @@ export function CreatedPositionWorkspace({ position }) {
         <FieldGroup title="岗位基本资料" action={<div className="s4-command-actions"><Button size="sm" icon="edit" disabled={getOpportunityPermission()} onClick={() => setEdit("base")}>编辑资料</Button>
           <Button size="sm" disabled={getOpportunityPermission()} onClick={() => setStatus(position.status)}>变更状态</Button></div>}>
           <DefinitionGrid items={[["招聘公司", position.companyId ? <button type="button" className="s4-inline-link" onClick={() => navigate("/companies/" + position.companyId)}>{position.company}</button> : position.company],
-            ["招聘状态", <StatusBadge>{position.status}</StatusBadge>], ["工作地点", position.location || "待确认"], ["年薪范围", position.salary || "待确认"],
+            ["招聘状态", <StatusBadge>{position.status}</StatusBadge>], ["工作地点", position.location || "待确认"], ["年薪范围", salaryLabel(position.salary) || "待确认"],
             ["最低工作年限", position.experience || "待确认"], ["学历要求", educationLabel(position) || "待确认"], ["当前来源机会", currentOpportunity ? <button type="button" className="s4-inline-link" onClick={() => navigate("/opportunities/" + currentOpportunity.id + "?tab=directions")}>{currentOpportunity.title}</button> : "未关联"],
             ["最初创建来源", originOpportunity ? <button type="button" className="s4-inline-link" onClick={() => navigate("/opportunities/" + originOpportunity.id)}>{position.origin.label}</button> : position.origin.label]]} />
           <div className="s4-labeled-row"><b>关键技能</b><TagList items={position.skills} tone="info" /></div>

@@ -105,7 +105,7 @@ export const JD_EXAMPLES = [
   {
     label: "零散的 JD",
     source: "招个强化学习工程师，北京，主要做机器人抓取那块，仿真训练和真机部署都要会，平时要和硬件那边一起调，每周出实验结论。硕士以上，3年以上经验，要真的在真机上跑过，只做过仿真的不要。Isaac 或者 MuJoCo 至少熟一个，Python 必须好，C++ 会一点最好。50-80万。哦对了，还要能带一两个实习生。",
-    fields: { name: "强化学习工程师", location: "北京", salary: "50-80万", experience: "3", education: "硕士" },
+    fields: { name: "强化学习工程师", location: "北京", salary: "50-80", experience: "3", education: "硕士" },
     mode: "rewrite",
     jd: [
       { title: OVERVIEW, lines: ["负责机器人抓取方向的强化学习算法，从仿真训练做到真机部署。"] },

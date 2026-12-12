@@ -1,3 +1,4 @@
+import { salaryFromText } from "./field-validation.js";
 import { getCompanyContactSnapshot } from "./company-contact-store";
 import { extractOpportunityText } from "./opportunity-file-parser";
 import { getOpportunitySnapshot, runOpportunityCommand } from "./opportunity-store";
@@ -118,7 +119,7 @@ export function preparePositionDraft(task) {
     Object.assign({}, explicitInputFields(task.source?.material), ...materialMessages.map((item) => explicitInputFields(item.content)));
   const previous = task.draft?.patch || task.draft || current || {};
   const patch = { name: fields.name ?? previous.name ?? "", companyId: previous.companyId || "", company: fields.company ?? previous.company ?? "",
-    location: fields.location ?? previous.location ?? "", salary: fields.salary ?? previous.salary ?? "", experience: fields.experience ?? previous.experience ?? "",
+    location: fields.location ?? previous.location ?? "", salary: fields.salary === undefined ? previous.salary ?? "" : salaryFromText(fields.salary).value ?? fields.salary, experience: fields.experience ?? previous.experience ?? "",
     education: fields.education ?? previous.education ?? "", skills: previous.skills || [], jd: fields.jd ?? previous.jd ?? "", note: fields.note ?? previous.note ?? "" };
   const latest = materialMessages.at(-1)?.content || "";
   if (fields.jd === undefined && /岗位职责|任职要求/.test(latest) && latest !== task.prompt) patch.jd = latest;

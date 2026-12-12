@@ -8,7 +8,7 @@ import { currentFollowup, OPPORTUNITY_FIELDS, opportunityContactIds, opportunity
 import { getOpportunityPermission, runOpportunityCommand, useOpportunityState } from "./opportunity-store";
 import { useCompanyContacts } from "./company-contact-store";
 import { LocationCascade } from "./CandidateFilters";
-import { joinLocations, splitLocations } from "./field-validation";
+import { companyName, joinLocations, salaryTyping, skillNames, splitLocations, yearsTyping } from "./field-validation";
 import { OpportunityFiles } from "./OpportunityFiles";
 import { directionJdInfo } from "./opportunity-jd";
 import { EDUCATION_LEVELS, EDUCATION_MODES, normalizeEducation, normalizeEducationMode } from "./education-policy";
@@ -123,20 +123,22 @@ export function PositionFields({ value, onChange, fixedCompany = false, disabled
   const [touched, setTouched] = useState({});
   const touch = (key) => setTouched((current) => (current[key] ? current : { ...current, [key]: true }));
   const local = positionFieldErrors(value, { companies, deletedCompanies }, fixedCompany);
-  const errorOf = (key) => (showAllErrors || touched[key] ? local[key] : errors?.[key]);
+  // 年薪、年限里确定不对的内容边输边提示；技能加进来就判断。
+  const typing = { salary: salaryTyping(value.salary), experience: yearsTyping(value.experience), skills: skillNames(value.skills) };
+  const errorOf = (key) => (showAllErrors || touched[key] ? local[key] : typing[key] || errors?.[key]);
   return <fieldset className="s4-opportunity-fields" disabled={disabled}><div className="s4-form-grid">
     <FormField label="岗位名称" required error={errorOf("name")} onBlur={() => touch("name")}><TextInput value={value.name} onChange={(next) => set("name", next)} /></FormField>
-    <FormField label="招聘公司" required error={errorOf("companyId")} help={!fixedCompany && !value.companyId && value.company ? "系统里没有这家公司，只保存公司名称" : ""}>{fixedCompany ? <TextInput value={value.company} disabled /> :
+    <FormField label="招聘公司" required error={errorOf("companyId")} help={!fixedCompany && !value.companyId && value.company && !companyName(value.company) ? "系统里没有这家公司，只保存公司名称" : ""}>{fixedCompany ? <TextInput value={value.company} disabled /> :
       <EntitySelect label="选择或输入公司" searchPlaceholder="搜索公司，或输入新的公司名称" createNote="新公司，只保存名称" value={value.companyId} options={companies.filter((item) => !deletedCompanies.includes(item.id)).map((item) => ({ value: item.id, label: item.name }))}
         onChange={(companyId) => { touch("companyId"); onChange({ ...value, companyId, company: companies.find((item) => item.id === companyId)?.name || "" }); }}
         customValue={value.company} onCustom={(company) => { touch("companyId"); onChange({ ...value, companyId: "", company }); }} searchable />}</FormField>
     <FormField label="工作地点" error={errorOf("location")} help={hints.location}>
       <LocationCascade value={splitLocations(value.location)} onChange={(cities) => { touch("location"); set("location", joinLocations(cities)); }} placeholder="待确认" disabled={disabled} /></FormField>
-    {[["salary", "年薪范围"], ["experience", "最低工作年限"]].map(([key, label]) =>
+    {[["salary", "年薪范围（万）"], ["experience", "最低工作年限"]].map(([key, label]) =>
       <FormField label={label} key={key} error={errorOf(key)} help={hints[key]} onBlur={() => touch(key)}><TextInput value={value[key]} onChange={(next) => set(key, next)} placeholder="待确认" /></FormField>)}
     <FormField label="学历要求" help={hints.education}><SelectMenu label="学历要求" value={normalizeEducation(value.education)} options={EDUCATION_LEVELS} onChange={(next) => set("education", next)} /></FormField>
     <FormField label="学历要求程度" help="可酌情降低时只放宽一级，匹配结果会写明折算原因"><SelectMenu label="学历要求程度" value={normalizeEducationMode(value.educationMode)} options={EDUCATION_MODES} onChange={(next) => set("educationMode", next)} /></FormField>
-    <FormField label="关键技能" span={2}><SelectMenu label="关键技能" value={value.skills || []} options={value.skills || []} onChange={(next) => set("skills", next)} multiple searchable creatable /></FormField>
+    <FormField label="关键技能" span={2} error={errorOf("skills")}><SelectMenu label="关键技能" value={value.skills || []} options={value.skills || []} onChange={(next) => set("skills", next)} multiple searchable creatable /></FormField>
     <FormField label="完整岗位 JD" required span={2} error={jdBusy ? "" : errorOf("jd")} onBlur={() => touch("jd")}><TextArea value={value.jd} onChange={(next) => set("jd", next)} rows={14} disabled={jdBusy} /></FormField>
     {jdFooter}
     <FormField label="用户备注" span={2}><TextArea value={value.note} onChange={(next) => set("note", next)} rows={3} /></FormField>

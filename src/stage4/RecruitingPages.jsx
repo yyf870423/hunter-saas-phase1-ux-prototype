@@ -1173,8 +1173,8 @@ function PositionSectionEditor({ section, close, onSave }) {
           <FormField label="工作地点">
             <TextInput value="北京 / 上海" onChange={() => {}} />
           </FormField>
-          <FormField label="年薪范围">
-            <TextInput value="80 - 120 万 / 年" onChange={() => {}} />
+          <FormField label="年薪范围（万）">
+            <TextInput value="80-120" onChange={() => {}} />
           </FormField>
           <FormField label="最低工作年限">
             <TextInput value="8" onChange={() => {}} />
