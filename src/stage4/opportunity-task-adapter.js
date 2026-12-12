@@ -11,7 +11,7 @@ const fieldLabels = {
   发现依据: "evidence", 需求依据: "evidence", 已确认依据: "evidence", 已确认存在需求的依据: "evidence",
   预计人数: "people", 预计时间: "period", 已确认要求: "requirements", 待确认事项: "missing",
   公司: "company", 所属公司: "company", 招聘公司: "company", 岗位名称: "name",
-  工作地点: "location", 薪资范围: "salary", 学历要求: "education", 工作年限: "experience",
+  工作地点: "location", 年薪范围: "salary", 薪资范围: "salary", 学历要求: "education", 工作年限: "experience",
   岗位描述: "jd", 岗位职责: "jd", 备注: "note",
   "招聘方向 JSON": "directionsJson",
 };

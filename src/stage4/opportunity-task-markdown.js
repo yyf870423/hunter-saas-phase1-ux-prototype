@@ -9,7 +9,7 @@ export function draftSummaryMarkdown(task, state, askConfirmation = true, confir
   const position = task.kind === "position-create";
   const company = (state.companies || []).find((item) => item.id === patch.companyId);
   const previous = position ? state.positions.find((item) => item.id === draft.positionId) : state.opportunities.find((item) => item.id === draft.opportunityId);
-  const fields = position ? [["岗位名称", "name"], ["工作地点", "location"], ["薪资范围", "salary"], ["学历要求", "education"],
+  const fields = position ? [["岗位名称", "name"], ["工作地点", "location"], ["年薪范围", "salary"], ["学历要求", "education"],
     ["工作年限", "experience"], ["岗位描述", "jd"], ["备注", "note"]] : [["机会名称", "title"], ["招聘需求摘要", "summary"],
     ["发现依据", "evidence"], ["预计人数", "people"], ["预计时间", "period"], ["已确认要求", "requirements"], ["待确认事项", "missing"]];
   const required = position ? ["name", "jd"] : ["title", "summary", "evidence"];

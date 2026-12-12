@@ -487,7 +487,7 @@ function PositionProfile({
                 ],
                 ["招聘状态", <StatusFromText value={detail.status} />],
                 ["工作地点", detail.location],
-                ["薪资范围", detail.salary],
+                ["年薪范围", detail.salary],
                 ["最低工作年限", detail.experience],
                 ["学历要求", educationLabel(detail) || detail.education],
                 [
@@ -1173,7 +1173,7 @@ function PositionSectionEditor({ section, close, onSave }) {
           <FormField label="工作地点">
             <TextInput value="北京 / 上海" onChange={() => {}} />
           </FormField>
-          <FormField label="薪资范围">
+          <FormField label="年薪范围">
             <TextInput value="80 - 120 万 / 年" onChange={() => {}} />
           </FormField>
           <FormField label="最低工作年限">

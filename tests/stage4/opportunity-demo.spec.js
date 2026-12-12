@@ -102,7 +102,7 @@ for (const example of opportunityDemoCases) {
         await page.getByRole("tab", { name: /^招聘方向/ }).click();
         await page.locator(".s4-direction-list article").filter({ hasText: example.directionName }).getByRole("button", { name: "形成岗位", exact: true }).click();
         await field(page, "完整岗位 JD").fill(example.algorithmJd);
-        await expect(field(page, "薪资范围")).toHaveValue("");
+        await expect(field(page, "年薪范围")).toHaveValue("");
         await button(page, "确认创建并关联").click();
         await expect(page.getByRole("heading", { name: "岗位已形成", exact: true })).toBeVisible();
         const position = (await snapshot(page)).positions.at(-1);

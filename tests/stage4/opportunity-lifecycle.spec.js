@@ -94,7 +94,7 @@ for (const company of ["澄岳机器人", "临川自动化"]) {
     await addDirection(page, "视觉平台工程师");
     const row = page.locator(".s4-direction-list article").filter({ hasText: "工业视觉算法工程师" });
     await row.getByRole("button", { name: "形成岗位", exact: true }).click();
-    await expect(field(page, "薪资范围")).toHaveValue("");
+    await expect(field(page, "年薪范围")).toHaveValue("");
     await button(page, "确认创建并关联").click();
     await expect(heading(page, "岗位已形成")).toBeVisible();
     const firstState = await snapshot(page);

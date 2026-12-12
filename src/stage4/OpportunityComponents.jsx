@@ -132,7 +132,7 @@ export function PositionFields({ value, onChange, fixedCompany = false, disabled
         customValue={value.company} onCustom={(company) => { touch("companyId"); onChange({ ...value, companyId: "", company }); }} searchable />}</FormField>
     <FormField label="工作地点" error={errorOf("location")} help={hints.location}>
       <LocationCascade value={splitLocations(value.location)} onChange={(cities) => { touch("location"); set("location", joinLocations(cities)); }} placeholder="待确认" disabled={disabled} /></FormField>
-    {[["salary", "薪资范围"], ["experience", "最低工作年限"]].map(([key, label]) =>
+    {[["salary", "年薪范围"], ["experience", "最低工作年限"]].map(([key, label]) =>
       <FormField label={label} key={key} error={errorOf(key)} help={hints[key]} onBlur={() => touch(key)}><TextInput value={value[key]} onChange={(next) => set(key, next)} placeholder="待确认" /></FormField>)}
     <FormField label="学历要求" help={hints.education}><SelectMenu label="学历要求" value={normalizeEducation(value.education)} options={EDUCATION_LEVELS} onChange={(next) => set("education", next)} /></FormField>
     <FormField label="学历要求程度" help="可酌情降低时只放宽一级，匹配结果会写明折算原因"><SelectMenu label="学历要求程度" value={normalizeEducationMode(value.educationMode)} options={EDUCATION_MODES} onChange={(next) => set("educationMode", next)} /></FormField>

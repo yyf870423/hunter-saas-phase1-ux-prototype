@@ -10,7 +10,7 @@ import { JD_EXAMPLES, JD_SOURCE_LABEL, readJdInput, resetJdDemo } from "./positi
 
 const UNRECOGNIZED = "没看出是什么岗位，请写明岗位方向，例如：视觉算法负责人";
 
-const HINT_LABELS = { location: "工作地点", salary: "薪资范围", experience: "最低工作年限", education: "学历要求" };
+const HINT_LABELS = { location: "工作地点", salary: "年薪范围", experience: "最低工作年限", education: "学历要求" };
 
 function jdError(text) {
   const value = text.trim();
