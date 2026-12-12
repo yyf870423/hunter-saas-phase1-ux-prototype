@@ -143,6 +143,7 @@ export function resolveResumeItem(item, items = []) {
     status: matches.length ? "pending" : "created",
     attempts: item.attempts + 1,
     result: matches.length ? null : structuredClone(item.incoming),
+    savedAt: matches.length ? undefined : Date.now(),
     result_asset_id: matches.length ? null : `${item.id}-candidate`,
     reason: matches.length
       ? saved
@@ -171,6 +172,7 @@ export function decideResumeItem(item, choice, targetId) {
   return {
     ...item,
     result,
+    savedAt: Date.now(),
     result_asset_id: choice === "merge" ? targetId : `${item.id}-candidate`,
     status: choice === "merge" ? "merged" : "created",
     reason:

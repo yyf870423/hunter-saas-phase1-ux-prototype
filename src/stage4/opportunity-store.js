@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { candidates } from "./data.js";
 import { sourcingCandidates } from "../stage2/recruiting-review-data.js";
 import { getCompanyContactSnapshot } from "./company-contact-store.js";
+import { CREATED_MATCH_MS, createdPositionMatches } from "./auto-matching-demo.js";
 import { applyOpportunityCommand, OpportunityError, opportunityNow } from "./opportunity-domain.js";
 import { createOpportunitySeed } from "./opportunity-seed.js";
 import { hasSeededPipeline, seedPipeline } from "./pipeline-relations.js";
@@ -115,14 +116,13 @@ function scheduleMatching() {
     matchingTimers.set(process.id, setTimeout(() => {
       if (loadError || permissionLimited) { matchingTimers.delete(process.id); return; }
       try {
-        const words = position.skills.map((word) => word.toLowerCase());
-        const candidateIds = candidates.filter((candidate) => words.some((word) => candidate.skills.some((skill) => skill.toLowerCase().includes(word) || word.includes(skill.toLowerCase())))).map((candidate) => candidate.id);
+        const candidateIds = createdPositionMatches(position).map((candidate) => candidate.id);
         runOpportunityCommand("position.match", { id: position.id, phase: "complete", candidateIds });
       } catch (error) {
         try { runOpportunityCommand("position.match", { id: position.id, phase: "complete", failed: true, error: error.message }); }
         catch { /* The pending result stays recoverable after storage or permission recovery. */ }
       } finally { matchingTimers.delete(process.id); }
-    }, 700));
+    }, Math.max(700, (process.startedAt || 0) + CREATED_MATCH_MS - Date.now())));
   }
 }
 window.addEventListener("storage", (event) => {

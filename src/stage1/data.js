@@ -215,6 +215,16 @@ export const notifications = [
     time: "18 分钟前",
     unread: true,
   },
+  // 一次导入只发一条匹配通知，写明哪几个岗位有合适人选。
+  {
+    id: "notification-import-matching",
+    type: "人岗匹配完成",
+    title: "具身智能 VLA 算法负责人 13 位，机器人数据平台负责人 3 位等 3 个岗位有合适人选",
+    source: "8 月候选人简历批量导入",
+    route: "/data/imports?detail=import-resumes",
+    time: "今天 09:45",
+    unread: true,
+  },
   {
     id: "notification-3",
     type: "信号",

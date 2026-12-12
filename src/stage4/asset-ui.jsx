@@ -7,9 +7,10 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { isAssetVersionBadge } from "./asset-detail-visibility";
+import { openPositionLabel, openPositions } from "./auto-matching-demo";
 import {
   Button,
   Drawer,
@@ -491,6 +492,10 @@ export function EntitySelect({
   );
 }
 
+/**
+ * 新增候选人或岗位时的“立即人岗匹配”选项，所有新增入口共用；默认勾上，取消只影响这一次。
+ * unavailable：暂时无法匹配的原因，此时不可勾选。
+ */
 export function PostWriteMatchingOptions({
   entityType,
   enabled,
@@ -501,32 +506,29 @@ export function PostWriteMatchingOptions({
   selectedPositions = [],
   onSelectedPositionsChange,
   error = "",
+  label,
+  unavailable = "",
 }) {
   const isCandidate = entityType === "candidate";
-  const positionOptions = [
-    "具身智能 VLA 算法负责人 · 星澜机器人",
-    "机器人数据平台负责人 · 拓界机器人",
-    "强化学习算法专家 · 灵跃科技",
-    "具身算法平台总监 · 穹顶智能",
-  ];
+  const active = enabled && !unavailable;
   return (
     <section
-      className={`s4-post-write-matching ${enabled ? "is-enabled" : ""}`}
+      className={`s4-post-write-matching ${active ? "is-enabled" : ""}`}
     >
       <div className="s4-post-write-matching-switch">
         <CustomCheckbox
-          checked={enabled}
-          disabled={disabled}
+          checked={active}
+          disabled={disabled || Boolean(unavailable)}
           onChange={onEnabledChange}
-          label={isCandidate ? "写入后立即人岗匹配" : "创建后立即人岗匹配"}
+          label={label || (isCandidate ? "写入后立即人岗匹配" : "创建后立即人岗匹配")}
         />
         <p>
-          {isCandidate
-            ? "完成身份判断、查重和正式写入后，再对成功写入的候选人运行匹配。"
-            : "岗位创建成功后，使用确认版本与系统内可用候选人运行一次匹配。"}
+          {unavailable || (isCandidate
+            ? "资料保存后在后台匹配，不用等待；需要确认身份的，确认并写入后再匹配。"
+            : "岗位保存后在后台匹配，不用等待，可以随时离开页面。")}
         </p>
       </div>
-      {enabled && isCandidate ? (
+      {active && isCandidate ? (
         <div className="s4-post-write-matching-options">
           <span>匹配范围</span>
           <div role="radiogroup" aria-label="候选人匹配岗位范围">
@@ -534,7 +536,7 @@ export function PostWriteMatchingOptions({
               checked={scope === "all"}
               onChange={() => onScopeChange?.("all")}
               label="全部招聘中岗位"
-              description="对当前工作空间中 8 个招聘中岗位运行匹配。"
+              description={`匹配当前工作空间的 ${openPositions.length} 个招聘中岗位。`}
             />
             <CustomRadio
               checked={scope === "selected"}
@@ -548,7 +550,7 @@ export function PostWriteMatchingOptions({
               <SelectMenu
                 label="选择岗位"
                 value={selectedPositions}
-                options={positionOptions}
+                options={openPositions.map(openPositionLabel)}
                 multiple
                 searchable
                 onChange={onSelectedPositionsChange}
@@ -558,7 +560,7 @@ export function PostWriteMatchingOptions({
           ) : null}
         </div>
       ) : null}
-      {enabled && !isCandidate ? (
+      {active && !isCandidate ? (
         <div className="s4-post-write-matching-summary">
           <Icon name="users" />
           <span>
@@ -571,6 +573,21 @@ export function PostWriteMatchingOptions({
       ) : null}
     </section>
   );
+}
+
+/** 确认导入前说明：写入后会匹配哪些岗位。 */
+/** 从表单或列表进入详情时从页面顶部开始；浏览器后退仍回到原位置。 */
+export function useStartAtTop(id) {
+  const navigation = useNavigationType();
+  useLayoutEffect(() => {
+    if (navigation !== "POP") window.scrollTo({ top: 0, behavior: "instant" });
+  }, [id]);
+}
+
+export function PostWriteMatchingNotice({ entityType, matching }) {
+  const isCandidate = entityType === "candidate";
+  return <StateBanner icon="sparkles" title="写入后自动开始人岗匹配"
+    description={!isCandidate ? "只匹配成功创建的岗位，失败的不会开始。" : `只匹配成功写入的候选人，匹配${matching.scope === "selected" ? `已选择的 ${matching.positions.length} 个岗位` : `全部 ${openPositions.length} 个招聘中岗位`}；需要确认身份的，确认并写入后再匹配。`} />;
 }
 
 const monthLabels = [

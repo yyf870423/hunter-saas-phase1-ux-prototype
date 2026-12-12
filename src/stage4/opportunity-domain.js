@@ -658,7 +658,7 @@ export function applyOpportunityCommand(current, command, context = {}) {
       if (position.processing.some((item) => item.type === "matching" && item.status === "running"))
         fail("该岗位已有人岗匹配正在运行。", "STATE");
       position.processing.unshift({ id: "process-" + crypto.randomUUID(), type: "matching",
-        status: "running", at: now, version: position.version });
+        status: "running", at: now, startedAt: Date.now(), version: position.version });
     } else {
       const process = position.processing.find((item) => item.type === "matching" && item.status === "running");
       if (!process) fail("没有正在运行的人岗匹配。", "STATE");

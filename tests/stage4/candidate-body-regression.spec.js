@@ -47,15 +47,15 @@ test("详情主体回归（不含未审提醒布局）：分区取消、文件�
 test("详情主体回归（不含未审提醒布局）：匹配操作与原有学术、合作人阅读", async ({ page }, info) => {
   const check = trackConsoleErrors(page);
   await page.goto("#/candidates/candidate-linhao?tab=matching");
-  await expect(page.getByText("1 条匹配结果需要更新", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 个岗位的结果需要更新", { exact: true })).toBeVisible();
   const before = await facts(page);
   await page.getByRole("button", { name: "重新匹配", exact: true }).click();
-  const rematch = page.getByRole("dialog", { name: "重新匹配过期结果", exact: true });
-  await expect(rematch).toBeVisible(); await rematch.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(page.getByText("1 个岗位的结果需要更新", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "匹配岗位", exact: true }).click();
   const matching = page.getByRole("dialog", { name: "匹配岗位", exact: true });
   await matching.getByRole("button", { name: "开始匹配", exact: true }).click();
-  await expect(matching.getByText("岗位匹配完成", { exact: true })).toBeVisible();
+  await expect(matching).toHaveCount(0);
+  await expect(page.getByText(/正在匹配岗位，已完成 \d \/ 8 个/)).toBeVisible();
   await page.goto("#/candidates/candidate-linhao?tab=relations");
   await page.getByRole("tab", { name: /学术成果/ }).click();
   const academic = page.getByRole("tabpanel", { name: "学术成果", exact: true });

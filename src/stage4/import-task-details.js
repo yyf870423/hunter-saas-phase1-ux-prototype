@@ -244,6 +244,9 @@ export function createImportDetailSamples() {
           : task.id === "import-papers"
             ? paperItems()
             : [],
+      ...(task.id === "import-resumes"
+        ? { matching: { enabled: true, scope: "all", positions: [] } }
+        : {}),
       ...(task.id === "import-mapping"
         ? {
             fileError: {
@@ -267,6 +270,8 @@ export function advanceImportSample(task) {
     return {
       ...item,
       status: "created",
+      // 写入时间：写入后才开始匹配，匹配进度由此推算。
+      savedAt: Date.now(),
       stage: "处理结束",
       reason: "导入成功，已新建记录",
       suggestion: "本地样例结果，未写入业务库。",
@@ -305,6 +310,9 @@ export function retryImportSample(task) {
     name: `${task.name} · 失败项重试`,
     parentId: task.id,
     retryTaskId: undefined,
+    ...(task.matching
+      ? { matching: { ...task.matching, startedAt: undefined, fault: "" } }
+      : {}),
     time: "刚刚",
     createdAt: "刚刚",
     updatedAt: "刚刚",

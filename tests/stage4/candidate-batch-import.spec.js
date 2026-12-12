@@ -39,7 +39,7 @@ for (const width of [1440, 871, 390]) test(`${width}px 批量入口、文件区�
   await page.getByRole("button", { name: "查看任务详情", exact: true }).click();
   const detail = page.getByRole("dialog", { name: "候选人文件导入", exact: true });
   await expect(detail).toContainText("已处理 0 / 2");
-  await expect(detail).toContainText("未开启自动人岗匹配");
+  await expect(detail.getByRole("region", { name: "岗位匹配" })).toContainText("等待写入");
   await detail.getByRole("button", { name: "刷新状态", exact: true }).click();
   await expect(detail).toContainText("已处理 2 / 2");
   await detail.screenshot({ path: info.outputPath("task-detail.png") });
@@ -86,7 +86,7 @@ test("匹配选项有门禁，取消确认不创建任务", async ({ page }) => 
   await page.goto(entry);
   await page.locator('input[type="file"]').setInputFiles(upload("招聘资料.pdf"));
   const option = page.locator(".s4-post-write-matching");
-  await option.getByRole("checkbox").click();
+  await expect(option.getByRole("checkbox")).toBeChecked();
   await option.getByRole("radio", { name: /指定岗位/ }).click();
   await page.getByRole("button", { name: "校验并继续" }).click();
   await expect(page.getByText("请至少选择一个岗位", { exact: true })).toBeVisible();
@@ -100,7 +100,7 @@ test("匹配选项有门禁，取消确认不创建任务", async ({ page }) => 
   await page.getByRole("button", { name: "校验并继续" }).click();
   await confirm.getByRole("button", { name: "确认导入", exact: true }).click();
   await page.getByRole("button", { name: "查看任务详情", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("匹配岗位：具身智能 VLA 算法负责人 · 星澜机器人");
+  await expect(page.getByRole("dialog")).toContainText("候选人写入后自动匹配指定的 1 个岗位：具身智能 VLA 算法负责人");
   await page.getByRole("dialog").getByRole("button", { name: "关闭", exact: true }).last().click();
   await expect(page.locator(".s4-task-table > article").filter({ hasText: "候选人文件导入" })).toHaveCount(1);
 });
@@ -147,7 +147,7 @@ test("批量图标区别于上传，下载示例与数据导入使用相同链�
   const link = page.getByRole("link", { name: "下载 候选人 导入示例", exact: true });
   await expect(link.locator("svg")).toHaveCount(0);
   const order = await link.evaluate(element => [...element.parentElement.children].map(child => child.className || child.tagName));
-  expect(order).toEqual(["s4-file-drop-wrap", "s4-post-write-matching ", "A"]);
+  expect(order).toEqual(["s4-file-drop-wrap", "s4-post-write-matching is-enabled", "A"]);
   const appearance = element => {
     const style = getComputedStyle(element);
     return { tag: element.tagName, color: style.color, fontSize: style.fontSize, fontWeight: style.fontWeight, textDecoration: style.textDecorationLine, borderWidth: style.borderWidth };

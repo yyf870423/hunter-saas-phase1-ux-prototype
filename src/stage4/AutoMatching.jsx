@@ -1,0 +1,232 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Icon } from "../components/Icon";
+import { Button, CustomRadio, FieldGroup, FormField, Modal, ProgressBar, SelectMenu, StateBanner, StatusBadge, Tabs, useToast } from "./asset-ui";
+import { batchProgress, candidateMatchState, canMatch, clearMatchReturn, CREATED_MATCH_MS, createdPositionMatches, hasPositionPage, importedPeople, matchingPositions, openPositionLabel, openPositions, positionCatalog, positionImportProgress, positionsByLabel, rememberedCandidate, resumeBatchPeople, startCandidateMatch } from "./auto-matching-demo";
+import { candidates } from "./data";
+import { useImportTasks } from "./import-task-store";
+import { matchingCatalog } from "./matching-catalog";
+import { readResumeBatch } from "./resume-batch-demo";
+import "./auto-matching.css";
+
+const percent = (done, total) => (total ? Math.round((done / total) * 100) : 0);
+const NO_PAGE = "【原型说明，正式实现不展示】这个虚构岗位没有详情页，正式产品会打开该岗位的匹配结果。";
+
+/** 匹配进行中定时刷新；结束后停止。 */
+export function useMatchClock(running) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running) return undefined;
+    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, [running]);
+  return now;
+}
+
+/** 从导入详情或候选人页进入岗位匹配结果时，带进来的新候选人。 */
+export function usePositionIncoming(positionId, params) {
+  const [tasks] = useImportTasks();
+  const batchId = params.get("batch");
+  const candidateId = params.get("candidate");
+  const position = openPositions.find((item) => item.id === positionId);
+  const source = useMemo(() => {
+    if (!position) return null;
+    if (batchId) {
+      const task = tasks.find((item) => item.id === batchId && item.type === "候选人");
+      if (task?.matching?.enabled) return { people: importedPeople(task), matching: task.matching };
+      const batch = readResumeBatch();
+      if (batch?.id === batchId && batch.matching?.enabled) return { people: resumeBatchPeople(batch), matching: batch.matching };
+    }
+    const created = candidateId && rememberedCandidate(candidateId);
+    const person = created || candidates.find((item) => item.id === candidateId);
+    return person ? { people: [person], single: true, isNew: Boolean(created) } : null;
+  }, [batchId, candidateId, tasks, position]);
+  const [ticking, setTicking] = useState(true);
+  const now = useMatchClock(ticking);
+  const progress = source && !source.single ? batchProgress(source.people, matchingPositions(source.matching), source.matching, now) : null;
+  const row = progress?.rows.find((item) => item.position.id === positionId);
+  const total = row ? source.people.length : 0;
+  const done = row ? row.results.length : 0;
+  const running = Boolean(row) && progress.running && done < total;
+  useEffect(() => setTicking(running), [running]);
+  const catalog = useMemo(() => (source && (row || source.single) ? positionCatalog(position, source.people, progress, !source.single || source.isNew) : matchingCatalog),
+    [source, position, done]);
+  return { catalog, total, done, running, batch: Boolean(row) };
+}
+
+/** 用户新建的岗位：匹配进行中先显示算好的合适人选，重新匹配时原有结果保留。 */
+export function useCreatedPositionMatching(position) {
+  const runs = position?.processing.filter((item) => item.type === "matching") || [];
+  const active = runs.find((item) => item.status === "running");
+  const now = useMatchClock(Boolean(active));
+  const fits = useMemo(() => (position ? createdPositionMatches(position) : []), [position]);
+  const total = candidates.length;
+  const done = active ? Math.min(total - 1, Math.max(0, Math.floor(((now - (active.startedAt || now)) / CREATED_MATCH_MS) * total))) : total;
+  const catalog = useMemo(() => {
+    const ready = new Set([...(position?.matches || []), ...(active ? candidates.slice(0, done).map((person) => person.id) : [])]);
+    return fits.filter((person) => ready.has(person.id));
+  }, [fits, position, active, done]);
+  return { catalog, total, done, running: Boolean(active), batch: false, started: runs.length > 0, failed: !active && runs[0]?.status === "failed" ? runs[0].error || "请稍后重试。" : "" };
+}
+
+/** 本轮从“进行中”变为“完成”时回调一次；打开一个早已完成的页面不提醒。 */
+export function useOnFinish(running, finished, onFinish) {
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (running) wasRunning.current = true;
+    else if (finished && wasRunning.current) { wasRunning.current = false; onFinish(); }
+  }, [running, finished]);
+}
+
+function PrototypeControls({ items }) {
+  return <div className="s4-prototype-examples"><p>【原型说明，正式实现不展示】人选、分数和进度均为虚构，点下面的按钮查看不同情况。</p>
+    <span>{items.map(([label, onClick]) => <Button size="sm" key={label} onClick={onClick}>{label}</Button>)}</span></div>;
+}
+
+/**
+ * 一次新增多人或多个岗位后的匹配汇总，按岗位列出合适人数。
+ * people：已写入的候选人；positionItems：已创建的岗位，两者传其一。
+ * writing：还有文件在写入；pending：等待身份确认的份数。
+ */
+export function BatchMatchingSummary({ batchId, matching, people, positionItems, writing = false, pending = 0, onChange }) {
+  const navigate = useNavigate();
+  const notify = useToast();
+  const forPositions = Boolean(positionItems);
+  const positions = matchingPositions(matching);
+  const count = forPositions ? positionItems.length : people.length;
+  const compute = (now) => forPositions ? positionImportProgress(positionItems, matching, now) : batchProgress(people, positions, matching, now);
+  const [ticking, setTicking] = useState(true);
+  const now = useMatchClock(ticking);
+  const state = compute(now);
+  const active = state.running || writing;
+  useEffect(() => setTicking(active), [active, matching, count]);
+  const rows = state.rows.map((row) => forPositions ? row : {
+    ...row,
+    passed: row.results.filter((item) => item.tier === "匹配").length,
+    conditional: row.results.filter((item) => item.tier === "可考虑").length,
+  });
+  const suitable = rows.filter((row) => row.passed + row.conditional).sort((a, b) => b.passed - a.passed || b.conditional - a.conditional);
+  const named = !forPositions && matching.scope === "selected";
+  const restart = (fault = "") => onChange({ ...matching, fault, startedAt: Date.now() });
+  useOnFinish(active, state.complete && count > 0, () => state.failed ? notify(`人岗匹配已结束，有 ${state.failed} 组没有成功，可以重试`, "info") : notify(suitable.length
+    ? `人岗匹配完成：${suitable.slice(0, 2).map((row) => `${row.position.name} ${row.passed + row.conditional} 位`).join("，")}${suitable.length > 2 ? `等 ${suitable.length} 个岗位` : ""}有合适人选`
+    : "人岗匹配完成，这批没有合适人选"));
+  const open = (row) => {
+    if (!hasPositionPage(row.position)) { notify(NO_PAGE, "info"); return; }
+    clearMatchReturn(row.position.id);
+    navigate(`/positions/${row.position.id}?tab=matching${forPositions ? "" : `&batch=${encodeURIComponent(batchId)}`}`);
+  };
+  const status = state.stopped ? ["没有完成", "warning"] : !count ? ["等待写入", "neutral"] : state.running ? ["匹配中", "info"] : writing ? ["等待写入", "info"] : state.failed ? ["部分没有完成", "warning"] : ["已完成", "success"];
+  const range = named ? `指定的 ${positions.length} 个岗位` : `全部 ${positions.length} 个招聘中岗位`;
+  const scopeText = forPositions
+    ? (count ? `${count} 个新岗位，匹配系统内可用候选人` : "岗位写入后自动匹配系统内可用候选人")
+    : count ? `${count} 位候选人，匹配${range}` : `候选人写入后自动匹配${range}${named ? `：${positions.map((position) => position.name).join("、")}` : ""}`;
+  return <section className="s4-batch-matching" aria-label="岗位匹配">
+    <header><span><b>岗位匹配</b><small>{scopeText}</small></span><StatusBadge tone={status[1]}>{status[0]}</StatusBadge></header>
+    {state.stopped ? <StateBanner tone="warning" icon="warning" title="匹配没有完成" description={forPositions ? "岗位已经创建，不用重新导入。" : "候选人已经写入，不用重新上传。"} action={<Button size="sm" icon="refresh" onClick={() => restart()}>重新匹配</Button>} /> : null}
+    {state.running ? <><ProgressBar value={percent(state.done, state.total)} label={`匹配进度 ${state.done} / ${state.total} 组`} />
+      <p>算好的岗位会先显示。可以离开此页，全部完成后会通知你。</p></> : null}
+    {state.failed ? <StateBanner tone="warning" icon="warning" title={`有 ${state.failed} 组人岗没有匹配成功`} description="其余结果不受影响。" action={<Button size="sm" icon="refresh" onClick={() => restart()}>重试</Button>} /> : null}
+    {suitable.length ? <ul>{suitable.map((row, index) => <li key={`${row.position.id}-${row.position.name}-${index}`}>
+        <span><b>{row.position.name}</b>{row.position.company ? <small>{row.position.company}</small> : null}</span>
+        <span className="s4-batch-matching-counts">
+          {row.passed ? <StatusBadge tone="success">匹配 {row.passed}</StatusBadge> : null}
+          {row.conditional ? <StatusBadge tone="warning">可考虑 {row.conditional}</StatusBadge> : null}
+        </span>
+        <Button size="sm" aria-label={`查看${row.position.name}的匹配结果`} onClick={() => open(row)}>查看</Button>
+      </li>)}</ul> : null}
+    {state.complete && count && !suitable.length ? <p>这批{forPositions ? "岗位" : "候选人"}暂时没有合适的{forPositions ? "人选" : "岗位"}。</p> : null}
+    {!state.running && writing && count ? <p>其余文件写入后继续匹配。</p> : null}
+    {pending ? <p>{pending} 份等待确认身份，确认并写入后自动补充匹配。</p> : null}
+    {count ? <PrototypeControls items={[["重放匹配过程", () => restart()], ["看部分没有成功", () => restart("partial")], ["看没有完成", () => restart("stopped")]]} /> : null}
+  </section>;
+}
+
+const TABS = ["匹配", "可考虑"];
+
+function MatchScopeModal({ open, close, onStart }) {
+  const [scope, setScope] = useState("all");
+  const [selected, setSelected] = useState([]);
+  const [error, setError] = useState("");
+  useEffect(() => { if (open) { setScope("all"); setSelected([]); setError(""); } }, [open]);
+  const start = () => {
+    if (scope === "selected" && !selected.length) { setError("请至少选择一个岗位"); return; }
+    onStart(matchingPositions({ scope, positions: selected }).map((position) => position.id));
+  };
+  return <Modal open={open} close={close} size="lg" title="匹配岗位" description="选择匹配范围，开始后在后台运行"
+    footer={<><Button onClick={close}>取消</Button><Button tone="primary" onClick={start}>开始匹配</Button></>}>
+    <div className="s4-match-scope">
+      <CustomRadio checked={scope === "all"} onChange={() => { setScope("all"); setError(""); }} label="全部招聘中岗位" description={`当前工作空间 ${openPositions.length} 个岗位，不含已关闭和已暂停的岗位`} />
+      <CustomRadio checked={scope === "selected"} onChange={() => setScope("selected")} label="指定岗位" description="只匹配本次选择的岗位" />
+      {scope === "selected" ? <FormField label="选择岗位" error={error}>
+        <SelectMenu label="选择岗位" value={selected} options={openPositions.map(openPositionLabel)} multiple searchable onChange={(next) => { setSelected(next); setError(""); }} />
+      </FormField> : null}
+    </div>
+  </Modal>;
+}
+
+/** 候选人“岗位匹配”：与岗位“匹配结果”同一份结果，从候选人方向看。 */
+export function CandidatePositionMatches({ candidate, onEditProfile, onMatched }) {
+  const navigate = useNavigate();
+  const notify = useToast();
+  const [scopeOpen, setScopeOpen] = useState(false);
+  const [noPositions, setNoPositions] = useState(false);
+  const [thin, setThin] = useState(false);
+  const [picked, setPicked] = useState("");
+  const [ticking, setTicking] = useState(true);
+  const now = useMatchClock(ticking);
+  const state = candidateMatchState(candidate, now);
+  useEffect(() => setTicking(state.running), [state.running, state.run?.startedAt]);
+  const ready = canMatch(candidate) && !thin;
+  const start = (ids, fault = "") => {
+    startCandidateMatch(candidate.id, ids, fault);
+    setScopeOpen(false); setNoPositions(false); setThin(false); setPicked(""); setTicking(true);
+  };
+  const items = ready && !noPositions ? state.items : [];
+  const stale = state.running || state.stopped ? [] : items.filter((item) => item.stale);
+  const rowsOf = (tier) => items.filter((item) => item.tier === tier);
+  // 用户没有选过标签时，打开有结果的那一个，优先“匹配”。
+  const tab = picked || TABS.find((tier) => rowsOf(tier).length) || TABS[0];
+  const rows = rowsOf(tab);
+  useOnFinish(state.running, !state.running && !state.stopped, () => {
+    onMatched?.();
+    if (state.failed.length) notify(`人岗匹配已结束，${state.failed.length} 个岗位没有成功，可以重试`, "info");
+    else notify(items.length ? `人岗匹配完成：${items.length} 个岗位合适` : "人岗匹配完成，暂时没有合适的岗位");
+  });
+  // 打开岗位的匹配结果并定位到这个人。
+  const open = (item) => {
+    if (!hasPositionPage(item.position)) { notify(NO_PAGE, "info"); return; }
+    clearMatchReturn(item.position.id);
+    navigate(`/positions/${item.position.id}?tab=matching&candidate=${encodeURIComponent(candidate.id)}`);
+  };
+  const all = openPositions.map((position) => position.id);
+  return <>
+    {stale.length ? <StateBanner tone="warning" icon="warning" title={`${stale.length} 个岗位的结果需要更新`} description={`${stale.map((item) => item.position.name).join("、")}：候选人资料有变化，原结果先保留，重新匹配后更新。`}
+      action={<Button size="sm" icon="refresh" onClick={() => start(stale.map((item) => item.position.id))}>重新匹配</Button>} /> : null}
+    <FieldGroup title="岗位匹配" action={<Button size="sm" icon="sparkles" disabled={state.running || !ready || noPositions} onClick={() => setScopeOpen(true)}>匹配岗位</Button>}>
+      <div className="s4-candidate-matches">
+        {noPositions ? <StateBanner title="还没有招聘中的岗位" description="新建岗位后，会自动匹配包括这位候选人在内的人才库。" action={<Button size="sm" onClick={() => navigate("/positions/new")}>新建岗位</Button>} />
+          : !ready ? <StateBanner tone="warning" icon="warning" title="资料不足，暂时不能匹配" description="补充当前职位或工作经历后，再点“匹配岗位”。" action={<Button size="sm" icon="edit" onClick={onEditProfile}>补充资料</Button>} />
+            : <>
+              {state.running ? <div className="s4-match-progress" role="status"><ProgressBar value={percent(state.done, state.total)} label={`正在匹配岗位，已完成 ${state.done} / ${state.total} 个`} />
+                <small>算好的岗位会先显示，可以离开此页。</small></div> : null}
+              {state.stopped ? <StateBanner tone="warning" icon="warning" title="这次匹配没有完成" description="候选人资料已保存，原有结果不受影响。" action={<Button size="sm" icon="refresh" onClick={() => start(state.run.positions)}>重新匹配</Button>} /> : null}
+              {state.failed.length ? <StateBanner tone="warning" icon="warning" title={`${state.failed.length} 个岗位没有匹配成功`} description={`${positionsByLabel(state.failed).map((position) => position.name).join("、")}。其余结果不受影响。`}
+                action={<Button size="sm" icon="refresh" onClick={() => start(state.failed)}>重试</Button>} /> : null}
+              {items.length ? <Tabs label="岗位匹配分类" value={tab} onChange={setPicked} items={TABS.map((tier) => ({ value: tier, label: tier, count: rowsOf(tier).length }))} /> : null}
+              {rows.length ? <div className="s4-match-list">{rows.map((item) => <article key={item.position.id} role="link" tabIndex={0} aria-label={`查看${item.position.name}的匹配结果`}
+                onClick={() => open(item)} onKeyDown={(event) => { if (event.key === "Enter") open(item); }}>
+                <strong>{item.score}</strong>
+                <span><b>{item.position.name}</b><small>{item.position.company}</small><p>{item.reason}</p></span>
+                {item.stale ? <StatusBadge tone="warning">需更新</StatusBadge> : null}<Icon name="chevronRight" /></article>)}</div>
+                : items.length ? <StateBanner title={`没有“${tab}”的岗位`} />
+                  : state.running || state.stopped ? null : state.matched ? <StateBanner title="暂时没有合适的岗位" description="以后新建岗位时，会自动匹配这位候选人。" />
+                    : <StateBanner title="还没有匹配过岗位" description="点“匹配岗位”，看看有哪些招聘中的岗位适合。" />}
+            </>}
+        <PrototypeControls items={[["重放匹配过程", () => start(all)], ["看部分没有成功", () => start(all, "partial")], ["看没有完成", () => start(all, "stopped")],
+          ["看资料不足", () => { setNoPositions(false); setThin(true); }], ["看没有招聘中的岗位", () => { setThin(false); setNoPositions(true); }]]} />
+      </div>
+    </FieldGroup>
+    <MatchScopeModal open={scopeOpen} close={() => setScopeOpen(false)} onStart={(ids) => start(ids)} />
+  </>;
+}

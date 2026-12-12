@@ -1,13 +1,15 @@
 import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Button, DataTable, DefinitionGrid, DetailHeader, DetailTabs, EntitySelect,
-  FieldGroup, FormField, Modal, SourceList, StateBanner, StatusBadge, TagList, TextArea } from "./asset-ui";
+import { Button, DefinitionGrid, DetailHeader, DetailTabs, EntitySelect,
+  FieldGroup, FormField, Modal, SourceList, StateBanner, StatusBadge, TagList, TextArea, useStartAtTop } from "./asset-ui";
 import { AssetRelatedTasks } from "./AssetRelatedTasks";
 import { isAssetDetailTabVisible } from "./asset-detail-visibility";
 import { displayDateTime, PositionFields, useOpportunityAction } from "./OpportunityComponents";
 import { getOpportunityPermission, runOpportunityCommand, useOpportunityState } from "./opportunity-store";
 import { candidates } from "./data";
 import { PositionTalentMap } from "./PositionTalentMap";
+import { excludedIds } from "./auto-matching-demo";
+import { MatchingResults } from "./RecruitingPages";
 import { educationLabel } from "./education-policy";
 import { salaryLabel } from "./field-validation";
 import { JD_SOURCE_LABEL } from "./position-jd-draft";
@@ -72,24 +74,8 @@ function PositionPipeline({ position }) {
   </div>;
 }
 
-function PositionMatching({ position }) {
-  const [selected, setSelected] = useState(new Set());
-  const action = useOpportunityAction();
-  const running = position.processing.find((item) => item.type === "matching" && item.status === "running");
-  const latest = position.processing.find((item) => item.type === "matching");
-  const rows = candidates.filter((candidate) => position.matches.includes(candidate.id));
-  return <FieldGroup title="匹配结果" action={<Button icon="users" size="sm" disabled={Boolean(running) || getOpportunityPermission()} onClick={() => action.run("position.match", { id: position.id, phase: "start" })}>{running ? "匹配中" : latest ? "重新匹配" : "开始匹配"}</Button>}>
-    {running ? <StateBanner icon="refresh" title="正在核对原型已有候选人资料" /> : latest?.status === "failed" ? <StateBanner tone="danger" title="本次匹配失败，岗位和既有结果未改变" description={latest.error} /> : null}
-    <p>【原型说明，正式实现不展示】本地演示使用技能词交集呈现可供核对的样本，不替代真实人岗匹配模型。</p>
-    <DataTable columns={[{ key: "name", label: "候选人", required: true }, { key: "title", label: "当前职位" },
-      { key: "skills", label: "已有技能", render: (row) => <TagList items={row.skills} maxVisible={3} /> }]}
-      rows={rows} selected={selected} onSelect={setSelected} empty={<StateBanner title={latest?.status === "complete" ? "没有匹配的已有候选人" : "尚无人岗匹配结果"} />} />
-    {rows.length ? <div className="s4-command-actions"><Button tone="primary" disabled={!selected.size || action.busy || getOpportunityPermission()} onClick={() => action.run("pipeline.add", { positionId: position.id, candidateIds: [...selected] }, {}, () => setSelected(new Set()))}>审核并加入岗位储备</Button></div> : null}
-    {action.errorView}
-  </FieldGroup>;
-}
-
 export function CreatedPositionWorkspace({ position }) {
+  useStartAtTop(position.id);
   const state = useOpportunityState();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -104,13 +90,15 @@ export function CreatedPositionWorkspace({ position }) {
   const currentOpportunity = state.opportunities.find((item) => !item.deletedAt && item.directions.some((direction) => !direction.archived && direction.positionId === position.id));
   const originOpportunity = state.opportunities.find((item) => item.id === position.origin.opportunityId && !item.deletedAt);
   const changeTab = (value) => setParams({ tab: value });
+  // 匹配进行中数量还在变，完成后再显示。
+  const matchCount = position.processing.some((item) => item.type === "matching" && item.status === "running") ? undefined : position.matches.filter((id) => !excludedIds(position.id).includes(id)).length;
   return <div className="s4-detail-page"><DetailHeader icon="briefcase" title={position.name} subtitle={[position.company, position.location].filter(Boolean).join(" · ")}
     badges={[{ label: position.status, tone: position.status === "招聘中" ? "success" : "warning" }, { label: "岗位资料 v" + position.version, tone: "info" }]}
     onBack={() => navigate("/positions")} onDelete={getOpportunityPermission() ? undefined : () => setRemove(true)}>
     <Button icon="users" onClick={() => changeTab("matching")}>人岗匹配</Button><Button icon="sparkles" disabled={position.status !== "招聘中" || getOpportunityPermission()} onClick={() => setStart(true)}>开始找人</Button>
   </DetailHeader>
     <DetailTabs value={tab} onChange={changeTab} tabs={[{ value: "profile", label: "岗位资料" }, { value: "pipeline", label: "候选人流程", count: position.pipeline.length },
-      { value: "matching", label: "匹配结果", count: position.matches.length }, { value: "talent-map", label: "人才梳理", count: position.talentMap?.rows.length || 0 }, { value: "interview", label: "面试资料" }, { value: "work", label: "关联任务" }, { value: "history", label: "处理与记录" }].filter(entry => isAssetDetailTabVisible(entry.value))} />
+      { value: "matching", label: "匹配结果", count: matchCount }, { value: "talent-map", label: "人才梳理", count: position.talentMap?.rows.length || 0 }, { value: "interview", label: "面试资料" }, { value: "work", label: "关联任务" }, { value: "history", label: "处理与记录" }].filter(entry => isAssetDetailTabVisible(entry.value))} />
     {tab === "profile" ? <div className="s4-detail-stack"><DetailTabs value={profile} onChange={(value) => setParams({ tab, profile: value })} tabs={[{ value: "information", label: "岗位信息" }, { value: "analysis", label: "招聘分析" }]} />
       {profile === "analysis" ? <FieldGroup title="岗位解析"><StateBanner title="尚无已确认招聘分析" /></FieldGroup> : <>
         <FieldGroup title="岗位基本资料" action={<div className="s4-command-actions"><Button size="sm" icon="edit" disabled={getOpportunityPermission()} onClick={() => setEdit("base")}>编辑资料</Button>
@@ -126,7 +114,7 @@ export function CreatedPositionWorkspace({ position }) {
         <FieldGroup title="已确认招聘要求" action={<Button size="sm" icon="edit" disabled={getOpportunityPermission()} onClick={() => setEdit("requirements")}>编辑要求</Button>}><p className="s4-long-copy">{position.requirements || "暂无单独确认的招聘要求"}</p></FieldGroup>
         <FieldGroup title="用户备注"><p className="s4-long-copy">{position.note || "暂无备注"}</p></FieldGroup>
       </>}
-    </div> : tab === "talent-map" ? <PositionTalentMap position={position} /> : tab === "pipeline" ? <PositionPipeline position={position} /> : tab === "matching" ? <PositionMatching position={position} /> : tab === "work" ? <AssetRelatedTasks assetType="position" assetId={position.id} /> : tab === "history" ? <div className="s4-detail-stack">
+    </div> : tab === "talent-map" ? <PositionTalentMap position={position} /> : tab === "pipeline" ? <PositionPipeline position={position} /> : tab === "matching" ? <MatchingResults key={position.id} created={position} /> : tab === "work" ? <AssetRelatedTasks assetType="position" assetId={position.id} /> : tab === "history" ? <div className="s4-detail-stack">
       <FieldGroup title="AI 处理记录">{!position.processing.length ? <StateBanner title="暂无 AI 处理记录" /> : <SourceList items={position.processing.map((item) => ({ id: item.id,
         title: "人岗匹配 · v" + item.version, meta: displayDateTime(item.at), description: "处理对象：" + position.name, status: { running: "运行中", complete: "已完成", failed: "失败" }[item.status], tone: item.status === "failed" ? "danger" : "info", onClick: () => changeTab("matching") }))} />}</FieldGroup>
       <FieldGroup title="创建来源"><SourceList items={position.sources.map((source) => ({ id: source.id, title: source.label, description: source.content, status: "已保存",

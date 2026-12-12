@@ -40,6 +40,7 @@ import {
   TextInput,
   TooltipText,
   useToast,
+  useStartAtTop,
 } from "./asset-ui";
 import {
   AssetAiProcessBanner,
@@ -50,10 +51,14 @@ import {
   buildInterviewGuideRecord,
   PositionInterviewMaterials,
 } from "./PositionInterviewMaterials";
-import { candidates as assetCandidates, matchResults, positionDetail, positions } from "./data";
+import { candidates as assetCandidates, positionDetail, positions } from "./data";
+import { matchingCatalog } from "./matching-catalog";
+import { useCreatedPositionMatching, useOnFinish, usePositionIncoming } from "./AutoMatching";
+import { useOpportunityAction } from "./OpportunityComponents";
+import { excludedIds, exclusionKey as matchExclusionKey, matchReturnKey } from "./auto-matching-demo";
 import { AssetRelatedTasks } from "./AssetRelatedTasks";
 import { isAssetDetailTabVisible } from "./asset-detail-visibility";
-import { runOpportunityCommand, useOpportunityState } from "./opportunity-store";
+import { runOpportunityCommand, useOpportunityState, getOpportunityPermission } from "./opportunity-store";
 import { PositionTalentMap } from "./PositionTalentMap";
 import { CreatedPositionWorkspace } from "./CreatedPositionWorkspace";
 import { educationLabel, EDUCATION_MODES } from "./education-policy";
@@ -1496,6 +1501,7 @@ function matchVerdict(score) {
 }
 
 function matchDimensions(current) {
+  if (current.dimensions) return current.dimensions;
   const role =
     current.roleGate === "有条件" ? 68 : current.roleGate === "拒绝" ? 42 : Math.min(96, current.score);
   const location = current.locationIntentUnknown ? null : Math.max(58, current.score - 8);
@@ -2294,94 +2300,6 @@ function PipelineCandidateModal({ candidate, close }) {
   );
 }
 
-const matchSurnames = [
-  "林",
-  "周",
-  "赵",
-  "陈",
-  "顾",
-  "许",
-  "沈",
-  "唐",
-  "陆",
-  "叶",
-  "韩",
-  "方",
-  "罗",
-  "蒋",
-  "伍",
-  "宋",
-];
-const matchGivenNames = [
-  "昊",
-  "明远",
-  "星羽",
-  "楚宁",
-  "言川",
-  "若航",
-  "亦辰",
-  "可欣",
-];
-const matchCompanies = [
-  "拓界机器人",
-  "穹顶智能",
-  "星澜机器人",
-  "灵跃科技",
-  "智行未来",
-  "银河通用",
-  "启元动力",
-  "矩阵机器人",
-];
-const matchTitles = [
-  "机器人学习负责人",
-  "VLA 算法负责人",
-  "具身智能算法总监",
-  "多模态算法 Lead",
-  "机器人基础模型专家",
-  "强化学习负责人",
-  "机器人算法经理",
-  "高级算法工程师",
-];
-
-const matchingCatalog = Array.from({ length: 128 }, (_, index) => {
-  const base = matchResults[index] || {};
-  const unmatched = index >= 120;
-  const score = unmatched ? null : Math.max(52, 96 - Math.floor(index / 3));
-  const roleGate = unmatched
-    ? "未匹配"
-    : index > 0 && index % 11 === 0
-      ? "拒绝"
-      : index > 0 && index % 5 === 0
-        ? "有条件"
-        : "通过";
-  const pipelineStages = ["储备", "已推荐", "一面", "二面", "谈薪"];
-  return {
-    ...base,
-    id: base.id || `match-${index + 1}`,
-    name:
-      base.name ||
-      `${matchSurnames[Math.floor(index / matchGivenNames.length)]}${matchGivenNames[index % matchGivenNames.length]}`,
-    company: base.company || matchCompanies[index % matchCompanies.length],
-    title: base.title || matchTitles[index % matchTitles.length],
-    score,
-    roleGate,
-    // 地点与求职意愿都没写明：这一项显示“资料未写明”，不计入综合分（12-11 用户确认）。
-    locationIntentUnknown: !unmatched && index % 4 === 1,
-    pipelineStage:
-      index < 8 && index % 2 === 0 ? pipelineStages[index % 5] : null,
-    reason:
-      base.reason ||
-      "候选人的机器人学习、真机部署和跨团队交付经历与岗位核心目标有较高重合，公开资料中可以确认其承担过关键技术决策。",
-    risk:
-      base.risk ||
-      (roleGate === "拒绝"
-        ? "当前角色层级或职业方向与岗位硬边界冲突，不进入可推荐范围。"
-        : roleGate === "有条件"
-          ? "当前职级或管理跨度高于目标岗位，需要先确认角色预期。"
-          : "最近两年的个人贡献、地点意愿和到岗时间仍需沟通核实。"),
-  };
-}).sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
-
 const matchTabs = [
   { value: "all", label: "全部结果" },
   { value: "passed", label: "匹配" },
@@ -2394,44 +2312,52 @@ const eligibleMatch = (item) => Number.isFinite(item.score) && item.score >= 60 
   ["通过", "有条件"].includes(item.roleGate) && !item.evaluationFailed;
 const matchLabel = (item) => item.roleGate === "有条件" ? "可考虑" : "匹配";
 
-function MatchingResults() {
+/** created：用户新建的岗位；不传时是原型自带的示例岗位。 */
+export function MatchingResults({ created }) {
   const { positionId } = useParams();
   const navigate = useNavigate();
   const notify = useToast();
   const [params, setParams] = useSearchParams();
   const startedAfterCreate = params.get("state") === "running";
-  const returnViewKey = `hunter-prototype-match-return:${positionId}`;
+  // 从导入详情或候选人页进来：新候选人并入列表；默认只看这一批，可切换看全部。
+  const sampleIncoming = usePositionIncoming(positionId, params);
+  const createdIncoming = useCreatedPositionMatching(created);
+  const incoming = created ? createdIncoming : sampleIncoming;
+  const action = useOpportunityAction();
+  const readOnly = Boolean(created && getOpportunityPermission());
+  const startCreated = () => action.run("position.match", { id: created.id, phase: "start" });
+  const onlyBatch = incoming.batch && params.get("view") !== "all";
+  const catalog = useMemo(() => onlyBatch ? incoming.catalog.filter((item) => item.isNew) : incoming.catalog, [incoming.catalog, onlyBatch]);
+  const returnViewKey = matchReturnKey(positionId);
   const [returnView] = useState(() => {
     try {
       const value = JSON.parse(sessionStorage.getItem(returnViewKey) || "null");
-      return value && matchingCatalog.some((item) => item.id === value.id) ? value : {};
+      return value && incoming.catalog.some((item) => item.id === value.id) ? value : {};
     } catch { return {}; }
   });
   useEffect(() => { sessionStorage.removeItem(returnViewKey); }, [returnViewKey]);
   const [selected, setSelected] = useState(
-    returnView.id || matchingCatalog[0]?.id,
+    returnView.id || params.get("candidate") || (created || params.get("batch") ? null : matchingCatalog[0]?.id),
   );
   const [scope, setScope] = useState(matchTabs.some((item) => item.value === returnView.scope) ? returnView.scope : "all");
   const [query, setQuery] = useState(typeof returnView.query === "string" ? returnView.query : "");
   const [page, setPage] = useState(Number.isInteger(returnView.page) && returnView.page > 0 ? returnView.page : 1);
   const [pageSize, setPageSize] = useState([10, 20, 50].includes(returnView.pageSize) ? returnView.pageSize : 10);
-  const exclusionKey = `hunter-prototype-match-exclusions:${positionId}`;
-  const [removed, setRemoved] = useState(
-    () => {
-      try { return new Set(JSON.parse(localStorage.getItem(exclusionKey) || "null") || [matchingCatalog[17].id]); }
-      catch { return new Set([matchingCatalog[17].id]); }
-    },
-  );
+  const exclusionKey = matchExclusionKey(positionId);
+  const [removed, setRemoved] = useState(() => new Set(excludedIds(positionId)));
   const [removedReasons, setRemovedReasons] = useState({
     [matchingCatalog[17].id]: "用户判断当前阶段不适合该岗位",
   });
-  const [pipelineStages, setPipelineStages] = useState(() =>
+  const [sampleStages, setPipelineStages] = useState(() =>
     Object.fromEntries(
       matchingCatalog
         .filter((item) => item.pipelineStage)
         .map((item) => [item.id, item.pipelineStage]),
     ),
   );
+  const pipelineStages = created
+    ? Object.fromEntries(created.pipeline.map((item) => [item.candidateId, created.stages.find((stage) => stage.id === item.stage)?.name || "储备"]))
+    : sampleStages;
   const [reportFiles] = useState(() => {
     const generatedId = sessionStorage.getItem(
       "hunter-recommendation-candidate-id",
@@ -2465,23 +2391,26 @@ function MatchingResults() {
   const [reportPrompt, setReportPrompt] = useState("");
   const counts = useMemo(
     () => ({
-      all: matchingCatalog.filter((item) => eligibleMatch(item) && !removed.has(item.id)).length,
-      passed: matchingCatalog.filter(
+      total: incoming.catalog.filter((item) => eligibleMatch(item) && !removed.has(item.id)).length,
+      all: catalog.filter((item) => eligibleMatch(item) && !removed.has(item.id)).length,
+      passed: catalog.filter(
         (item) => eligibleMatch(item) && item.roleGate === "通过" && !removed.has(item.id),
       ).length,
-      conditional: matchingCatalog.filter(
+      conditional: catalog.filter(
         (item) => eligibleMatch(item) && item.roleGate === "有条件" && !removed.has(item.id),
       ).length,
-      pending: matchingCatalog.filter(
+      pending: incoming.catalog.filter(
         (item) => item.roleGate === "未匹配" && !removed.has(item.id),
       ).length,
-      removed: matchingCatalog.filter((item) => eligibleMatch(item) && removed.has(item.id)).length,
+      removed: catalog.filter((item) => eligibleMatch(item) && removed.has(item.id)).length,
     }),
-    [removed],
+    [removed, catalog, incoming.catalog],
   );
+  useOnFinish(Boolean(created && incoming.running), Boolean(created && !incoming.running && !incoming.failed),
+    () => notify(counts.all ? `人岗匹配完成：${counts.all} 位候选人合适` : "人岗匹配完成，暂时没有合适的候选人"));
   const rows = useMemo(() => {
     const keyword = query.trim().toLowerCase();
-    return matchingCatalog.filter((item) => {
+    return catalog.filter((item) => {
       const isRemoved = removed.has(item.id);
       const inScope =
         scope === "removed"
@@ -2497,12 +2426,25 @@ function MatchingResults() {
             .toLowerCase().includes(word)))
       );
     });
-  }, [query, removed, scope]);
+  }, [query, removed, scope, catalog]);
   const pages = Math.max(1, Math.ceil(rows.length / pageSize));
   const visibleRows = rows.slice((page - 1) * pageSize, page * pageSize);
   const current =
     visibleRows.find((item) => item.id === selected) || visibleRows[0] || null;
   useEffect(() => { if (page > pages) setPage(pages); }, [page, pages]);
+  // 从候选人页进来时，翻到这个人所在的那一页。
+  useEffect(() => {
+    const index = params.get("candidate") ? rows.findIndex((item) => item.id === params.get("candidate")) : -1;
+    if (index >= 0) setPage(Math.floor(index / pageSize) + 1);
+  }, [params.get("candidate")]);
+  const setView = (view) => {
+    const next = new URLSearchParams(params);
+    if (view) next.set("view", view);
+    else next.delete("view");
+    setParams(next);
+    setPage(1);
+    setSelected(null);
+  };
   const changeScope = (value) => {
     setScope(value);
     setPage(1);
@@ -2550,12 +2492,12 @@ function MatchingResults() {
       <header className="s4-match-overview">
         <span>
           <small>匹配结果</small>
-          <b>{counts.all} 位候选人可供查看</b>
-          <p>岗位资料 v3 · 匹配策略 v12 · 结果按综合分倒序</p>
-          <p>{counts.pending} 位评估未完成 · 单独显示在匹配过程中，不计入推荐结果</p>
+          <b>{created && !incoming.started ? "还没有匹配过候选人" : `${counts.total} 位候选人可供查看`}</b>
+          <p>岗位资料 v{created ? created.version : 3} · 匹配策略 v12 · 结果按综合分倒序</p>
+          {created ? null : <p>{counts.pending} 位评估未完成 · 单独显示在匹配过程中，不计入推荐结果</p>}
         </span>
         <div>
-          <Button
+          {created ? null : <Button
             size="sm"
             icon="activity"
             onClick={() => {
@@ -2564,19 +2506,38 @@ function MatchingResults() {
             }}
           >
             查看匹配过程
-          </Button>
+          </Button>}
           <Button
             size="sm"
             icon="refresh"
+            disabled={Boolean(created) && (incoming.running || action.busy || readOnly)}
             onClick={() => {
+              if (created) { startCreated(); return; }
               setRunMode("running");
               setRunOpen(true);
+              // 完整重新匹配后不再区分新旧。
+              if (params.get("batch")) {
+                const next = new URLSearchParams(params);
+                next.delete("batch");
+                next.delete("view");
+                setParams(next);
+              }
             }}
           >
-            重新匹配
+            {created && !incoming.started ? "开始匹配" : "重新匹配"}
           </Button>
         </div>
       </header>
+      {created ? <div className="s4-prototype-examples"><p>【原型说明，正式实现不展示】候选人、分数和理由是按岗位内容生成的虚构示例，示例人才库以机器人方向为主。</p></div> : null}
+      {created && incoming.failed ? <StateBanner tone="danger" icon="warning" title="本次匹配失败，岗位和既有结果未改变" description={incoming.failed}
+        action={<Button size="sm" icon="refresh" disabled={action.busy || readOnly} onClick={startCreated}>重试</Button>} /> : null}
+      {action.errorView}
+      {incoming.running ? <div className="s4-match-append" role="status">
+        <ProgressBar value={Math.round((incoming.done / incoming.total) * 100)} label={created ? `正在匹配系统内 ${incoming.total} 位可用候选人，已完成 ${incoming.done} 位` : `正在匹配 ${incoming.total} 位新候选人，已完成 ${incoming.done} 位`} />
+        <small>{created ? "合适的候选人会先显示，可以离开此页，完成后会通知你。" : "原有结果可以照常查看，合适的新候选人会按分数加入列表。"}</small>
+      </div> : null}
+      {created && !incoming.catalog.length && !incoming.running ? (incoming.started ? (incoming.failed ? null : <StateBanner title="系统内暂时没有合适的候选人" description="可以调整岗位要求后重新匹配，也可以点“开始找人”。" />)
+        : <StateBanner title="还没有匹配结果" description="点“开始匹配”，从系统内可用候选人里找合适的人。" />) : <>
       <div className="s4-match-tabs">
         <div
           className="s1-tabs app-tabs"
@@ -2615,6 +2576,10 @@ function MatchingResults() {
             </label>
             <span>共 {rows.length} 位</span>
           </div>
+          {incoming.batch ? <div className="s4-match-batch-filter">
+            <span>{onlyBatch ? "只显示本次导入的候选人" : "已显示全部，本次导入的标有“新”"}</span>
+            <button type="button" className="s4-inline-link" onClick={() => setView(onlyBatch ? "all" : "")}>{onlyBatch ? "看全部" : "只看本次导入"}</button>
+          </div> : null}
           <div className="s4-match-result-list">
             {visibleRows.map((item) => (
               <button
@@ -2626,6 +2591,7 @@ function MatchingResults() {
                 <span className="s4-match-person-copy">
                   <span className="s4-match-person-heading">
                     <b>{item.name}</b>
+                    {item.isNew && !onlyBatch ? <StatusBadge tone="info" dot={false}>新</StatusBadge> : null}
                     {pipelineStages[item.id] ? (
                       <PipelineStageTag
                         stage={pipelineStages[item.id]}
@@ -2655,7 +2621,7 @@ function MatchingResults() {
           />
         </aside>
         <section>
-          {!current ? <StateBanner title="暂无候选人结果" description={scope === "removed" ? "还没有标记为当前岗位不合适的候选人。" : "可以调整搜索或筛选条件。"} /> : <>
+          {!current ? <StateBanner title="暂无候选人结果" description={scope === "removed" ? "还没有标记为当前岗位不合适的候选人。" : incoming.running ? "正在匹配，合适的候选人会陆续显示。" : "可以调整搜索或筛选条件。"} /> : <>
           <header className="s4-match-detail-head">
             <span>
               <small>候选人匹配详情</small>
@@ -2714,8 +2680,7 @@ function MatchingResults() {
               </FieldGroup>
               <FieldGroup title="建议动作">
                 <ol className="s4-confirmed-requirements">
-                  <li>核实最近两年真机部署项目中的个人贡献。</li>
-                  <li>确认北京工作安排、到岗时间和团队管理范围预期。</li>
+                  {(current.actions || ["核实最近两年真机部署项目中的个人贡献。", "确认北京工作安排、到岗时间和团队管理范围预期。"]).map((item) => <li key={item}>{item}</li>)}
                 </ol>
               </FieldGroup>
             </>
@@ -2742,7 +2707,7 @@ function MatchingResults() {
                   <Button
                     size="sm"
                     icon="sparkles"
-                    onClick={() => setReportCandidate(current)}
+                    onClick={() => created ? notify("【原型说明，正式实现不展示】生成推荐报告请在示例岗位“具身智能 VLA 算法负责人”里查看。", "info") : setReportCandidate(current)}
                   >
                     生成推荐报告
                   </Button>
@@ -2778,9 +2743,14 @@ function MatchingResults() {
                   <Button
                     tone="primary"
                     disabled={
-                      current.roleGate === "拒绝" || current.score === null
+                      current.roleGate === "拒绝" || current.score === null || readOnly || action.busy
                     }
                     onClick={() => {
+                      if (created) {
+                        const person = current;
+                        action.run("pipeline.add", { positionId: created.id, candidateIds: [person.id] }, {}, () => notify(`${person.name} 已加入岗位储备`));
+                        return;
+                      }
                       setPipelineStages((stages) => ({
                         ...stages,
                         [current.id]: "储备",
@@ -2797,6 +2767,7 @@ function MatchingResults() {
           </>}
         </section>
       </div>
+      </>}
       <MatchRunModal
         open={runOpen}
         mode={runMode}
@@ -3017,6 +2988,7 @@ export function PositionDetailPage() {
 
 function LegacyPositionDetailPage() {
   const { positionId } = useParams();
+  useStartAtTop(positionId);
   const navigate = useNavigate();
   const notify = useToast();
   const [params, setParams] = useSearchParams();

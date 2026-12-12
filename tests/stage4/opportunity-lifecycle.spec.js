@@ -100,7 +100,7 @@ for (const company of ["澄岳机器人", "临川自动化"]) {
     const firstState = await snapshot(page);
     const first = firstState.positions.find((item) => item.managed && item.companyId === companyId);
     expect(first.pipeline).toEqual([]);
-    expect(first.processing).toEqual([]);
+    expect(first.processing).toHaveLength(1);
     expect(firstState.tasks).toEqual([]);
     await button(page, "返回招聘方向").click();
     await page.locator(".s4-direction-list article").filter({ hasText: "视觉平台工程师" }).getByRole("button", { name: "形成岗位", exact: true }).click();
@@ -621,7 +621,7 @@ test("匹配独立运行、失败不回滚岗位、JD 更新需要招聘任务�
   await page.getByPlaceholder("输入关键技能后按 Enter 添加").fill("机器人学习");
   await page.getByPlaceholder("输入关键技能后按 Enter 添加").press("Enter");
   await page.keyboard.press("Escape");
-  await page.getByRole("checkbox", { name: "创建后立即人岗匹配" }).click();
+  await expect(page.getByRole("checkbox", { name: "创建后立即人岗匹配" })).toBeChecked();
   await button(page, "创建岗位").click();
   await expect(heading(page, "后台处理验证岗位")).toBeVisible();
   const id = (await snapshot(page)).positions.at(-1).id;

@@ -12,6 +12,7 @@ import {
   FormField,
   Modal,
   Pagination,
+  PostWriteMatchingNotice,
   PostWriteMatchingOptions,
   ProgressBar,
   SelectMenu,
@@ -30,6 +31,7 @@ import {
   retryImportSample,
 } from "./import-task-details";
 import { useImportTasks } from "./import-task-store";
+import { usePostWriteMatching } from "./usePostWriteMatching";
 import { CandidateImportExampleLink } from "./CandidateImportExampleLink";
 import {
   useCompanyContacts,
@@ -104,19 +106,10 @@ export function ImportsPage() {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [duplicateChoice, setDuplicateChoice] = useState("replace");
-  const initialMatchMode = params.get("match") || "none";
-  const [matchEnabled, setMatchEnabled] = useState(
-    initialMatchMode === "all" || initialMatchMode === "selected",
-  );
-  const [matchScope, setMatchScope] = useState(
-    initialMatchMode === "selected" ? "selected" : "all",
-  );
-  const [selectedPositions, setSelectedPositions] = useState(
-    initialMatchMode === "selected"
-      ? ["具身智能 VLA 算法负责人 · 星澜机器人"]
-      : [],
-  );
-  const [matchError, setMatchError] = useState("");
+  const candidateMatching = usePostWriteMatching("candidate", params);
+  const positionMatching = usePostWriteMatching("position", params);
+  // 只有候选人和岗位导入后会匹配，其他类型没有这个选项。
+  const matching = type === "候选人" ? candidateMatching : type === "岗位" ? positionMatching : null;
   const lifecycle = useOpportunityState();
   const visibleTasks = useMemo(
     () =>
@@ -171,16 +164,7 @@ export function ImportsPage() {
   }, [navigate, params]);
   const next = () => {
     if (!files.length) return;
-    if (
-      type === "候选人" &&
-      matchEnabled &&
-      matchScope === "selected" &&
-      !selectedPositions.length
-    ) {
-      setMatchError("请至少选择一个岗位");
-      return;
-    }
-    setMatchError("");
+    if (matching && !matching.validate()) return;
     setBusy(true);
     window.setTimeout(() => {
       setBusy(false);
@@ -197,7 +181,7 @@ export function ImportsPage() {
     setBusy(true);
     window.setTimeout(() => {
       setBusy(false);
-      const task = createUploadedImportSample(type, files);
+      const task = { ...createUploadedImportSample(type, files), ...(matching ? { matching: matching.value } : {}) };
       setLocalTasks((current) => [task, ...current]);
       setCreatedTask(task);
       setStep("success");
@@ -379,10 +363,7 @@ export function ImportsPage() {
                 label="选择类型"
                 value={type}
                 options={["候选人", "公司", "岗位", "知识图谱", "论文", "专利"]}
-                onChange={(nextType) => {
-                  setType(nextType);
-                  setMatchError("");
-                }}
+                onChange={setType}
               />
             </FormField>
             <FileDrop
@@ -399,27 +380,7 @@ export function ImportsPage() {
               maxFiles={type === "候选人" ? 100 : undefined}
               sizeLabel={type === "候选人" ? "20 MB" : undefined}
             />
-            {type === "候选人" || type === "岗位" ? (
-              <PostWriteMatchingOptions
-                entityType={type === "候选人" ? "candidate" : "position"}
-                enabled={matchEnabled}
-                onEnabledChange={(nextEnabled) => {
-                  setMatchEnabled(nextEnabled);
-                  setMatchError("");
-                }}
-                scope={matchScope}
-                onScopeChange={(nextScope) => {
-                  setMatchScope(nextScope);
-                  setMatchError("");
-                }}
-                selectedPositions={selectedPositions}
-                onSelectedPositionsChange={(nextPositions) => {
-                  setSelectedPositions(nextPositions);
-                  setMatchError("");
-                }}
-                error={matchError}
-              />
-            ) : null}
+            {matching ? <PostWriteMatchingOptions {...matching.optionProps} /> : null}
             {type === "候选人" ? <CandidateImportExampleLink /> : <a
               href="#sample"
               onClick={(event) => {
@@ -455,20 +416,7 @@ export function ImportsPage() {
               title="确认后开始导入"
               description="当前仅确认所选文件。具体记录数量、成功、失败及待确认结果在处理后更新，不提前计入成功。"
             />
-            {matchEnabled && (type === "候选人" || type === "岗位") ? (
-              <StateBanner
-                tone="info"
-                icon="sparkles"
-                title="正式写入后将自动开始人岗匹配"
-                description={
-                  type === "候选人"
-                    ? matchScope === "selected"
-                      ? `只对成功写入的候选人匹配已选择的 ${selectedPositions.length} 个岗位；待身份确认和失败记录不会启动。`
-                      : "只对成功写入的候选人匹配全部招聘中岗位；待身份确认和失败记录不会启动。"
-                    : "只对成功写入的岗位匹配系统内可用候选人；失败岗位不会启动。"
-                }
-              />
-            ) : null}
+            {matching?.enabled ? <PostWriteMatchingNotice entityType={type === "候选人" ? "candidate" : "position"} matching={matching.value} /> : null}
             <div className="s4-import-result-list">
               {files.map((file, index) => <article key={`${file.name}-${index}`}>
                 <StatusBadge tone="neutral">待处理</StatusBadge>
@@ -545,6 +493,7 @@ export function ImportsPage() {
           view={params.get("importView") || "ready"}
           close={() => setDetail(null)}
           onOpenTask={(id) => setDetail({ id })}
+          onMatchingChange={(task, next) => setLocalTasks((current) => current.map((item) => item.id === task.id ? { ...item, matching: next } : item))}
           onRefresh={(task) =>
             setLocalTasks((current) =>
               current.map((item) =>

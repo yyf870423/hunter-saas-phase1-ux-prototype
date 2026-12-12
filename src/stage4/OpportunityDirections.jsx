@@ -32,7 +32,7 @@ export function OpportunityPositionConversion({ opportunity, direction, close })
   const [draft, setDraft] = useState(() => positionFromDirection(opportunity, direction));
   const [submitted, setSubmitted] = useState(false);
   const [positionId, setPositionId] = useState("");
-  const [match, setMatch] = useState(false);
+  const [match, setMatch] = useState(true);
   const [result, setResult] = useState(null);
   const action = useOpportunityAction();
   const selected = state.positions.find((position) => position.id === positionId);
@@ -60,9 +60,9 @@ export function OpportunityPositionConversion({ opportunity, direction, close })
     (output) => navigate("/tasks/" + output.taskId));
   const actual = result ? state.positions.find((position) => position.id === result.positionId) : null;
   return <Modal open close={action.busy ? () => {} : close} size="xl" title={result ? "岗位已形成" : "将“" + direction.name + "”形成岗位"}
-    footer={result ? <><Button onClick={close}>返回招聘方向</Button><Button tone="primary" onClick={() => navigate("/positions/" + result.positionId)}>查看岗位详情</Button></> : <>
+    footer={result ? <><Button onClick={close}>返回招聘方向</Button><Button tone="primary" onClick={() => navigate("/positions/" + result.positionId + (match && result.created ? "?tab=matching" : ""))}>查看岗位详情</Button></> : <>
       <Button onClick={close} disabled={action.busy}>取消</Button><Button tone="primary" onClick={save} disabled={action.busy || getOpportunityPermission()}>{action.busy ? "保存中" : mode === "existing" ? "确认关联岗位" : "确认创建并关联"}</Button></>}>
-    {actual ? <div className="s4-detail-stack"><DefinitionGrid items={[["正式岗位", actual.name], ["招聘公司", actual.company], ["来源机会", opportunity.title], ["岗位状态", actual.status], ["招聘任务", "尚未开始"]]} />
+    {actual ? <div className="s4-detail-stack"><DefinitionGrid items={[["正式岗位", actual.name], ["招聘公司", actual.company], ["来源机会", opportunity.title], ["岗位状态", actual.status], ["招聘任务", "尚未开始"], ...(result.created ? [["人岗匹配", match ? "已在后台开始" : "尚未开始"]] : [])]} />
       {action.errorView}</div> : <div className="s4-direction-convert-workspace">
       <DetailTabs variant="inset" value={mode} onChange={setMode} tabs={[{ value: "create", label: "创建新岗位" }, { value: "existing", label: "关联已有岗位" }]} />
       {mode === "create" ? <div className="s4-detail-stack"><div className="s4-command-actions"><Button icon="sparkles" onClick={createAiTask} disabled={action.busy || getOpportunityPermission()}>AI 整理岗位</Button></div>

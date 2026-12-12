@@ -16,6 +16,8 @@ import {
   importFailureCsv,
   importItemStates,
 } from "./import-task-details";
+import { BatchMatchingSummary } from "./AutoMatching";
+import { importedPeople, importedPositions } from "./auto-matching-demo";
 import "./import-task-detail.css";
 
 function ItemDetail({ item }) {
@@ -67,6 +69,7 @@ export function ImportTaskDetail({
   onRefresh,
   onRetry,
   onOpenTask,
+  onMatchingChange,
   view = "ready",
 }) {
   const [status, setStatus] = useState("all");
@@ -159,14 +162,6 @@ export function ImportTaskDetail({
             <p className="s4-import-prototype-note">
               【原型说明，正式实现不展示】本地虚构数据；刷新模拟进度，不上传文件或写入业务库。
             </p>
-            {task.matching ? <StateBanner
-              title={task.matching.enabled ? "正式写入后自动开始人岗匹配" : "未开启自动人岗匹配"}
-              description={task.matching.enabled
-                ? task.matching.scope === "selected"
-                  ? `匹配岗位：${task.matching.positions.join("、")}。待身份确认和失败条目不会启动。`
-                  : "匹配全部招聘中岗位；待身份确认和失败条目不会启动。"
-                : "导入本身不会自动启动人岗匹配。"}
-            /> : null}
             <div className="s4-import-task-meta">
               <StatusBadge
               tone={
@@ -224,6 +219,19 @@ export function ImportTaskDetail({
                     {counts.pending} · 已跳过 {counts.skipped}
                   </p>
                 </section>
+                {task.matching?.enabled && counts.all ? (
+                  <BatchMatchingSummary
+                    batchId={task.id}
+                    matching={task.matching}
+                    people={task.type === "候选人" ? importedPeople(task) : undefined}
+                    positionItems={task.type === "岗位" ? importedPositions(task) : undefined}
+                    writing={Boolean(counts.active)}
+                    pending={counts.pending}
+                    onChange={(next) => onMatchingChange(task, next)}
+                  />
+                ) : task.matching ? (
+                  <p className="s4-import-muted">这次导入没有选择人岗匹配，可以在候选人或岗位详情里单独匹配。</p>
+                ) : null}
                 <div className="s4-import-items-toolbar">
                   <SearchField
                     value={query}

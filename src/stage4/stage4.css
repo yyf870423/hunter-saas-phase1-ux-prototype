@@ -12022,80 +12022,12 @@
   line-height: 18px;
 }
 
-.s4-rematch-impact {
-  display: grid;
-  gap: 12px;
-}
-.s4-rematch-impact article {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px;
-  background: var(--s1-canvas);
-  border: 1px solid var(--s1-line);
-  border-radius: 8px;
-}
-.s4-rematch-impact b,
-.s4-rematch-impact small {
-  display: block;
-}
-.s4-rematch-impact b {
-  font-size: 13px;
-}
-.s4-rematch-impact small,
-.s4-rematch-impact > p {
-  color: var(--s1-muted);
-  font-size: 12px;
-}
-.s4-rematch-impact > p {
-  margin: 0;
-  line-height: 18px;
-}
 .s4-match-scope {
   display: grid;
   gap: 8px;
 }
 .s4-match-scope .s4-form-field {
   margin-top: 8px;
-}
-.s4-match-running {
-  display: grid;
-  gap: 12px;
-  padding: 18px 4px;
-}
-.s4-match-running small {
-  color: var(--s1-muted);
-  font-size: 12px;
-}
-.s4-match-complete {
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  text-align: center;
-}
-.s4-match-complete > i {
-  display: grid;
-  width: 42px;
-  height: 42px;
-  place-items: center;
-  color: var(--s1-success);
-  background: var(--s1-success-soft);
-  border-radius: 50%;
-}
-.s4-match-complete h3 {
-  margin: 12px 0 5px;
-  font-size: 16px;
-}
-.s4-match-complete p {
-  margin: 0;
-  color: var(--s1-muted);
-  font-size: 12px;
-}
-.s4-match-complete > div {
-  display: flex;
-  gap: 6px;
-  margin-top: 14px;
 }
 
 /* Position detail: section ownership, recruitment pipeline and matching review */

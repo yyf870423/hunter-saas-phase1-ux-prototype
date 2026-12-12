@@ -109,7 +109,7 @@ for (const example of opportunityDemoCases) {
         firstPositionId = position.id;
         expect(position.jd).toBe(example.algorithmJd);
         expect(position.pipeline).toEqual([]);
-        expect(position.processing).toEqual([]);
+        expect(position.processing).toHaveLength(1);
         await capture("S06-first-position");
         await button(page, "返回招聘方向").click();
       });

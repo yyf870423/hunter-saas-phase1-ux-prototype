@@ -15,6 +15,8 @@ import {
   resumeBatchStates,
   saveResumeBatch,
 } from "./resume-batch-demo";
+import { BatchMatchingSummary } from "./AutoMatching";
+import { resumeBatchPeople } from "./auto-matching-demo";
 import "./resume-batch-workflow.css";
 
 const comparisonFields = [
@@ -140,6 +142,16 @@ export function ResumeBatchWorkflow({ initialBatch, onBatchChange, onContinue })
           tone="warning"
           title="疑似重复项等待你判断"
           description="确认前不新增重复档案，也不修改已有候选人；其他文件继续处理。"
+        />
+      ) : null}
+      {batch.matching?.enabled ? (
+        <BatchMatchingSummary
+          batchId={batch.id}
+          matching={batch.matching}
+          people={resumeBatchPeople(batch)}
+          writing={Boolean(active)}
+          pending={pending}
+          onChange={(next) => setBatch((value) => ({ ...value, matching: next }))}
         />
       ) : null}
       <Tabs

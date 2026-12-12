@@ -338,18 +338,13 @@ test("候选人详情覆盖分区编辑、版本变化、沟通和匹配操作",
   await expect(page).toHaveURL(/tab=matching/);
   await expect(
     page.locator(".s4-detail-stack .s4-state-banner").filter({
-      hasText: "1 条匹配结果需要更新",
+      hasText: "1 个岗位的结果需要更新",
     }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "重新匹配" }).click();
-  await expect(
-    page.getByRole("dialog", { name: "重新匹配过期结果" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "取消" }).click();
   await page.getByRole("button", { name: "匹配岗位" }).click();
   const matching = page.getByRole("dialog", { name: "匹配岗位" });
   await matching.getByRole("button", { name: "开始匹配" }).click();
-  await expect(matching.getByText("岗位匹配完成")).toBeVisible();
+  await expect(page.getByText(/正在匹配岗位，已完成/)).toBeVisible();
 
   await page.goto("#/candidates/candidate-linhao?tab=relations");
   await page.getByRole("tab", { name: /学术成果/ }).click();

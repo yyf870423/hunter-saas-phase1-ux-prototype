@@ -1,0 +1,117 @@
+.s4-batch-matching {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--s1-surface);
+  border: 1px solid var(--s1-line);
+  border-radius: 8px;
+}
+.s4-batch-matching > header,
+.s4-batch-matching li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.s4-batch-matching > header > span:first-child,
+.s4-batch-matching li > span:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.s4-batch-matching header b,
+.s4-batch-matching header small,
+.s4-batch-matching li b,
+.s4-batch-matching li small {
+  display: block;
+}
+.s4-batch-matching b {
+  font-size: 13px;
+}
+.s4-batch-matching header small,
+.s4-batch-matching li small,
+.s4-batch-matching > p {
+  color: var(--s1-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+.s4-batch-matching > p {
+  margin: 0;
+}
+.s4-batch-matching ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.s4-batch-matching li {
+  padding: 10px 0;
+  border-top: 1px solid var(--s1-line);
+}
+.s4-batch-matching li:last-child {
+  border-bottom: 1px solid var(--s1-line);
+}
+.s4-batch-matching-counts {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.s4-batch-matching li > button {
+  flex: 0 0 56px;
+}
+.s4-batch-matching .s4-prototype-examples,
+.s4-candidate-matches .s4-prototype-examples {
+  margin-top: 0;
+}
+.s4-candidate-matches {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.s4-candidate-matches > .s1-tabs {
+  overflow-x: auto;
+}
+.s4-match-progress {
+  display: grid;
+  gap: 6px;
+}
+.s4-match-progress small {
+  color: var(--s1-muted);
+  font-size: 12px;
+}
+.s4-match-list article:focus-visible {
+  outline: 2px solid var(--s1-accent);
+  outline-offset: 1px;
+}
+
+/* 岗位匹配结果页：新候选人追加时的进度和“本次导入”筛选 */
+.s4-match-append {
+  display: grid;
+  gap: 6px;
+  padding: 12px 16px;
+  background: var(--s1-surface);
+  border: 1px solid var(--s1-line);
+  border-radius: 9px;
+}
+.s4-match-append small {
+  color: var(--s1-muted);
+  font-size: 12px;
+}
+.s4-match-batch-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  color: var(--s1-muted);
+  font-size: 12px;
+}
+
+/* 确认导入弹窗里两条说明之间留出间距 */
+.s4-import-summary .s4-state-banner + .s4-state-banner {
+  margin-top: 8px;
+}
+/* 没有“需更新”标签时，箭头仍在最右侧。 */
+.s4-candidate-matches .s4-match-list article > svg {
+  grid-column: -2;
+}

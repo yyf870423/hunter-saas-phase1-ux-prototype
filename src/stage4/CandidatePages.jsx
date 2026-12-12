@@ -15,6 +15,9 @@ import { changedDemoMonthRange } from "./candidate-canonical-demo";
 import { resumeReviewDegree, resumeReviewPeriod } from "./resume-review-values";
 import { RelationshipCanvas } from "../stage3/RelationshipCanvas";
 import { CandidateBatchImport } from "./CandidateBatchImport";
+import { CandidatePositionMatches } from "./AutoMatching";
+import { usePostWriteMatching } from "./usePostWriteMatching";
+import { candidateMatchState, canMatch, demoNewCandidate, matchingPositions, openPositions, rememberCandidate, rememberedCandidate, startCandidateMatch } from "./auto-matching-demo";
 import { FavoritePickerModal } from "./CandidateFilters";
 import { setCandidateFolders, useCandidateFavorites } from "./candidate-favorites-store";
 import {
@@ -35,7 +38,6 @@ import {
   NotFoundState,
   Pagination,
   PostWriteMatchingOptions,
-  ProgressBar,
   RelationshipAiEmptyState,
   RelationshipAiProcessingState,
   SelectMenu,
@@ -48,6 +50,7 @@ import {
   TextInput,
   TooltipText,
   useToast,
+  useStartAtTop,
 } from "./asset-ui";
 import { pendingGroup, resolveUpdates } from "./pending-updates";
 import { addHandled } from "../stage2/signal-handling";
@@ -1693,77 +1696,14 @@ function TimelineTab({ candidate }) {
   );
 }
 
-function MatchingTab({ onRematch, refreshing, candidate }) {
+function MatchingTab({ candidate, onEditProfile, onMatched }) {
   const navigate = useNavigate();
   const lifecycle = useOpportunityState();
   // Same relations as the position board: a move on the board or one confirmed in a conversation shows here.
   const relations = candidateRelations(lifecycle, candidate?.id);
-  const [matchOpen, setMatchOpen] = useState(false);
-  const [matchMode, setMatchMode] = useState("all");
-  const [matchStep, setMatchStep] = useState("scope");
-  const startMatching = () => {
-    setMatchStep("running");
-    window.setTimeout(() => setMatchStep("done"), 900);
-  };
-  const closeMatching = () => {
-    setMatchOpen(false);
-    setMatchStep("scope");
-  };
   return (
     <div className="s4-detail-stack">
-      <StateBanner
-        tone="warning"
-        icon="warning"
-        title="1 条匹配结果需要更新"
-        description="候选人资料版本已变化，历史结果继续保留，但不再作为当前判断。"
-        action={
-          <Button
-            size="sm"
-            icon="refresh"
-            loading={refreshing}
-            onClick={onRematch}
-          >
-            重新匹配
-          </Button>
-        }
-      />
-      <FieldGroup
-        title="岗位匹配"
-        action={
-          <Button size="sm" icon="sparkles" onClick={() => setMatchOpen(true)}>
-            匹配岗位
-          </Button>
-        }
-      >
-        <div className="s4-match-list">
-          <article
-            onClick={() => navigate("/positions/position-vla?tab=matching")}
-          >
-            <strong>91</strong>
-            <span>
-              <b>具身智能 VLA 算法负责人</b>
-              <small>星澜机器人 · 当前结果</small>
-              <p>
-                技术方向、真机部署和团队规模高度匹配；需要确认北京工作安排。
-              </p>
-            </span>
-            <StatusBadge tone="success">推荐</StatusBadge>
-            <Icon name="chevronRight" />
-          </article>
-          <article>
-            <strong>83</strong>
-            <span>
-              <b>机器人数据平台负责人</b>
-              <small>拓界机器人 · 需要更新</small>
-              <p>
-                数据闭环经历匹配，但候选人近期管理职责变化后需要重算角色适配。
-              </p>
-            </span>
-            <StatusBadge tone="warning">需更新</StatusBadge>
-            <Icon name="chevronRight" />
-          </article>
-        </div>
-      </FieldGroup>
+      <CandidatePositionMatches key={candidate.id} candidate={candidate} onEditProfile={onEditProfile} onMatched={onMatched} />
       <FieldGroup title="岗位推进">
         <div className="s4-pipeline-relations">
           {relations.length ? (
@@ -1812,83 +1752,6 @@ function MatchingTab({ onRematch, refreshing, candidate }) {
           )}
         </div>
       </FieldGroup>
-      <Modal
-        open={matchOpen}
-        close={closeMatching}
-        size="lg"
-        title="匹配岗位"
-        description="选择本次匹配范围，结果会写入候选人的匹配历史"
-        footer={
-          matchStep === "scope" ? (
-            <>
-              <Button onClick={closeMatching}>取消</Button>
-              <Button tone="primary" onClick={startMatching}>
-                开始匹配
-              </Button>
-            </>
-          ) : matchStep === "done" ? (
-            <Button tone="primary" onClick={closeMatching}>
-              查看匹配结果
-            </Button>
-          ) : (
-            <Button disabled>正在匹配</Button>
-          )
-        }
-      >
-        {matchStep === "scope" ? (
-          <div className="s4-match-scope">
-            <CustomRadio
-              checked={matchMode === "all"}
-              onChange={() => setMatchMode("all")}
-              label="全部招聘中岗位"
-              description="当前工作空间 8 个岗位，自动排除已关闭和已暂停岗位"
-            />
-            <CustomRadio
-              checked={matchMode === "selected"}
-              onChange={() => setMatchMode("selected")}
-              label="指定岗位"
-              description="只匹配本次选择的岗位"
-            />
-            {matchMode === "selected" ? (
-              <FormField label="选择岗位">
-                <SelectMenu
-                  label="选择一个或多个岗位"
-                  value={["具身智能 VLA 算法负责人"]}
-                  options={[
-                    "具身智能 VLA 算法负责人",
-                    "机器人数据平台负责人",
-                    "强化学习算法专家",
-                  ]}
-                  multiple
-                  searchable
-                  onChange={() => {}}
-                />
-              </FormField>
-            ) : null}
-          </div>
-        ) : matchStep === "running" ? (
-          <div className="s4-match-running">
-            <ProgressBar
-              value={68}
-              label="正在计算角色适配、硬性门槛和综合匹配"
-            />
-            <small>已完成 5 / 8 个岗位，关闭窗口不会中断任务。</small>
-          </div>
-        ) : (
-          <div className="s4-match-complete">
-            <i>
-              <Icon name="check" />
-            </i>
-            <h3>岗位匹配完成</h3>
-            <p>8 个岗位中，2 个推荐、3 个有条件匹配、3 个未通过硬性门槛。</p>
-            <div>
-              <StatusBadge tone="success">推荐 2</StatusBadge>
-              <StatusBadge tone="warning">有条件 3</StatusBadge>
-              <StatusBadge tone="neutral">未通过 3</StatusBadge>
-            </div>
-          </div>
-        )}
-      </Modal>
     </div>
   );
 }
@@ -2385,6 +2248,7 @@ function RelationsTab({ processingRecords, onOpenProcessing, candidateId }) {
 
 export function CandidateDetailPage() {
   const { candidateId } = useParams();
+  useStartAtTop(candidateId);
   const location = useLocation();
   const navigate = useNavigate();
   const notify = useToast();
@@ -2400,7 +2264,7 @@ export function CandidateDetailPage() {
     ? { ...candidateDetail, ...linkedCandidate }
     : candidateId === candidateDetail.id || candidateId === "candidate-linhao"
       ? candidateDetail
-      : candidates.find((item) => item.id === candidateId);
+      : candidates.find((item) => item.id === candidateId) || rememberedCandidate(candidateId);
   const [, setFactsEpoch] = useState(0);
   const [factsError, setFactsError] = useState("");
   useEffect(() => {
@@ -2413,13 +2277,11 @@ export function CandidateDetailPage() {
   }, [baseCandidate?.id]);
   const candidate = baseCandidate ? { ...baseCandidate, ...candidateProfileOverrides(baseCandidate.id) } : null;
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [rematchOpen, setRematchOpen] = useState(false);
   const [favoriteOpen, setFavoriteOpen] = useState(false);
   const [blockedStartOpen, setBlockedStartOpen] = useState(false);
   const [replaceStartOpen, setReplaceStartOpen] = useState(false);
   const favorites = useCandidateFavorites();
   const [checkingDuplicates, setCheckingDuplicates] = useState(false);
-  const [refreshing, setRefreshing] = useState(state === "matching-running");
   const updateQuery = (changes) => {
     setParams(current => {
       const next = new URLSearchParams(current);
@@ -2463,16 +2325,9 @@ export function CandidateDetailPage() {
     [],
   );
   useEffect(() => {
-    if (state !== "matching-running") return undefined;
-    setRefreshing(true);
-    const timer = window.setTimeout(() => {
-      setRefreshing(false);
-      notify("人岗匹配完成，8 个岗位中有 5 个结果值得查看");
-      const next = new URLSearchParams(params);
-      next.delete("state");
-      setParams(next);
-    }, 4200);
-    return () => window.clearTimeout(timer);
+    if (state !== "matching-running" || !baseCandidate) return;
+    if (!candidateMatchState(baseCandidate).running) startCandidateMatch(baseCandidate.id, matchingPositions().map((position) => position.id));
+    updateQuery({ state: null });
   }, [state]);
   useEffect(() => {
     const active = ["running", "review", "failed", "unknown"].includes(aiState);
@@ -2563,6 +2418,7 @@ export function CandidateDetailPage() {
     (pendingGroup(candidate.id)?.open.length || 0) +
     (state === "identity-conflict" ? 1 : 0) +
     (aiState === "review" ? unhandledEnrichment : 0);
+  const staleMatchCount = candidateMatchState(candidate).items.filter((item) => item.stale).length;
   // 状态条与正式产品一致：执行中可停止；结束后保留到本次建议全部处理完（complete）为止。
   const enrichmentBarState = { running: "running", review: "ended", empty: "ended", failed: "interrupted", cancelled: "stopped" }[aiState];
   const enrichmentBar = enrichmentBarState ? {
@@ -2598,7 +2454,7 @@ export function CandidateDetailPage() {
       <DetailHeader
         icon="users"
         title={candidate.name}
-        subtitle={`${candidate.company} · ${candidate.title}`}
+        subtitle={[candidate.company, candidate.title].filter(Boolean).join(" · ")}
         badges={[
           { label: candidate.preference || "资料已确认", tone: "success" },
           { label: "资料版本 v6", tone: "info" },
@@ -2644,13 +2500,13 @@ export function CandidateDetailPage() {
           notify(`已将 ${candidate.name} 加入 ${folders.length} 个收藏夹`);
         }}
       />
-      <nav
+      {candidateAttentionCount || staleMatchCount ? <nav
         className="s4-candidate-attention-index"
         aria-label="候选人待处理区域"
       >
         <span>
           <Icon name="warning" />
-          <b>{candidateAttentionCount ? 2 : 1} 个区域有待处理事项</b>
+          <b>{Number(candidateAttentionCount > 0) + Number(staleMatchCount > 0)} 个区域有待处理事项</b>
         </span>
         <div>
           {candidateAttentionCount ? <button
@@ -2661,16 +2517,16 @@ export function CandidateDetailPage() {
             候选人资料
             <em>{candidateAttentionCount}</em>
           </button> : null}
-          <button
+          {staleMatchCount ? <button
             type="button"
-            aria-label="匹配与推进，1 项待处理"
+            aria-label={`匹配与推进，${staleMatchCount} 项待处理`}
             onClick={() => setParams({ tab: "matching" })}
           >
             匹配与推进
-            <em>1</em>
-          </button>
+            <em>{staleMatchCount}</em>
+          </button> : null}
         </div>
-      </nav>
+      </nav> : null}
       <CandidatePendingStatus
         candidate={candidate}
         hasIdentityIssue={state === "identity-conflict"}
@@ -2733,8 +2589,8 @@ export function CandidateDetailPage() {
       {tab === "matching" ? (
         <MatchingTab
           candidate={candidate}
-          refreshing={refreshing}
-          onRematch={() => setRematchOpen(true)}
+          onEditProfile={() => updateQuery({ tab: "profile" })}
+          onMatched={() => setFactsEpoch((epoch) => epoch + 1)}
         />
       ) : null}
       {tab === "relations" ? (
@@ -2776,42 +2632,6 @@ export function CandidateDetailPage() {
           else startAiProcessing();
         }}
       />
-      <Modal
-        open={rematchOpen}
-        close={() => setRematchOpen(false)}
-        title="重新匹配过期结果"
-        description="使用候选人资料版本 v6 重新计算 1 个已过期岗位结果"
-        footer={
-          <>
-            <Button onClick={() => setRematchOpen(false)}>取消</Button>
-            <Button
-              tone="primary"
-              onClick={() => {
-                setRematchOpen(false);
-                setRefreshing(true);
-                notify("重新匹配任务已开始", "info");
-                window.setTimeout(() => {
-                  setRefreshing(false);
-                  notify("1 个岗位匹配结果已更新");
-                }, 900);
-              }}
-            >
-              确认重新匹配
-            </Button>
-          </>
-        }
-      >
-        <div className="s4-rematch-impact">
-          <article>
-            <span>
-              <b>机器人数据平台负责人</b>
-              <small>拓界机器人</small>
-            </span>
-            <StatusBadge tone="warning">资料版本过期</StatusBadge>
-          </article>
-          <p>历史分数和推荐理由继续保留；新结果生成后成为当前判断。</p>
-        </div>
-      </Modal>
       <DeleteAssetModal
         open={deleteOpen}
         close={() => setDeleteOpen(false)}
@@ -2841,15 +2661,19 @@ export function CandidateCreatePage() {
   const [files, setFiles] = useState([]);
   const [submitted, setSubmitted] = useState(false);
   const [duplicate, setDuplicate] = useState(false);
+  const matching = usePostWriteMatching("candidate", params);
   const create = () => {
     setSubmitted(true);
-    if (!name.trim()) return;
+    if (!name.trim() || !matching.validate()) return;
     if (name.includes("林昊")) {
       setDuplicate(true);
       return;
     }
     notify("候选人已创建");
-    navigate("/candidates/candidate-linhao");
+    openCreatedCandidate(navigate, {
+      ...demoNewCandidate, id: `demo-${crypto.randomUUID()}`, name: name.trim(), company: company.trim(),
+      title: title.trim(), phone: phone.trim(), email: email.trim(), location: "",
+    }, matching);
   };
   return (
     <div className="s4-create-page">
@@ -2941,6 +2765,7 @@ export function CandidateCreatePage() {
                   <TextArea value="" onChange={() => {}} rows={5} />
                 </FormField>
               </div>
+              <PostWriteMatchingOptions {...matching.optionProps} label="创建后立即人岗匹配" />
               <footer>
                 <Button tone="primary" onClick={create}>
                   创建候选人
@@ -2963,7 +2788,7 @@ export function CandidateCreatePage() {
             <Button onClick={() => setDuplicate(false)}>返回补充资料</Button>
             <Button
               tone="primary"
-              onClick={() => navigate("/reviews/identity/candidate-linhao")}
+              onClick={() => navigate(`/reviews/identity/candidate-linhao?${identityMatchParams(matching)}`)}
             >
               审核并合并
             </Button>
@@ -2991,48 +2816,48 @@ export function CandidateCreatePage() {
   );
 }
 
+// 创建或写入成功后：勾选了匹配就打开“岗位匹配”看进度；没有职位的先不匹配，由页面说明原因。
+function openCreatedCandidate(navigate, person, matching) {
+  rememberCandidate(person);
+  if (matching.enabled && canMatch(person)) startCandidateMatch(person.id, matching.positionIds);
+  navigate(`/candidates/${person.id}${matching.enabled ? "?tab=matching" : ""}`);
+}
+// 需要确认身份时把匹配设置带到审核页，合并写入后再开始。
+function identityMatchParams(matching, from = "") {
+  const next = new URLSearchParams(from ? { from } : {});
+  next.set("match", matching.enabled ? matching.value.scope : "none");
+  if (matching.enabled && matching.value.scope === "selected") {
+    next.set("positions", String(matching.positionIds.length));
+    next.set("positionIds", matching.positionIds.join(","));
+  }
+  return next.toString();
+}
+
+const uploadExamples = [["示例：新候选人", "许宁_简历.docx"], ["示例：已有候选人", "林昊_更新简历.pdf"]];
+
 function UploadCandidate({ files, setFiles }) {
   const navigate = useNavigate();
   const notify = useToast();
   const [params] = useSearchParams();
   const [processing, setProcessing] = useState(false);
   const [failed, setFailed] = useState(false);
-  const initialMatchMode = params.get("match") || "none";
-  const [matchEnabled, setMatchEnabled] = useState(
-    initialMatchMode === "all" || initialMatchMode === "selected",
-  );
-  const [matchScope, setMatchScope] = useState(
-    initialMatchMode === "selected" ? "selected" : "all",
-  );
-  const [selectedPositions, setSelectedPositions] = useState(
-    initialMatchMode === "selected"
-      ? ["具身智能 VLA 算法负责人 · 星澜机器人"]
-      : [],
-  );
-  const [matchError, setMatchError] = useState("");
+  const matching = usePostWriteMatching("candidate", params);
   const process = () => {
     if (!files.length) {
       setFailed(true);
       return;
     }
-    if (
-      matchEnabled &&
-      matchScope === "selected" &&
-      !selectedPositions.length
-    ) {
-      setMatchError("请至少选择一个岗位");
-      return;
-    }
-    setMatchError("");
+    if (!matching.validate()) return;
     setProcessing(true);
     window.setTimeout(() => {
       setProcessing(false);
+      if (files[0].name.includes("许宁")) {
+        notify("简历已写入，新建了候选人许宁");
+        openCreatedCandidate(navigate, { ...demoNewCandidate, id: `demo-xuning-${crypto.randomUUID()}`, sampleOf: "demo-xuning" }, matching);
+        return;
+      }
       notify("简历解析完成，发现已有候选人和 7 项变化", "info");
-      const next = new URLSearchParams({ from: "upload" });
-      if (matchEnabled) next.set("match", matchScope);
-      if (matchEnabled && matchScope === "selected")
-        next.set("positions", String(selectedPositions.length));
-      navigate(`/reviews/identity/candidate-linhao?${next.toString()}`);
+      navigate(`/reviews/identity/candidate-linhao?${identityMatchParams(matching, "upload")}`);
     }, 900);
   };
   return (
@@ -3064,25 +2889,9 @@ function UploadCandidate({ files, setFiles }) {
           没有新内容时明确返回处理结果
         </span>
       </div>
-      <PostWriteMatchingOptions
-        entityType="candidate"
-        enabled={matchEnabled}
-        onEnabledChange={(next) => {
-          setMatchEnabled(next);
-          setMatchError("");
-        }}
-        scope={matchScope}
-        onScopeChange={(next) => {
-          setMatchScope(next);
-          setMatchError("");
-        }}
-        selectedPositions={selectedPositions}
-        onSelectedPositionsChange={(next) => {
-          setSelectedPositions(next);
-          setMatchError("");
-        }}
-        error={matchError}
-      />
+      <PostWriteMatchingOptions {...matching.optionProps} />
+      <div className="s4-prototype-examples"><p>【原型说明，正式实现不展示】不读取文件内容，点一个示例再上传，可以看两种结果。</p>
+        <span>{uploadExamples.map(([label, filename]) => <Button size="sm" key={label} disabled={processing} onClick={() => { setFiles([new File(["fictional prototype fixture"], filename)]); setFailed(false); }}>{label}</Button>)}</span></div>
       <footer>
         <Button tone="primary" loading={processing} onClick={process}>
           {processing ? "正在判断并解析" : "上传并解析"}
@@ -3106,6 +2915,8 @@ export function IdentityMergeReviewPage() {
   const [busy, setBusy] = useState(false);
   const matchMode = params.get("match") || "none";
   const matchEnabled = matchMode === "all" || matchMode === "selected";
+  const matchPositionIds = (matchMode === "selected" ? matchingPositions({ scope: "selected", positions: (params.get("positionIds") || openPositions[0].id).split(",") }) : openPositions)
+    .map((position) => position.id);
   const items = [
     {
       key: "company",
@@ -3326,8 +3137,8 @@ export function IdentityMergeReviewPage() {
             <b>完成合并后立即人岗匹配</b>
             <small>
               {matchMode === "selected"
-                ? `将使用资料版本 v7 匹配已选择的 ${params.get("positions") || "1"} 个岗位。`
-                : "将使用资料版本 v7 匹配全部 8 个招聘中岗位。"}
+                ? `将使用资料版本 v7 匹配已选择的 ${matchPositionIds.length} 个岗位。`
+                : `将使用资料版本 v7 匹配全部 ${openPositions.length} 个招聘中岗位。`}
             </small>
           </span>
           <StatusBadge tone="info">等待正式写入</StatusBadge>
@@ -3353,11 +3164,8 @@ export function IdentityMergeReviewPage() {
                     ? "资料已合并，人岗匹配已经开始"
                     : "资料已合并，可在变化记录中撤销",
                 );
-                navigate(
-                  matchEnabled
-                    ? "/candidates/candidate-linhao?tab=matching&state=matching-running"
-                    : "/candidates/candidate-linhao",
-                );
+                if (matchEnabled) startCandidateMatch("candidate-linhao", matchPositionIds);
+                navigate(`/candidates/candidate-linhao${matchEnabled ? "?tab=matching" : ""}`);
               }, 700);
             }}
           >
