@@ -264,7 +264,11 @@ export function SelectMenu({
   optionIcons = {},
   multiple = false,
   searchable = false,
+  // 允许使用列表里没有的值。多选：按 Enter 添加；单选：点“使用”、按 Enter，
+  // 或没有任何匹配项时直接离开，都会采用输入的内容。
   creatable = false,
+  createNote = "",
+  searchPlaceholder = "",
   disabled = false,
   className = "",
   panelClassName = "",
@@ -280,19 +284,27 @@ export function SelectMenu({
     [multiple, valueKey],
   );
   const values = multiple ? draftValue || [] : draftValue ? [draftValue] : [];
+  const visible = options.filter((option) =>
+    option.toLowerCase().includes(query.trim().toLowerCase()),
+  );
   useEffect(() => {
     if (!open) return undefined;
     const close = (event) => {
       if (
         !ref.current?.contains(event.target) &&
         !panelRef.current?.contains(event.target)
-      )
-        setOpen(false);
+      ) {
+        if (creatable && !multiple && query.trim() && !visible.length)
+          choose(query.trim());
+        else setOpen(false);
+        if (!multiple) setQuery("");
+      }
     };
     const escape = (event) => {
       if (event.key === "Escape") {
         event.stopImmediatePropagation();
         setOpen(false);
+        if (!multiple) setQuery("");
         ref.current?.querySelector("button")?.focus();
       }
     };
@@ -302,10 +314,7 @@ export function SelectMenu({
       document.removeEventListener("pointerdown", close);
       document.removeEventListener("keydown", escape, true);
     };
-  }, [open]);
-  const visible = options.filter((option) =>
-    option.toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  });
   const display = values.length
     ? multiple
       ? `${label} · ${values.length}`
@@ -313,7 +322,12 @@ export function SelectMenu({
     : label;
   const displayIcon =
     !multiple && values.length ? optionIcons[values[0]] : undefined;
-  const choose = (option) => {
+  const choose = (picked) => {
+    // 单选输入的内容和已有选项只差大小写时，用已有选项。
+    const option =
+      (!multiple &&
+        options.find((item) => item.toLowerCase() === picked.toLowerCase())) ||
+      picked;
     if (multiple) {
       const next = values.includes(option)
         ? values.filter((item) => item !== option)
@@ -324,8 +338,12 @@ export function SelectMenu({
     }
     setDraftValue(option);
     onChange?.(option);
+    setQuery("");
     setOpen(false);
   };
+  const exact = options.some(
+    (item) => item.toLowerCase() === query.trim().toLowerCase(),
+  );
   return (
     <div
       className={`s4-select ${open ? "is-open" : ""} ${className}`}
@@ -373,13 +391,14 @@ export function SelectMenu({
                 }
               }}
               placeholder={
-                creatable ? `输入${label}后按 Enter 添加` : `搜索${label}`
+                searchPlaceholder ||
+                (creatable ? `输入${label}后按 Enter 添加` : `搜索${label}`)
               }
               autoFocus
             />
           </label>
         ) : null}
-        {creatable && query.trim() && !visible.includes(query.trim()) ? (
+        {creatable && multiple && query.trim() && !visible.includes(query.trim()) ? (
           <div className="s4-select-create-hint">
             按 Enter 添加“{query.trim()}”
           </div>
@@ -409,6 +428,15 @@ export function SelectMenu({
               ) : null}
             </button>
           ))}
+          {creatable && !multiple && query.trim() && !exact ? (
+            <button type="button" onClick={() => choose(query.trim())}>
+              <Icon name="plus" />
+              <span className="s4-select-option-label">
+                使用“{query.trim()}”
+                {createNote ? <small>{createNote}</small> : null}
+              </span>
+            </button>
+          ) : null}
         </div>
         {multiple ? (
           <footer>
@@ -430,7 +458,15 @@ export function SelectMenu({
   );
 }
 
-export function EntitySelect({ options, value, onChange, ...props }) {
+// customValue / onCustom：允许直接输入没有建档的名称，此时 value 为空、名称由调用方保存。
+export function EntitySelect({
+  options,
+  value,
+  onChange,
+  customValue = "",
+  onCustom,
+  ...props
+}) {
   const choices = options.map((option) => ({
     ...option,
     display:
@@ -442,12 +478,15 @@ export function EntitySelect({ options, value, onChange, ...props }) {
     <SelectMenu
       {...props}
       options={choices.map((option) => option.display)}
-      value={choices.find((option) => option.value === value)?.display || ""}
-      onChange={(display) =>
-        onChange(
-          choices.find((option) => option.display === display)?.value || "",
-        )
+      creatable={Boolean(onCustom)}
+      value={
+        choices.find((option) => option.value === value)?.display || customValue
       }
+      onChange={(display) => {
+        const choice = choices.find((option) => option.display === display);
+        if (!choice && onCustom) onCustom(display);
+        else onChange(choice?.value || "");
+      }}
     />
   );
 }

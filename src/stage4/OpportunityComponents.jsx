@@ -126,10 +126,10 @@ export function PositionFields({ value, onChange, fixedCompany = false, disabled
   const errorOf = (key) => (showAllErrors || touched[key] ? local[key] : errors?.[key]);
   return <fieldset className="s4-opportunity-fields" disabled={disabled}><div className="s4-form-grid">
     <FormField label="岗位名称" required error={errorOf("name")} onBlur={() => touch("name")}><TextInput value={value.name} onChange={(next) => set("name", next)} /></FormField>
-    <FormField label="招聘公司" required error={errorOf("companyId")}>{fixedCompany ? <TextInput value={value.company} disabled /> :
-      <EntitySelect label="选择公司" value={value.companyId} options={companies.filter((item) => !deletedCompanies.includes(item.id)).map((item) => ({ value: item.id, label: item.name }))}
-        onChange={(companyId) => { touch("companyId"); onChange({ ...value, companyId, company: companies.find((item) => item.id === companyId)?.name || "" }); }} searchable />}</FormField>
-    {!fixedCompany && !value.companyId ? <FormField label="尚未建档的招聘公司" span={2} onBlur={() => touch("companyId")}><TextInput value={value.company} onChange={(next) => set("company", next)} /></FormField> : null}
+    <FormField label="招聘公司" required error={errorOf("companyId")} help={!fixedCompany && !value.companyId && value.company ? "系统里没有这家公司，只保存公司名称" : ""}>{fixedCompany ? <TextInput value={value.company} disabled /> :
+      <EntitySelect label="选择或输入公司" searchPlaceholder="搜索公司，或输入新的公司名称" createNote="新公司，只保存名称" value={value.companyId} options={companies.filter((item) => !deletedCompanies.includes(item.id)).map((item) => ({ value: item.id, label: item.name }))}
+        onChange={(companyId) => { touch("companyId"); onChange({ ...value, companyId, company: companies.find((item) => item.id === companyId)?.name || "" }); }}
+        customValue={value.company} onCustom={(company) => { touch("companyId"); onChange({ ...value, companyId: "", company }); }} searchable />}</FormField>
     <FormField label="工作地点" error={errorOf("location")} help={hints.location}>
       <LocationCascade value={splitLocations(value.location)} onChange={(cities) => { touch("location"); set("location", joinLocations(cities)); }} placeholder="待确认" disabled={disabled} /></FormField>
     {[["salary", "薪资范围"], ["experience", "最低工作年限"]].map(([key, label]) =>

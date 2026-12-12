@@ -104,7 +104,7 @@ export function validatePosition(draft, context = {}, fromOpportunity = false) {
   if (fromOpportunity || draft.companyId) {
     if (!company || context.deletedCompanies?.includes(company.id))
       errors.companyId = "所属公司不存在或已删除，请先处理公司资料";
-  } else if (!text(draft.company)) errors.companyId = "请输入明确的招聘公司";
+  } else if (!text(draft.company)) errors.companyId = "请选择或输入招聘公司";
   return errors;
 }
 

@@ -5785,6 +5785,11 @@
   min-width: 0;
   flex: 1;
 }
+.s4-select-option-label small {
+  margin-left: 8px;
+  color: var(--s1-muted);
+  font-size: 12px;
+}
 
 .s4-select-options > button > svg {
   width: 14px;
