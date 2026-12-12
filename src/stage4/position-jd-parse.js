@@ -20,7 +20,7 @@ function extractFromJd(source) {
     company: pick(source, "招聘公司|公司名称|公司"),
     location: pick(source, "工作地点|地点|城市|Base|base"),
     salary: pick(source, "薪资范围|薪资|薪酬|年薪|月薪"),
-    experience: source.match(/(\d+(?:\.\d+)?)\s*年(?:以上|及以上)?(?:工作|相关)?经验/)?.[1] || pick(source, "工作年限|经验要求|年限"),
+    experience: source.match(/(\d+(?:\.\d+)?)\s*年(?:以上|及以上)?(?:工作|相关)?经[验念]/)?.[1] || pick(source, "工作年限|经验要求|年限"),
     // 只认写明的学历要求（“博士优先”不是门槛）。
     education: pick(source, "学历要求|学历") || source.match(/(博士|硕士|本科|大专|专科)(?:及以上)?学历/)?.[1] || "",
   };

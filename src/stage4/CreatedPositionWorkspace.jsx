@@ -9,6 +9,7 @@ import { getOpportunityPermission, runOpportunityCommand, useOpportunityState } 
 import { candidates } from "./data";
 import { PositionTalentMap } from "./PositionTalentMap";
 import { educationLabel } from "./education-policy";
+import { JD_SOURCE_LABEL } from "./position-jd-draft";
 
 export function RecruitingTaskStart({ position, close }) {
   const [prompt, setPrompt] = useState("为“" + position.name + "”寻找合适候选人，先提交候选人审核，不自动联系。\n\n当前 JD：\n" + position.jd);
@@ -135,6 +136,7 @@ export function CreatedPositionWorkspace({ position }) {
     {start ? <RecruitingTaskStart position={position} close={() => setStart(false)} /> : null}
     <Modal open={versions} close={() => setVersions(false)} title="岗位版本历史" size="lg" footer={<Button onClick={() => setVersions(false)}>关闭</Button>}>
       {[{ version: position.version, jd: position.jd, at: position.updatedAt }, ...position.versions].map((version) => <div key={version.version}><h3>v{version.version} · {displayDateTime(version.at)}</h3><p className="s4-long-copy">{version.jd}</p></div>)}
+      {position.sources.filter((source) => source.label === JD_SOURCE_LABEL && source.content).map((source) => <div key={source.id}><h3>{source.label} · {displayDateTime(position.createdAt)}</h3><p className="s4-long-copy">{source.content}</p></div>)}
     </Modal>
     <Modal open={remove} close={() => setRemove(false)} title="删除岗位" footer={<><Button onClick={() => setRemove(false)}>取消</Button><Button tone="danger" disabled={action.busy || getOpportunityPermission()} onClick={() => action.run("position.recycle", { id: position.id }, {}, () => navigate("/positions"))}>移入回收站</Button></>}>
       <p>岗位及流程记录将进入回收站，来源机会和任务不会删除。</p>{action.errorView}

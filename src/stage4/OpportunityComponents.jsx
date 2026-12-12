@@ -116,7 +116,7 @@ export function InitialOpportunityFollowup({ value, onChange, disabled = false }
     </div></fieldset>;
 }
 
-export function PositionFields({ value, onChange, fixedCompany = false, disabled = false, errors = {}, showAllErrors = false, hints = {} }) {
+export function PositionFields({ value, onChange, fixedCompany = false, disabled = false, errors = {}, showAllErrors = false, hints = {}, jdBusy = false, jdFooter = null }) {
   const { companies, deletedCompanies } = useCompanyContacts();
   const set = (key, next) => onChange({ ...value, [key]: next });
   // 即时校验：离开输入框后显示该字段的问题，之后边输边更新，改对即消失；提交时（showAllErrors）全部显示。
@@ -137,7 +137,8 @@ export function PositionFields({ value, onChange, fixedCompany = false, disabled
     <FormField label="学历要求" help={hints.education}><SelectMenu label="学历要求" value={normalizeEducation(value.education)} options={EDUCATION_LEVELS} onChange={(next) => set("education", next)} /></FormField>
     <FormField label="学历要求程度" help="可酌情降低时只放宽一级，匹配结果会写明折算原因"><SelectMenu label="学历要求程度" value={normalizeEducationMode(value.educationMode)} options={EDUCATION_MODES} onChange={(next) => set("educationMode", next)} /></FormField>
     <FormField label="关键技能" span={2}><SelectMenu label="关键技能" value={value.skills || []} options={value.skills || []} onChange={(next) => set("skills", next)} multiple searchable creatable /></FormField>
-    <FormField label="完整岗位 JD" required span={2} error={errorOf("jd")} onBlur={() => touch("jd")}><TextArea value={value.jd} onChange={(next) => set("jd", next)} rows={14} /></FormField>
+    <FormField label="完整岗位 JD" required span={2} error={jdBusy ? "" : errorOf("jd")} onBlur={() => touch("jd")}><TextArea value={value.jd} onChange={(next) => set("jd", next)} rows={14} disabled={jdBusy} /></FormField>
+    {jdFooter}
     <FormField label="用户备注" span={2}><TextArea value={value.note} onChange={(next) => set("note", next)} rows={3} /></FormField>
   </div></fieldset>;
 }

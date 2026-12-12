@@ -8562,6 +8562,87 @@
 .s4-create-workspace > .s4-state-banner:last-child {
   margin: 16px 0 0;
 }
+/* “完整岗位 JD”下方的补写区：结果说明、待确认问题、按一句话修改。 */
+.s4-jd-draft {
+  display: grid;
+  grid-column: 1 / -1;
+  min-width: 0;
+  gap: 14px;
+}
+.s4-jd-questions > b {
+  font-size: 12px;
+  font-weight: 600;
+}
+.s4-jd-questions > small {
+  margin-left: 8px;
+  color: var(--s1-muted);
+  font-size: 12px;
+}
+.s4-jd-questions ul {
+  display: grid;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.s4-jd-questions li {
+  display: flex;
+  min-height: 46px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--s1-line);
+}
+.s4-jd-questions li > p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.s4-jd-questions li > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.s4-jd-questions li em {
+  color: var(--s1-success);
+  font-size: 12px;
+  font-style: normal;
+}
+.s4-jd-revise {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.s4-jd-revise > .s4-input {
+  width: auto;
+  min-width: 220px;
+  flex: 1;
+}
+.s4-jd-revise > b {
+  flex-basis: 100%;
+  color: var(--s1-danger);
+  font-size: 12px;
+  font-weight: 500;
+}
+.s4-prototype-examples {
+  display: grid;
+  margin-top: 22px;
+  gap: 10px;
+  color: var(--s1-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+.s4-prototype-examples > p {
+  margin: 0;
+}
+.s4-prototype-examples > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .s4-create-workspace > footer {
   display: flex;
   justify-content: flex-end;
