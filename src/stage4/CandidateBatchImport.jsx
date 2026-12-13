@@ -3,8 +3,10 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button, FileDrop, Modal, PostWriteMatchingNotice, PostWriteMatchingOptions, StateBanner, StatusBadge } from "./asset-ui";
 import { candidateBatchFileErrors, candidateBatchFileLimit } from "./candidate-batch-import";
 import { CandidateImportExampleLink } from "./CandidateImportExampleLink";
-import { createUploadedImportSample } from "./import-task-details";
-import { addImportTask } from "./import-task-store";
+import { BatchMatchingSummary } from "./AutoMatching";
+import { importedPeople } from "./auto-matching-demo";
+import { advanceImportSample, createUploadedImportSample, importCounts } from "./import-task-details";
+import { addImportTask, useImportTasks } from "./import-task-store";
 import "./candidate-batch-import.css";
 import { ResumeBatchWorkflow } from "./ResumeBatchWorkflow";
 import { usePostWriteMatching } from "./usePostWriteMatching";
@@ -17,12 +19,22 @@ export function CandidateBatchImport() {
   const matching = usePostWriteMatching("candidate", params);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [created, setCreated] = useState(null);
+  const [createdId, setCreatedId] = useState("");
+  const [tasks, setTasks] = useImportTasks();
+  const created = tasks.find(task => task.id === createdId) || null;
+  const counts = created ? importCounts(created) : null;
+  const updateCreated = change => setTasks(current => current.map(task => task.id === createdId ? change(task) : task));
   const [resumeBatch, setResumeBatch] = useState(readResumeBatch);
   const [showResumeIntake, setShowResumeIntake] = useState(false);
   const timer = useRef(null);
   const submitting = useRef(false);
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  // 停在本页时模拟后台处理：写入后岗位匹配直接在这里更新。
+  useEffect(() => {
+    if (!counts?.active) return undefined;
+    const processing = window.setTimeout(() => updateCreated(advanceImportSample), 2000);
+    return () => window.clearTimeout(processing);
+  }, [created]);
   const errors = files.length ? candidateBatchFileErrors(files) : [];
   const inspect = () => {
     if (!files.length || errors.length) return;
@@ -49,7 +61,7 @@ export function CandidateBatchImport() {
         matching: matching.value,
       };
       addImportTask(task);
-      setCreated(task);
+      setCreatedId(task.id);
       setConfirmOpen(false);
       setBusy(false);
       submitting.current = false;
@@ -64,9 +76,11 @@ export function CandidateBatchImport() {
     {created ? <div className="s4-import-step">
       <StateBanner tone="success" icon="check" title="导入任务已创建" description={`已接收 ${files.length} 份文件，候选人条目数量将在解析后确定。`} />
       <StateBanner title="可在数据导入中继续查看" description="处理中、成功、失败原因和待确认条目会在同一个任务中展示；关闭页面不会重复创建任务。" />
+      {created.matching?.enabled ? <BatchMatchingSummary batchId={created.id} matching={created.matching} people={importedPeople(created)}
+        writing={Boolean(counts.active)} pending={counts.pending} onChange={next => updateCreated(task => ({ ...task, matching: next }))} /> : null}
       <div className="s4-command-actions">
         <Button tone="primary" icon="task" onClick={() => navigate(`/data/imports?detail=${encodeURIComponent(created.id)}`)}>查看任务详情</Button>
-        <Button icon="upload" onClick={() => { setCreated(null); setFiles([]); }}>继续导入</Button>
+        <Button icon="upload" onClick={() => { setCreatedId(""); setFiles([]); }}>继续导入</Button>
       </div>
     </div> : <>
       <div className="s4-import-step s4-candidate-batch-import">

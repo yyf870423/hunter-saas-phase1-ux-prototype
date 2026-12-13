@@ -212,6 +212,7 @@ const importedCandidate = (item, index) => {
   return index < candidates.length ? sample : { ...sample, id: `${sample.id}-${index}`, sampleOf: sample.id };
 };
 
+const PEOPLE_PER_TABLE = 6;
 const resumeSampleIds = ["demo-xuning", "candidate-linhao", "demo-linhao-medical", "demo-zhouyao"];
 
 /** 已写入的人；还没写入、等待身份确认和失败的不在内。 */
@@ -220,7 +221,11 @@ export function importedPeople(task) {
   return task.items
     .map((item, index) => ({ item, index }))
     .filter(({ item }) => ["created", "updated"].includes(item.status))
-    .map(({ item, index }, order) => ({ ...importedCandidate(item, index), order, savedAt: Math.max(replayAt, item.savedAt || 0) }));
+    // 一份表格或压缩包里有多位候选人。
+    .flatMap(({ item, index }) => (!item.asset && /\.(xlsx|zip)$/i.test(item.name)
+      ? Array.from({ length: PEOPLE_PER_TABLE }, (_, row) => importedCandidate(item, index * PEOPLE_PER_TABLE + row))
+      : [importedCandidate(item, index)]).map((person) => ({ ...person, savedAt: Math.max(replayAt, item.savedAt || 0) })))
+    .map((person, order) => ({ ...person, order }));
 }
 export const importedPositions = (task) => task.items
   .filter((item) => item.status === "created")

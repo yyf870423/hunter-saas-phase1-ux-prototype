@@ -105,6 +105,32 @@ test("匹配选项有门禁，取消确认不创建任务", async ({ page }) => 
   await expect(page.locator(".s4-task-table > article").filter({ hasText: "候选人文件导入" })).toHaveCount(1);
 });
 
+test("导入表格后，本页直接列出各岗位合适人数，查看只看这次导入的人", async ({ page }, info) => {
+  await page.goto(entry);
+  await page.locator('input[type="file"]').setInputFiles(upload("候选人表.xlsx"));
+  await page.getByRole("button", { name: "校验并继续" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "确认导入", exact: true }).click();
+  await expect(page.getByText("导入任务已创建", { exact: true })).toBeVisible();
+  const summary = page.getByRole("region", { name: "岗位匹配" });
+  await expect(summary).toContainText("等待写入");
+  await expect(summary.locator("header")).toContainText("已完成", { timeout: 15000 });
+  await expect(summary.getByRole("button", { name: /^查看.*的匹配结果$/ }).first()).toBeVisible();
+  await expect(summary).toContainText("6 位候选人");
+  await page.screenshot({ path: info.outputPath("summary.png"), fullPage: true });
+  await summary.getByRole("button", { name: /^查看.*的匹配结果$/ }).first().click();
+  await expect(page).toHaveURL(/positions\/.*tab=matching&batch=import-local-/);
+});
+
+test("不选人岗匹配时，导入后不显示岗位匹配", async ({ page }) => {
+  await page.goto(entry);
+  await page.locator('input[type="file"]').setInputFiles(upload("候选人表.xlsx"));
+  await page.getByRole("checkbox", { name: "写入后立即人岗匹配" }).click();
+  await page.getByRole("button", { name: "校验并继续" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "确认导入", exact: true }).click();
+  await expect(page.getByText("导入任务已创建", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "岗位匹配" })).toHaveCount(0);
+});
+
 test("继续导入清空文件并创建独立任务，不重复提交上批文件", async ({ page }) => {
   await page.goto(entry);
   for (const name of ["第一批.pdf", "第二批.zip"]) {
