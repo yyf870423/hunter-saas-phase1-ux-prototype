@@ -202,7 +202,7 @@ export function CandidatePositionMatches({ candidate, onEditProfile, onMatched }
   const all = openPositions.map((position) => position.id);
   return <>
     {stale.length ? <StateBanner tone="warning" icon="warning" title={`${stale.length} 个岗位的结果需要更新`} description={`${stale.map((item) => item.position.name).join("、")}：候选人资料有变化，原结果先保留，重新匹配后更新。`}
-      action={<Button size="sm" icon="refresh" onClick={() => start(stale.map((item) => item.position.id))}>重新匹配</Button>} /> : null}
+      action={<Button size="sm" icon="refresh" onClick={() => setScopeOpen(true)}>重新匹配</Button>} /> : null}
     <FieldGroup title="岗位匹配" action={<Button size="sm" icon="sparkles" disabled={state.running || !ready || noPositions} onClick={() => setScopeOpen(true)}>匹配岗位</Button>}>
       <div className="s4-candidate-matches">
         {noPositions ? <StateBanner title="还没有招聘中的岗位" description="新建岗位后，会自动匹配包括这位候选人在内的人才库。" action={<Button size="sm" onClick={() => navigate("/positions/new")}>新建岗位</Button>} />

@@ -49,11 +49,12 @@ test("详情主体回归（不含未审提醒布局）：匹配操作与原有�
   await page.goto("#/candidates/candidate-linhao?tab=matching");
   await expect(page.getByText("1 个岗位的结果需要更新", { exact: true })).toBeVisible();
   const before = await facts(page);
+  // 资料改过之后，重新匹配先选择范围（默认全部招聘中岗位），不只更新原来那几个。
   await page.getByRole("button", { name: "重新匹配", exact: true }).click();
-  await expect(page.getByText("1 个岗位的结果需要更新", { exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "匹配岗位", exact: true }).click();
   const matching = page.getByRole("dialog", { name: "匹配岗位", exact: true });
+  await expect(matching.getByRole("radio", { name: /全部招聘中岗位/ })).toBeChecked();
   await matching.getByRole("button", { name: "开始匹配", exact: true }).click();
+  await expect(page.getByText("1 个岗位的结果需要更新", { exact: true })).toHaveCount(0);
   await expect(matching).toHaveCount(0);
   await expect(page.getByText(/正在匹配岗位，已完成 \d \/ 8 个/)).toBeVisible();
   await page.goto("#/candidates/candidate-linhao?tab=relations");
