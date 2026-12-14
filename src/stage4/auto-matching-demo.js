@@ -1,6 +1,7 @@
 import { candidates } from "./data.js";
 import { normalizeEducation, normalizeEducationMode } from "./education-policy.js";
 import { matchingCatalog } from "./matching-catalog.js";
+import { screenPerson } from "./prescreen-demo.js";
 
 // 自动匹配的虚构演示数据：岗位页、候选人页、导入详情都从这里取，同一个人在同一个岗位上分数、结论、理由一致。
 // 仅用于原型；正式产品使用同一套 AI 匹配结果。
@@ -81,7 +82,7 @@ const personKey = (person) => person.sampleOf || person.id;
 export function personMatch(person, position) {
   const key = personKey(person);
   if (position.id === "position-vla") {
-    const known = matchingCatalog.find((item) => item.id === key && Number.isFinite(item.score));
+    const known = screenPerson(key) || matchingCatalog.find((item) => item.id === key && Number.isFinite(item.score));
     if (known) {
       const tier = known.score < 60 || known.roleGate === "拒绝" ? "不匹配" : known.roleGate === "有条件" ? "可考虑" : "匹配";
       return { position, score: known.score, tier, reason: known.reason };
@@ -203,6 +204,7 @@ export function positionImportProgress(items, matching, now) {
 }
 
 const importedCandidate = (item, index) => {
+  if (screenPerson(item.id)) return screenPerson(item.id);
   const linked = item.asset?.path?.startsWith("/candidates/")
     ? candidates.find((person) => item.asset.path.endsWith(`/${person.id}`))
     : null;
@@ -248,7 +250,9 @@ const readJson = (key, fallback) => {
 export function rememberCandidate(person) {
   sessionStorage.setItem(personStoreKey, JSON.stringify({ ...readJson(personStoreKey, {}), [person.id]: person }));
 }
-export const rememberedCandidate = (id) => readJson(personStoreKey, {})[id] || null;
+// 原榜单的虚构档案也要能在切换页签、刷新后按同一 ID 打开。
+export const rememberedCandidate = (id) => readJson(personStoreKey, {})[id] || screenPerson(id) ||
+  (id?.startsWith("match-") && matchingCatalog.find(item => item.id === id)) || null;
 
 const SINGLE_GAP = 700;
 export function startCandidateMatch(candidateId, positionIds, fault = "") {
@@ -261,6 +265,7 @@ export function startCandidateMatch(candidateId, positionIds, fault = "") {
 
 /** 本次之前就有的结果：林昊有一条因资料变化而过期；其余库内候选人按入库时匹配过处理。 */
 function earlierMatches(candidate) {
+  if (screenPerson(candidate.id)) return [["position-vla", false]];
   if (candidate.id === "candidate-linhao") return [["position-vla", false], ["position-platform", true]];
   if (candidates.some((person) => person.id === candidate.id)) return openPositions.map((position) => [position.id, false]);
   if (matchingCatalog.some((person) => person.id === candidate.id && Number.isFinite(person.score))) return [["position-vla", false]];
@@ -303,7 +308,7 @@ export function positionCatalog(position, people, progress, isNew = true) {
   const incoming = new Set(people.map(personKey));
   const kept = matchingCatalog.filter((item) => !incoming.has(item.id));
   const added = [...fresh.entries()].map(([key, item]) => {
-    const known = matchingCatalog.find((entry) => entry.id === key);
+    const known = screenPerson(key) || matchingCatalog.find((entry) => entry.id === key);
     return {
       ...item.person, ...(known || {}), id: item.person.id, isNew, score: item.score, reason: item.reason,
       roleGate: item.tier === "匹配" ? "通过" : "有条件", pipelineStage: known?.pipelineStage || null,

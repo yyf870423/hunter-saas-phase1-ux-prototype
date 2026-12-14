@@ -1,4 +1,5 @@
 import { candidates, importTasks, papers } from "./data.js";
+import { screenImports } from "./prescreen-demo.js";
 
 export const importItemStates = {
   queued: { label: "排队中", tone: "neutral" },
@@ -258,7 +259,7 @@ export function createImportDetailSamples() {
           }
         : {}),
     }),
-  );
+  ).concat(screenImports.map(importTaskSummary));
 }
 
 export function advanceImportSample(task) {

@@ -6,6 +6,7 @@ import { batchProgress, candidateMatchState, canMatch, clearMatchReturn, CREATED
 import { candidates } from "./data";
 import { useImportTasks } from "./import-task-store";
 import { matchingCatalog } from "./matching-catalog";
+import { importedMatches, RESULT_LIMIT, SAMPLE_POSITION, sampleProgress, screenPerson } from "./prescreen-demo";
 import { readResumeBatch } from "./resume-batch-demo";
 import "./auto-matching.css";
 
@@ -39,19 +40,46 @@ export function usePositionIncoming(positionId, params) {
     }
     const created = candidateId && rememberedCandidate(candidateId);
     const person = created || candidates.find((item) => item.id === candidateId);
-    return person ? { people: [person], single: true, isNew: Boolean(created) } : null;
+    return person ? { people: [person], single: true,
+      isNew: Boolean(created && !screenPerson(candidateId) && !candidateId.startsWith("match-")) } : null;
   }, [batchId, candidateId, tasks, position]);
+  const key = "hunter-prototype-matching-start:" + positionId;
+  const [run, setRun] = useState(() => {
+    const previous = sessionStorage.getItem(key);
+    if (previous) return JSON.parse(previous);
+    return params.get("state") === "running" ? { startedAt: Date.now(), afterCreate: true } : null;
+  });
   const [ticking, setTicking] = useState(true);
   const now = useMatchClock(ticking);
+  const replay = run ? sampleProgress(run, now, positionId === SAMPLE_POSITION) : null;
+  useEffect(() => {
+    if (run) sessionStorage.setItem(key, JSON.stringify(run));
+  }, [key, run]);
+  const start = () => {
+    setRun({ startedAt: Date.now(), hasPrevious: Boolean(replay?.results.length) });
+    setTicking(true);
+  };
   const progress = source && !source.single ? batchProgress(source.people, matchingPositions(source.matching), source.matching, now) : null;
   const row = progress?.rows.find((item) => item.position.id === positionId);
   const total = row ? source.people.length : 0;
   const done = row ? row.results.length : 0;
   const running = Boolean(row) && progress.running && done < total;
-  useEffect(() => setTicking(running), [running]);
-  const catalog = useMemo(() => (source && (row || source.single) ? positionCatalog(position, source.people, progress, !source.single || source.isNew) : matchingCatalog),
-    [source, position, done]);
-  return { catalog, total, done, running, batch: Boolean(row) };
+  const batchReplay = row && total > 0 ? {
+    running, total, target: total, processed: done, percent: percent(done, total),
+    label: running ? `正在详细评估，已处理 ${done} / ${total} 位`
+      : `本批 ${done} 位候选人完成详细评估`,
+  } : null;
+  useEffect(() => setTicking(running || Boolean(replay?.running)), [running, replay?.running]);
+  const catalog = useMemo(() => {
+    const base = source && (row || source.single)
+      ? positionCatalog(position, source.people, progress, !source.single || source.isNew)
+      : matchingCatalog;
+    if (positionId !== SAMPLE_POSITION) return base;
+    // 以本次导入的状态为准，同一人不能占两个推荐位。
+    const all = new Map([...importedMatches, ...(replay?.results || []), ...base].map(item => [item.id, item]));
+    return [...all.values()];
+  }, [source, position, positionId, done, replay?.results.length]);
+  return { catalog, total, done, running, batch: Boolean(row), batchReplay, replay, start };
 }
 
 /** 用户新建的岗位：匹配进行中先显示算好的合适人选，重新匹配时原有结果保留。 */
@@ -127,8 +155,12 @@ export function BatchMatchingSummary({ batchId, matching, people, positionItems,
     {state.running ? <><ProgressBar value={percent(state.done, state.total)} label={`匹配进度 ${state.done} / ${state.total} 组`} />
       <p>算好的岗位会先显示。可以离开此页，全部完成后会通知你。</p></> : null}
     {state.failed ? <StateBanner tone="warning" icon="warning" title={`有 ${state.failed} 组人岗没有匹配成功`} description="其余结果不受影响。" action={<Button size="sm" icon="refresh" onClick={() => restart()}>重试</Button>} /> : null}
-    {suitable.length ? <ul>{suitable.map((row, index) => <li key={`${row.position.id}-${row.position.name}-${index}`}>
-        <span><b>{row.position.name}</b>{row.position.company ? <small>{row.position.company}</small> : null}</span>
+    {suitable.length ? <ul>{suitable.map((row, index) => <li key={`${row.position.id}-${row.position.name}-${index}`}
+        className={row.passed + row.conditional > RESULT_LIMIT ? "has-result-limit" : undefined}>
+        <span><b>{row.position.name}</b>{row.position.company ? <small>{row.position.company}</small> : null}
+          {row.passed + row.conditional > RESULT_LIMIT ?
+            <small>共 {row.passed + row.conditional} 位符合要求，展示前 {RESULT_LIMIT} 位</small> : null}
+        </span>
         <span className="s4-batch-matching-counts">
           {row.passed ? <StatusBadge tone="success">匹配 {row.passed}</StatusBadge> : null}
           {row.conditional ? <StatusBadge tone="warning">可考虑 {row.conditional}</StatusBadge> : null}

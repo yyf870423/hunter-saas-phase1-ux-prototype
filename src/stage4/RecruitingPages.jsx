@@ -53,6 +53,7 @@ import {
 } from "./PositionInterviewMaterials";
 import { candidates as assetCandidates, positionDetail, positions } from "./data";
 import { matchingCatalog } from "./matching-catalog";
+import { RESULT_LIMIT } from "./prescreen-demo";
 import { useCreatedPositionMatching, useOnFinish, usePositionIncoming } from "./AutoMatching";
 import { useOpportunityAction } from "./OpportunityComponents";
 import { excludedIds, exclusionKey as matchExclusionKey, matchReturnKey } from "./auto-matching-demo";
@@ -2311,6 +2312,11 @@ const matchTabs = [
 const eligibleMatch = (item) => Number.isFinite(item.score) && item.score >= 60 &&
   ["通过", "有条件"].includes(item.roleGate) && !item.evaluationFailed;
 const matchLabel = (item) => item.roleGate === "有条件" ? "可考虑" : "匹配";
+// 旧样本按既有固定编号破同分，新样本按带前导零的编号排序。与批次到达顺序无关。
+const fixtureOrder = new Map(matchingCatalog.map((item, index) => [item.id, index]));
+const resultOrder = (a, b) => b.score - a.score ||
+  (fixtureOrder.get(a.id) ?? fixtureOrder.size) - (fixtureOrder.get(b.id) ?? fixtureOrder.size) ||
+  a.id.localeCompare(b.id);
 
 /** created：用户新建的岗位；不传时是原型自带的示例岗位。 */
 export function MatchingResults({ created }) {
@@ -2326,8 +2332,10 @@ export function MatchingResults({ created }) {
   const action = useOpportunityAction();
   const readOnly = Boolean(created && getOpportunityPermission());
   const startCreated = () => action.run("position.match", { id: created.id, phase: "start" });
-  const onlyBatch = incoming.batch && params.get("view") !== "all";
-  const catalog = useMemo(() => onlyBatch ? incoming.catalog.filter((item) => item.isNew) : incoming.catalog, [incoming.catalog, onlyBatch]);
+  const onlyBatch = Boolean(params.get("batch")) && params.get("view") !== "all";
+  const missingBatch = onlyBatch && !incoming.batch;
+  const focusId = params.get("candidate");
+  const replay = incoming.replay;
   const returnViewKey = matchReturnKey(positionId);
   const [returnView] = useState(() => {
     try {
@@ -2384,64 +2392,60 @@ export function MatchingResults({ created }) {
     };
   });
   const [runOpen, setRunOpen] = useState(startedAfterCreate);
-  const [runMode, setRunMode] = useState(
-    startedAfterCreate ? "running" : "complete",
-  );
   const [reportCandidate, setReportCandidate] = useState(null);
   const [reportPrompt, setReportPrompt] = useState("");
-  const counts = useMemo(
-    () => ({
-      total: incoming.catalog.filter((item) => eligibleMatch(item) && !removed.has(item.id)).length,
-      all: catalog.filter((item) => eligibleMatch(item) && !removed.has(item.id)).length,
-      passed: catalog.filter(
-        (item) => eligibleMatch(item) && item.roleGate === "通过" && !removed.has(item.id),
-      ).length,
-      conditional: catalog.filter(
-        (item) => eligibleMatch(item) && item.roleGate === "有条件" && !removed.has(item.id),
-      ).length,
-      pending: incoming.catalog.filter(
-        (item) => item.roleGate === "未匹配" && !removed.has(item.id),
-      ).length,
-      removed: catalog.filter((item) => eligibleMatch(item) && removed.has(item.id)).length,
-    }),
-    [removed, catalog, incoming.catalog],
-  );
-  useOnFinish(Boolean(created && incoming.running), Boolean(created && !incoming.running && !incoming.failed),
-    () => notify(counts.all ? `人岗匹配完成：${counts.all} 位候选人合适` : "人岗匹配完成，暂时没有合适的候选人"));
-  const rows = useMemo(() => {
-    const keyword = query.trim().toLowerCase();
-    return catalog.filter((item) => {
-      const isRemoved = removed.has(item.id);
-      const inScope =
-        scope === "removed"
-          ? isRemoved && eligibleMatch(item)
-          : eligibleMatch(item) && !isRemoved &&
-            (scope === "all" ||
-              (scope === "passed" && item.roleGate === "通过") ||
-              (scope === "conditional" && item.roleGate === "有条件"));
-      return (
-        inScope &&
-        (!keyword ||
-          keyword.split(/\s+/).some((word) => `${item.name} ${item.company} ${item.title}`
-            .toLowerCase().includes(word)))
-      );
-    });
-  }, [query, removed, scope, catalog]);
+  // 先选批次再排榜。未入榜的达标结果仍可从本人详情进入，不占推荐名额。
+  const { qualified, shortlist, excluded, pending } = useMemo(() => {
+    const scoped = incoming.catalog.filter(item => !onlyBatch || (incoming.batch && item.isNew));
+    const eligible = scoped.filter(eligibleMatch).sort(resultOrder);
+    const qualified = eligible.filter(item => !removed.has(item.id));
+    return {
+      qualified, shortlist: qualified.slice(0, RESULT_LIMIT),
+      excluded: eligible.filter(item => removed.has(item.id)),
+      pending: scoped.filter(item => item.roleGate === "未匹配" && !removed.has(item.id)).length,
+    };
+  }, [incoming.catalog, incoming.batch, onlyBatch, removed]);
+  const direct = Boolean(focusId) && !shortlist.some(item => item.id === focusId);
+  const person = direct ? qualified.find(item => item.id === focusId) : null;
+  const groups = useMemo(() => {
+    const words = query.toLowerCase().trim().split(/\s+/);
+    const matches = item => words.some(word =>
+      `${item.name} ${item.company} ${item.title}`.toLowerCase().includes(word));
+    const all = shortlist.filter(matches);
+    return {
+      all, passed: all.filter(item => item.roleGate === "通过"),
+      conditional: all.filter(item => item.roleGate === "有条件"),
+      removed: excluded.filter(matches),
+    };
+  }, [query, shortlist, excluded]);
+  const rows = groups[scope];
+  const active = created ? incoming.running : Boolean(replay?.running);
+  useOnFinish(active, !active && !incoming.failed, () => {
+    if (replay) notify(`人岗匹配完成：${replay.label}`);
+    else notify(qualified.length ? `人岗匹配完成：${qualified.length} 位候选人合适` : "人岗匹配完成，暂时没有合适的候选人");
+  });
   const pages = Math.max(1, Math.ceil(rows.length / pageSize));
   const visibleRows = rows.slice((page - 1) * pageSize, page * pageSize);
-  const current =
-    visibleRows.find((item) => item.id === selected) || visibleRows[0] || null;
+  const current = direct ? person : visibleRows.find(item => item.id === selected)
+    || (focusId === selected ? rows.find(item => item.id === focusId) : null) || visibleRows[0] || null;
   useEffect(() => { if (page > pages) setPage(pages); }, [page, pages]);
   // 从候选人页进来时，翻到这个人所在的那一页。
   useEffect(() => {
-    const index = params.get("candidate") ? rows.findIndex((item) => item.id === params.get("candidate")) : -1;
-    if (index >= 0) setPage(Math.floor(index / pageSize) + 1);
-  }, [params.get("candidate")]);
+    if (!focusId) return;
+    const index = shortlist.findIndex(item => item.id === focusId);
+    setScope("all");
+    setQuery("");
+    setSelected(focusId);
+    setPage(index < 0 ? 1 : Math.floor(index / pageSize) + 1);
+  }, [focusId, direct]);
   const setView = (view) => {
     const next = new URLSearchParams(params);
+    next.delete("candidate");
     if (view) next.set("view", view);
     else next.delete("view");
     setParams(next);
+    setScope("all");
+    setQuery("");
     setPage(1);
     setSelected(null);
   };
@@ -2491,17 +2495,22 @@ export function MatchingResults({ created }) {
     <div className="s4-match-shell">
       <header className="s4-match-overview">
         <span>
-          <small>匹配结果</small>
-          <b>{created && !incoming.started ? "还没有匹配过候选人" : `${counts.total} 位候选人可供查看`}</b>
-          <p>岗位资料 v{created ? created.version : 3} · 匹配策略 v12 · 结果按综合分倒序</p>
-          {created ? null : <p>{counts.pending} 位评估未完成 · 单独显示在匹配过程中，不计入推荐结果</p>}
+          <small>{onlyBatch ? "本次导入的匹配结果" : "匹配结果"}</small>
+          <b>{direct ? "当前候选人"
+            : missingBatch ? "暂时无法查看本次导入"
+            : created && !incoming.started ? "还没有匹配过候选人"
+            : qualified.length > RESULT_LIMIT
+              ? `${qualified.length} 位符合要求，前 ${RESULT_LIMIT} 位候选人可供查看`
+              : `${qualified.length} 位候选人可供查看`}</b>
+          <p>岗位资料 v{created ? created.version : 3} · 匹配策略 v12{!direct && " · 结果按综合分倒序"}</p>
+          {!direct && pending > 0 ? <p>{replay ? "此前有 " : ""}{pending} 位评估未完成，不计入推荐结果</p> : null}
         </span>
         <div>
+          {direct || missingBatch ? <Button size="sm" icon="chevronLeft" onClick={() => setView("all")}>看全部</Button> : <>
           {created ? null : <Button
             size="sm"
             icon="activity"
             onClick={() => {
-              setRunMode("complete");
               setRunOpen(true);
             }}
           >
@@ -2510,35 +2519,42 @@ export function MatchingResults({ created }) {
           <Button
             size="sm"
             icon="refresh"
-            disabled={Boolean(created) && (incoming.running || action.busy || readOnly)}
+            disabled={active || incoming.running || (Boolean(created) && (action.busy || readOnly))}
             onClick={() => {
               if (created) { startCreated(); return; }
-              setRunMode("running");
+              incoming.start();
               setRunOpen(true);
               // 完整重新匹配后不再区分新旧。
-              if (params.get("batch")) {
+              if (params.get("batch") || focusId) {
                 const next = new URLSearchParams(params);
                 next.delete("batch");
                 next.delete("view");
+                next.delete("candidate");
                 setParams(next);
+                changeScope("all");
+                setQuery("");
               }
             }}
           >
             {created && !incoming.started ? "开始匹配" : "重新匹配"}
           </Button>
+          </>}
         </div>
       </header>
       {created ? <div className="s4-prototype-examples"><p>【原型说明，正式实现不展示】候选人、分数和理由是按岗位内容生成的虚构示例，示例人才库以机器人方向为主。</p></div> : null}
       {created && incoming.failed ? <StateBanner tone="danger" icon="warning" title="本次匹配失败，岗位和既有结果未改变" description={incoming.failed}
         action={<Button size="sm" icon="refresh" disabled={action.busy || readOnly} onClick={startCreated}>重试</Button>} /> : null}
       {action.errorView}
-      {incoming.running ? <div className="s4-match-append" role="status">
+      {replay?.running && !direct ? <div className="s4-match-append" role="status">
+        <ProgressBar value={replay.percent} label="本轮匹配总进度" />
+        <small>{replay.label}。已有结果仍可查看。</small>
+      </div> : incoming.running ? <div className="s4-match-append" role="status">
         <ProgressBar value={Math.round((incoming.done / incoming.total) * 100)} label={created ? `正在匹配系统内 ${incoming.total} 位可用候选人，已完成 ${incoming.done} 位` : `正在匹配 ${incoming.total} 位新候选人，已完成 ${incoming.done} 位`} />
         <small>{created ? "合适的候选人会先显示，可以离开此页，完成后会通知你。" : "原有结果可以照常查看，合适的新候选人会按分数加入列表。"}</small>
       </div> : null}
       {created && !incoming.catalog.length && !incoming.running ? (incoming.started ? (incoming.failed ? null : <StateBanner title="系统内暂时没有合适的候选人" description="可以调整岗位要求后重新匹配，也可以点“开始找人”。" />)
         : <StateBanner title="还没有匹配结果" description="点“开始匹配”，从系统内可用候选人里找合适的人。" />) : <>
-      <div className="s4-match-tabs">
+      {!direct && <div className="s4-match-tabs">
         <div
           className="s1-tabs app-tabs"
           role="tablist"
@@ -2554,13 +2570,13 @@ export function MatchingResults({ created }) {
               onClick={() => changeScope(item.value)}
             >
               {item.label}
-              <em>{counts[item.value]}</em>
+              <em>{groups[item.value].length}</em>
             </button>
           ))}
         </div>
-      </div>
-      <div className="s4-match-workspace">
-        <aside>
+      </div>}
+      <div className={`s4-match-workspace${direct ? " is-direct" : ""}`}>
+        {!direct && <aside>
           <div className="s4-match-filters">
             <label className="s4-match-search">
               <Icon name="search" />
@@ -2577,7 +2593,7 @@ export function MatchingResults({ created }) {
             <span>共 {rows.length} 位</span>
           </div>
           {incoming.batch ? <div className="s4-match-batch-filter">
-            <span>{onlyBatch ? "只显示本次导入的候选人" : "已显示全部，本次导入的标有“新”"}</span>
+            <span>{onlyBatch ? "只显示本次导入的候选人" : "全部批次，本次导入的标有“新”"}</span>
             <button type="button" className="s4-inline-link" onClick={() => setView(onlyBatch ? "all" : "")}>{onlyBatch ? "看全部" : "只看本次导入"}</button>
           </div> : null}
           <div className="s4-match-result-list">
@@ -2619,9 +2635,10 @@ export function MatchingResults({ created }) {
             onPageSizeChange={(value) => { setPageSize(value); setPage(1); setSelected(null); }}
             onChange={(value) => { setPage(value); setSelected(null); }}
           />
-        </aside>
+        </aside>}
         <section>
-          {!current ? <StateBanner title="暂无候选人结果" description={scope === "removed" ? "还没有标记为当前岗位不合适的候选人。" : incoming.running ? "正在匹配，合适的候选人会陆续显示。" : "可以调整搜索或筛选条件。"} /> : <>
+          {direct && !person ? <StateBanner title="该候选人当前不在可查看的匹配结果中" /> :
+          !current ? <StateBanner title="暂无候选人结果" description={scope === "removed" ? "还没有标记为当前岗位不合适的候选人。" : incoming.running ? "正在匹配，合适的候选人会陆续显示。" : "可以调整搜索或筛选条件。"} /> : <>
           <header className="s4-match-detail-head">
             <span>
               <small>候选人匹配详情</small>
@@ -2649,7 +2666,7 @@ export function MatchingResults({ created }) {
               <Button
                 tone="primary"
                 onClick={() => {
-                  setRunMode("running");
+                  incoming.start?.();
                   setRunOpen(true);
                 }}
               >
@@ -2770,7 +2787,9 @@ export function MatchingResults({ created }) {
       </>}
       <MatchRunModal
         open={runOpen}
-        mode={runMode}
+        replay={replay?.running ? replay : incoming.batchReplay ?? replay}
+        pending={pending}
+        total={matchingCatalog.length}
         close={() => {
           setRunOpen(false);
           if (startedAfterCreate) {
@@ -2864,8 +2883,12 @@ function MatchGateSummary({ item, removedReason }) {
   );
 }
 
-function MatchRunModal({ open, mode, close }) {
-  const running = mode === "running";
+function MatchRunModal({ open, replay, total, pending, close }) {
+  const running = replay?.running;
+  const screening = replay?.screening;
+  const count = replay?.total ?? total;
+  const completed = replay?.target ?? (count - pending);
+  const summary = replay?.label ?? `本轮已结束：${completed} 位完成评估${pending ? `，${pending} 位未完成` : ""}`;
   return (
     <Modal
       open={open}
@@ -2878,38 +2901,37 @@ function MatchRunModal({ open, mode, close }) {
       }
     >
       <div className="s4-match-run-process">
-        <ProgressBar
-          value={running ? 58 : 100}
-          label={running ? "已处理 74 / 128 位候选人" : "本轮已结束：120 位完成评估，8 位未完成"}
-        />
+        <ProgressBar value={replay?.percent ?? 100} label={running ? "本轮匹配总进度" : summary} />
         {[
           [
             "读取岗位与候选人资料",
             "已完成",
-            "读取岗位 v3 与 128 位候选人当前资料版本。",
+            `已读取岗位资料 v3 和 ${count} 位候选人的资料。`,
             "success",
           ],
           [
             "执行硬门槛检查",
             "已完成",
-            "已完成有效评估的候选人按学历、工作年限、角色门槛与最终分数准入。",
+            "已核对岗位明确要求的学历和工作年限。",
             "success",
           ],
           [
-            "评估角色适配与综合得分",
+            running ? replay.label : "详细评估候选人",
             running ? "运行中" : "已完成",
-            running
-              ? "正在处理第 75 位候选人。"
-              : "匹配与可考虑按最终有效评估区分；低于60分或明确硬冲突者不进入推荐列表。",
+            screening ? "按岗位要求筛选需要详细评估的人选，初筛不产生匹配分数。"
+              : replay?.currentPerson ? `正在处理第 ${replay.currentPerson} 位候选人。`
+              : running ? `本轮 ${count} 位候选人中，已有 ${replay.processed} 位处理完毕。`
+              : count > completed && replay ? `${completed} 位完成详细评估，另 ${count - completed} 位未入选，不计为评估失败。`
+              : `${completed} 位已完成详细评估。`,
             running ? "info" : "success",
           ],
           [
-            "写入可审核结果",
-            running ? "等待" : "已完成",
-            running
-              ? "将在全部校验完成后统一交付。"
-              : "8 位评估未完成，不产生可靠分数或推荐分类；用户标记不合适只作用于当前岗位，可单独恢复。",
-            running ? "neutral" : "success",
+            "更新匹配结果",
+            screening ? "等待" : running ? "更新中" : "已完成",
+            running ? "新结果会按综合分加入列表，已有结果仍可查看。"
+              : !replay && pending ? `${pending} 位评估未完成，不计入推荐结果。`
+              : "符合要求的候选人已按综合分加入列表。",
+            screening ? "neutral" : running ? "info" : "success",
           ],
         ].map(([title, status, detail, tone]) => (
           <article key={title}>

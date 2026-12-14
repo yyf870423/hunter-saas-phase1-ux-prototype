@@ -59,6 +59,21 @@
 .s4-batch-matching li > button {
   flex: 0 0 56px;
 }
+@media (max-width: 600px) {
+  .s4-batch-matching li.has-result-limit {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+  }
+  .s4-batch-matching li.has-result-limit .s4-batch-matching-counts {
+    grid-column: 1;
+    justify-content: flex-start;
+  }
+  .s4-batch-matching li.has-result-limit > button {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}
 .s4-batch-matching .s4-prototype-examples,
 .s4-candidate-matches .s4-prototype-examples {
   margin-top: 0;
@@ -85,6 +100,10 @@
 }
 
 /* 岗位匹配结果页：新候选人追加时的进度和“本次导入”筛选 */
+.s4-match-shell .s4-match-workspace.is-direct {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .s4-match-append {
   display: grid;
   gap: 6px;
