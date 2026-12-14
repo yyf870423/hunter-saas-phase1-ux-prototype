@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "../components/Icon";
-import { Button, CustomRadio, FieldGroup, FormField, Modal, ProgressBar, SelectMenu, StateBanner, StatusBadge, Tabs, useToast } from "./asset-ui";
+import { EmptyState, SearchField } from "../stage1/ui";
+import { Button, CustomRadio, FieldGroup, FormField, Modal, Pagination, ProgressBar, SelectMenu, StateBanner, StatusBadge, Tabs, useToast } from "./asset-ui";
 import { batchProgress, candidateMatchState, canMatch, clearMatchReturn, CREATED_MATCH_MS, createdPositionMatches, hasPositionPage, importedPeople, matchingPositions, openPositionLabel, openPositions, positionCatalog, positionImportProgress, positionsByLabel, rememberedCandidate, resumeBatchPeople, startCandidateMatch } from "./auto-matching-demo";
 import { candidates } from "./data";
 import { useImportTasks } from "./import-task-store";
 import { matchingCatalog } from "./matching-catalog";
-import { importedMatches, RESULT_LIMIT, SAMPLE_POSITION, sampleProgress, screenPerson } from "./prescreen-demo";
+import { batchPeople, batchPosition, importedMatches, RESULT_LIMIT, SAMPLE_POSITION, sampleProgress, screenPerson } from "./prescreen-demo";
 import { readResumeBatch } from "./resume-batch-demo";
 import "./auto-matching.css";
 
@@ -29,7 +30,7 @@ export function usePositionIncoming(positionId, params) {
   const [tasks] = useImportTasks();
   const batchId = params.get("batch");
   const candidateId = params.get("candidate");
-  const position = openPositions.find((item) => item.id === positionId);
+  const position = openPositions.find((item) => item.id === positionId) || batchPosition(positionId);
   const source = useMemo(() => {
     if (!position) return null;
     if (batchId) {
@@ -71,6 +72,9 @@ export function usePositionIncoming(positionId, params) {
   } : null;
   useEffect(() => setTicking(running || Boolean(replay?.running)), [running, replay?.running]);
   const catalog = useMemo(() => {
+    if (position?.batchIndex != null) {
+      return positionCatalog(position, row ? source.people : batchPeople, progress, Boolean(row));
+    }
     const base = source && (row || source.single)
       ? positionCatalog(position, source.people, progress, !source.single || source.isNew)
       : matchingCatalog;
@@ -111,14 +115,64 @@ function PrototypeControls({ items }) {
     <span>{items.map(([label, onClick]) => <Button size="sm" key={label} onClick={onClick}>{label}</Button>)}</span></div>;
 }
 
+const PREVIEW_JOBS = 3;
+const JOBS_PER_PAGE = 10;
+
+function BatchMatchRows({ rows, open, many = false }) {
+  return <ul>{rows.map((row, index) => {
+    const { position, passed, conditional } = row;
+    return <li key={`${position.id}-${position.name}-${index}`}
+      className={many || passed + conditional > RESULT_LIMIT ? "is-stacked-mobile" : undefined}>
+      <span>
+        <b>{position.name}</b>
+        {position.company ? <small>{position.company}</small> : null}
+        {passed + conditional > RESULT_LIMIT ?
+          <small>共 {passed + conditional} 位符合要求，展示前 {RESULT_LIMIT} 位</small> : null}
+      </span>
+      <span className="s4-batch-matching-counts">
+        {passed ? <StatusBadge tone="success">匹配 {passed}</StatusBadge> : null}
+        {conditional ? <StatusBadge tone="warning">可考虑 {conditional}</StatusBadge> : null}
+      </span>
+      <Button size="sm" aria-label={`查看${position.name}的匹配结果`} onClick={() => open(row)}>查看</Button>
+    </li>;
+  })}</ul>;
+}
+
+function BatchMatchDirectory({ rows, open }) {
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const directory = useRef(null);
+  const term = query.trim().toLowerCase();
+  const filtered = rows.filter(({ position }) =>
+    [position.name, position.company].some(value => value?.toLowerCase().includes(term)));
+  const pages = Math.max(1, Math.ceil(filtered.length / JOBS_PER_PAGE));
+  const current = Math.min(page, pages);
+  const start = (current - 1) * JOBS_PER_PAGE;
+  useLayoutEffect(() => {
+    const body = directory.current.closest(".s1-modal-body");
+    if (body) body.scrollTop = 0;
+  }, [current]);
+  return <section className="s4-batch-matching is-directory" ref={directory} aria-label="有匹配结果的岗位">
+    <div className="s4-match-directory-search">
+      <SearchField value={query} onChange={next => { setQuery(next); setPage(1); }} placeholder="搜索岗位名称或公司名称" />
+      <small role="status">{term ? "找到" : "共"} {filtered.length} 个岗位</small>
+    </div>
+    {filtered.length ? <>
+      <BatchMatchRows rows={filtered.slice(start, start + JOBS_PER_PAGE)} open={open} many />
+      <Pagination page={current} pages={pages} total={filtered.length} pageSize={JOBS_PER_PAGE} onChange={setPage} />
+    </> : <EmptyState compact icon="search" title="没有找到相关岗位" />}
+  </section>;
+}
+
 /**
  * 一次新增多人或多个岗位后的匹配汇总，按岗位列出合适人数。
  * people：已写入的候选人；positionItems：已创建的岗位，两者传其一。
  * writing：还有文件在写入；pending：等待身份确认的份数。
  */
-export function BatchMatchingSummary({ batchId, matching, people, positionItems, writing = false, pending = 0, onChange }) {
+export function BatchMatchingSummary({ batchId, matching, people, positionItems, writing = false, pending = 0, onChange, showAll = false, onViewAll }) {
   const navigate = useNavigate();
   const notify = useToast();
+  const [directoryOpen, setDirectoryOpen] = useState(false);
   const forPositions = Boolean(positionItems);
   const positions = matchingPositions(matching);
   const count = forPositions ? positionItems.length : people.length;
@@ -149,24 +203,24 @@ export function BatchMatchingSummary({ batchId, matching, people, positionItems,
   const scopeText = forPositions
     ? (count ? `${count} 个新岗位，匹配系统内可用候选人` : "岗位写入后自动匹配系统内可用候选人")
     : count ? `${count} 位候选人，匹配${range}` : `候选人写入后自动匹配${range}${named ? `：${positions.map((position) => position.name).join("、")}` : ""}`;
+  // 详情弹窗用原容器切换内容。独立的简历、表格结果页才打开一个弹窗。
+  if (showAll) return <BatchMatchDirectory rows={suitable} open={open} />;
+  const more = !forPositions && suitable.length > PREVIEW_JOBS;
   return <section className="s4-batch-matching" aria-label="岗位匹配">
     <header><span><b>岗位匹配</b><small>{scopeText}</small></span><StatusBadge tone={status[1]}>{status[0]}</StatusBadge></header>
     {state.stopped ? <StateBanner tone="warning" icon="warning" title="匹配没有完成" description={forPositions ? "岗位已经创建，不用重新导入。" : "候选人已经写入，不用重新上传。"} action={<Button size="sm" icon="refresh" onClick={() => restart()}>重新匹配</Button>} /> : null}
     {state.running ? <><ProgressBar value={percent(state.done, state.total)} label={`匹配进度 ${state.done} / ${state.total} 组`} />
       <p>算好的岗位会先显示。可以离开此页，全部完成后会通知你。</p></> : null}
     {state.failed ? <StateBanner tone="warning" icon="warning" title={`有 ${state.failed} 组人岗没有匹配成功`} description="其余结果不受影响。" action={<Button size="sm" icon="refresh" onClick={() => restart()}>重试</Button>} /> : null}
-    {suitable.length ? <ul>{suitable.map((row, index) => <li key={`${row.position.id}-${row.position.name}-${index}`}
-        className={row.passed + row.conditional > RESULT_LIMIT ? "has-result-limit" : undefined}>
-        <span><b>{row.position.name}</b>{row.position.company ? <small>{row.position.company}</small> : null}
-          {row.passed + row.conditional > RESULT_LIMIT ?
-            <small>共 {row.passed + row.conditional} 位符合要求，展示前 {RESULT_LIMIT} 位</small> : null}
-        </span>
-        <span className="s4-batch-matching-counts">
-          {row.passed ? <StatusBadge tone="success">匹配 {row.passed}</StatusBadge> : null}
-          {row.conditional ? <StatusBadge tone="warning">可考虑 {row.conditional}</StatusBadge> : null}
-        </span>
-        <Button size="sm" aria-label={`查看${row.position.name}的匹配结果`} onClick={() => open(row)}>查看</Button>
-      </li>)}</ul> : null}
+    {suitable.length ? <BatchMatchRows rows={more ? suitable.slice(0, PREVIEW_JOBS) : suitable} open={open} many={more} /> : null}
+    {more ? <button className="s4-inline-link s4-match-view-all" type="button"
+      onClick={onViewAll || (() => setDirectoryOpen(true))}>
+      查看全部 {suitable.length} 个有匹配结果的岗位 <Icon name="chevronRight" />
+    </button> : null}
+    {directoryOpen && <Modal open size="xl" title="有匹配结果的岗位" description={scopeText}
+      close={() => setDirectoryOpen(false)} footer={<Button icon="chevronLeft" onClick={() => setDirectoryOpen(false)}>返回导入结果</Button>}>
+      <BatchMatchDirectory rows={suitable} open={open} />
+    </Modal>}
     {state.complete && count && !suitable.length ? <p>这批{forPositions ? "岗位" : "候选人"}暂时没有合适的{forPositions ? "人选" : "岗位"}。</p> : null}
     {!state.running && writing && count ? <p>其余文件写入后继续匹配。</p> : null}
     {pending ? <p>{pending} 份等待确认身份，确认并写入后自动补充匹配。</p> : null}

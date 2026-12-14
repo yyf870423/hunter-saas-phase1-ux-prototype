@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { EmptyState, SearchField } from "../stage1/ui";
 import {
@@ -76,6 +76,16 @@ export function ImportTaskDetail({
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [expanded, setExpanded] = useState(null);
+  const [showPositions, setShowPositions] = useState(false);
+  const detail = useRef(null);
+  const savedTop = useRef(null);
+  useLayoutEffect(() => {
+    if (showPositions || savedTop.current === null) return;
+    const body = detail.current.closest(".s1-modal-body");
+    body.scrollTop = savedTop.current;
+    savedTop.current = null;
+    detail.current.querySelector(".s4-match-view-all")?.focus({ preventScroll: true });
+  }, [showPositions]);
   const [readState, setReadState] = useState(
     ["loading", "error", "restricted"].includes(view) ? view : "ready",
   );
@@ -117,16 +127,35 @@ export function ImportTaskDetail({
     }, 450);
   };
   const accessible = readState === "ready" && Boolean(task);
+  const summary = accessible && task.matching?.enabled && counts.all ? (
+    <BatchMatchingSummary
+      batchId={task.id}
+      matching={task.matching}
+      people={task.type === "候选人" ? importedPeople(task) : undefined}
+      positionItems={task.type === "岗位" ? importedPositions(task) : undefined}
+      writing={Boolean(counts.active)}
+      pending={counts.pending}
+      onChange={(next) => onMatchingChange(task, next)}
+      showAll={showPositions}
+      onViewAll={() => {
+        savedTop.current = detail.current.closest(".s1-modal-body").scrollTop;
+        setShowPositions(true);
+      }}
+    />
+  ) : null;
   return (
     <Modal
       open
       close={close}
       size="xl"
-      title={accessible ? task.name : "导入任务详情"}
-      description={accessible ? task.file : undefined}
-      footer={<Button onClick={close}>关闭</Button>}
+      title={showPositions ? "有匹配结果的岗位" : accessible ? task.name : "导入任务详情"}
+      description={accessible ? (showPositions ? task.name : task.file) : undefined}
+      footer={<>
+        {showPositions && <Button icon="chevronLeft" onClick={() => setShowPositions(false)}>返回导入详情</Button>}
+        <Button onClick={close}>关闭</Button>
+      </>}
     >
-      <div className="s4-import-task-detail">
+      <div className="s4-import-task-detail" ref={detail}>
         {readState === "loading" ? (
           <div className="s4-import-read-state" role="status">
             <span className="s1-spinner" />
@@ -157,7 +186,7 @@ export function ImportTaskDetail({
             title="找不到导入任务"
             description={`此任务不存在或已不可访问（${taskId}）。请返回导入记录选择其他任务。`}
           />
-        ) : (
+        ) : showPositions ? summary : (
           <>
             <p className="s4-import-prototype-note">
               【原型说明，正式实现不展示】本地虚构数据；刷新模拟进度，不上传文件或写入业务库。
@@ -219,19 +248,9 @@ export function ImportTaskDetail({
                     {counts.pending} · 已跳过 {counts.skipped}
                   </p>
                 </section>
-                {task.matching?.enabled && counts.all ? (
-                  <BatchMatchingSummary
-                    batchId={task.id}
-                    matching={task.matching}
-                    people={task.type === "候选人" ? importedPeople(task) : undefined}
-                    positionItems={task.type === "岗位" ? importedPositions(task) : undefined}
-                    writing={Boolean(counts.active)}
-                    pending={counts.pending}
-                    onChange={(next) => onMatchingChange(task, next)}
-                  />
-                ) : task.matching ? (
+                {summary || (task.matching ? (
                   <p className="s4-import-muted">这次导入没有选择人岗匹配，可以在候选人或岗位详情里单独匹配。</p>
-                ) : null}
+                ) : null)}
                 <div className="s4-import-items-toolbar">
                   <SearchField
                     value={query}

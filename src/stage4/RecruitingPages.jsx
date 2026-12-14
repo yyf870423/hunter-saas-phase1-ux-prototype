@@ -53,7 +53,7 @@ import {
 } from "./PositionInterviewMaterials";
 import { candidates as assetCandidates, positionDetail, positions } from "./data";
 import { matchingCatalog } from "./matching-catalog";
-import { RESULT_LIMIT } from "./prescreen-demo";
+import { batchPosition, RESULT_LIMIT } from "./prescreen-demo";
 import { useCreatedPositionMatching, useOnFinish, usePositionIncoming } from "./AutoMatching";
 import { useOpportunityAction } from "./OpportunityComponents";
 import { excludedIds, exclusionKey as matchExclusionKey, matchReturnKey } from "./auto-matching-demo";
@@ -3003,7 +3003,7 @@ export function PositionDetailPage() {
   const { positionId } = useParams();
   const state = useOpportunityState();
   const navigate = useNavigate();
-  const position = state.positions.find((item) => item.id === positionId && !item.deletedAt);
+  const position = state.positions.find((item) => item.id === positionId && !item.deletedAt) || batchPosition(positionId);
   if (!position) return <NotFoundState label="岗位" onBack={() => navigate("/positions")} />;
   return position.managed ? <CreatedPositionWorkspace key={position.id} position={position} /> : <LegacyPositionDetailPage />;
 }
@@ -3021,7 +3021,7 @@ function LegacyPositionDetailPage() {
   const aiPanel = params.get("panel") || "";
   const aiTimerRef = useRef(null);
   const lifecycle = useOpportunityState();
-  const item = lifecycle.positions.find((position) => position.id === positionId && !position.deletedAt);
+  const item = lifecycle.positions.find((position) => position.id === positionId && !position.deletedAt) || batchPosition(positionId);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const updateQuery = (changes) => {
     const next = new URLSearchParams(params);

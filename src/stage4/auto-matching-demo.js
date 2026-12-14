@@ -1,7 +1,7 @@
 import { candidates } from "./data.js";
 import { normalizeEducation, normalizeEducationMode } from "./education-policy.js";
 import { matchingCatalog } from "./matching-catalog.js";
-import { screenPerson } from "./prescreen-demo.js";
+import { batchPersonMatch, batchPosition, batchPositions, screenPerson } from "./prescreen-demo.js";
 
 // 自动匹配的虚构演示数据：岗位页、候选人页、导入详情都从这里取，同一个人在同一个岗位上分数、结论、理由一致。
 // 仅用于原型；正式产品使用同一套 AI 匹配结果。
@@ -23,7 +23,8 @@ export const positionsByLabel = (labels = []) =>
 
 // 匹配范围 → 岗位。写入时记录的是岗位名称，读取时换回岗位。
 export const matchingPositions = (matching) =>
-  matching?.scope === "selected" ? positionsByLabel(matching.positions) : openPositions;
+  matching?.manyPositions ? batchPositions :
+    matching?.scope === "selected" ? positionsByLabel(matching.positions) : openPositions;
 
 export const demoNewCandidate = {
   id: "demo-xuning",
@@ -81,9 +82,10 @@ const personKey = (person) => person.sampleOf || person.id;
 
 export function personMatch(person, position) {
   const key = personKey(person);
+  if (position.batchIndex != null && person.batchIndex != null) return batchPersonMatch(person, position);
   if (position.id === "position-vla") {
-    const known = screenPerson(key) || matchingCatalog.find((item) => item.id === key && Number.isFinite(item.score));
-    if (known) {
+    const known = screenPerson(key) || matchingCatalog.find((item) => item.id === key);
+    if (Number.isFinite(known?.score)) {
       const tier = known.score < 60 || known.roleGate === "拒绝" ? "不匹配" : known.roleGate === "有条件" ? "可考虑" : "匹配";
       return { position, score: known.score, tier, reason: known.reason };
     }
@@ -265,6 +267,7 @@ export function startCandidateMatch(candidateId, positionIds, fault = "") {
 
 /** 本次之前就有的结果：林昊有一条因资料变化而过期；其余库内候选人按入库时匹配过处理。 */
 function earlierMatches(candidate) {
+  if (candidate.batchIndex != null) return batchPositions.map(position => [position.id, false]);
   if (screenPerson(candidate.id)) return [["position-vla", false]];
   if (candidate.id === "candidate-linhao") return [["position-vla", false], ["position-platform", true]];
   if (candidates.some((person) => person.id === candidate.id)) return openPositions.map((position) => [position.id, false]);
@@ -276,7 +279,7 @@ export function candidateMatchState(candidate, now = Date.now()) {
   const run = readJson(runKey(candidate.id), null);
   const result = new Map();
   const put = (id, stale) => {
-    const position = openPositions.find((item) => item.id === id);
+    const position = openPositions.find((item) => item.id === id) || batchPosition(id);
     if (position) result.set(id, { ...currentMatch(candidate, position), stale });
   };
   earlierMatches(candidate).forEach(([id, stale]) => put(id, stale));
@@ -306,7 +309,7 @@ export function positionCatalog(position, people, progress, isNew = true) {
   const fresh = new Map(results.filter((item) => item.tier !== "不匹配" || item.markedFrom)
     .map((item) => [personKey(item.person), { ...item, ...(item.markedFrom ? personMatch(item.person, position) : {}) }]));
   const incoming = new Set(people.map(personKey));
-  const kept = matchingCatalog.filter((item) => !incoming.has(item.id));
+  const kept = position.batchIndex != null ? [] : matchingCatalog.filter((item) => !incoming.has(item.id));
   const added = [...fresh.entries()].map(([key, item]) => {
     const known = screenPerson(key) || matchingCatalog.find((entry) => entry.id === key);
     return {

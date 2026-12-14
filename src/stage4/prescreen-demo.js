@@ -24,19 +24,57 @@ function samplePerson(group, index, score) {
 const large = Array.from({ length: 120 }, (_, i) => samplePerson("large", i, 94 - Math.floor(i / 5)));
 const small = Array.from({ length: 40 }, (_, i) => samplePerson("small", i, i < 10 ? 69 - i : 48));
 const additions = Array.from({ length: 12 }, (_, i) => samplePerson("pool", i, 92 - i * 2));
-const people = new Map([...large, ...small, ...additions].map(person => [person.id, person]));
+// 仅这个导入示例使用 50 个在招岗位，不改变原来工作空间的岗位选项。
+const companies = ["星澜机器人", "拓界机器人", "灵跃科技", "穹顶智能", "沐风科技"];
+const roles = ["算法负责人", "技术总监", "研发经理", "机器人学习工程师", "感知算法专家",
+  "运动控制专家", "仿真工程师", "算法研究员", "具身智能研究员", "嵌入式工程师"];
+export const batchPositions = Array.from({ length: 50 }, (_, index) => ({
+  id: "position-screen-" + (index + 1),
+  name: roles[index % roles.length],
+  company: companies[(index + Math.floor(index / roles.length)) % companies.length],
+  status: "招聘中", location: "北京 / 上海", pipeline: [], batchIndex: index,
+}));
+export const batchPosition = id => batchPositions.find(job => job.id === id);
+export const batchPeople = Array.from({ length: 120 }, (_, index) => {
+  const number = String(index + 1).padStart(3, "0");
+  return {
+    id: "screen-team-" + number, name: "研发样本 " + number,
+    title: roles[index % roles.length], company: companies[index % companies.length],
+    education: "硕士", skills: ["机器人学习", "算法研发"], batchIndex: index,
+  };
+});
+
+// 汇总、岗位列表和本人详情都按同一对 ID 取结果。后 14 个岗位无人达标。
+export function batchPersonMatch(person, position) {
+  const index = position.batchIndex;
+  const rank = (person.batchIndex + index * 7) % batchPeople.length;
+  const [passed, conditional] = [[32, 15], [26, 12], [18, 8]][index] ??
+    (index < 36 ? [Math.floor((36 - index) / 2), 1 + (index % 7)] : [0, 0]);
+  if (rank >= passed + conditional) return { position, tier: "不匹配", score: 52 };
+  const strong = rank < passed;
+  return {
+    position, tier: strong ? "匹配" : "可考虑",
+    score: strong ? 94 - Math.floor(rank / 2) : 75 - (rank - passed),
+    reason: strong ? `有机器人算法研发和真机交付经验，与${position.name}的主要工作相符。`
+      : "机器人研发经历相关，项目职责和团队规模仍需核实。",
+  };
+}
+
+const people = new Map([...large, ...small, ...additions, ...batchPeople].map(person => [person.id, person]));
 export const screenPerson = id => people.get(id);
 export const importedMatches = [...large, ...small].filter(person => person.score >= 60);
 
 export const screenImports = [
   { id: "import-screen-small", name: "控制方向 · 40 份简历", people: small },
   { id: "import-screen-large", name: "算法方向 · 120 份简历", people: large },
-].map(({ id, name, people }) => ({
-  id, name, file: name + ".zip", type: "候选人", unit: "份文件",
+  { id: "import-screen-many", name: "研发方向 · 120 位候选人", people: batchPeople, many: true },
+].map(({ id, name, people, many }) => ({
+  id, name, file: name + (many ? ".xlsx" : ".zip"), type: "候选人", unit: many ? "行记录" : "份文件",
   time: "昨天 16:00", createdAt: "昨天 15:30", updatedAt: "昨天 16:00",
-  matching: { enabled: true, scope: "selected", positions: [SAMPLE_POSITION] },
-  items: people.map(person => ({
-    id: person.id, name: person.name, source: person.name + ".pdf",
+  matching: many ? { enabled: true, scope: "all", manyPositions: true }
+    : { enabled: true, scope: "selected", positions: [SAMPLE_POSITION] },
+  items: people.map((person, index) => ({
+    id: person.id, name: person.name, source: many ? "Sheet1 · 第 " + (index + 2) + " 行" : person.name + ".pdf",
     status: "created", stage: "处理结束", reason: "导入成功，已新建记录", updatedAt: "16:00",
     asset: { label: person.name, path: "/candidates/" + person.id },
   })),
