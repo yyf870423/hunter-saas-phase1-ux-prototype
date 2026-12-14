@@ -127,16 +127,21 @@ test("导入详情按岗位汇总，点查看只看这一批，可切换看全�
   const row = box.getByRole("listitem").filter({ hasText: "具身智能 VLA 算法负责人" });
   await expect(row).toContainText("匹配 9");
   await expect(row).toContainText("可考虑 4");
+  const popup = page.waitForEvent("popup");
   await row.getByRole("button").click();
-  await expect(page).toHaveURL(/position-vla\?tab=matching&batch=import-resumes/);
-  const list = page.locator(".s4-match-result-list > button");
-  await expect(page.getByText("共 13 位", { exact: true })).toBeVisible();
-  await expect(page.getByRole("tablist", { name: "匹配结果分类" }).getByRole("tab", { name: /^匹配/ })).toContainText("9");
-  await button(page, "看全部").click();
+  const result = await popup;
+  const checkResult = trackConsoleErrors(result);
+  await expect(result).toHaveURL(/position-vla\?tab=matching&batch=import-resumes/);
+  const list = result.locator(".s4-match-result-list > button");
+  await expect(result.getByText("共 13 位", { exact: true })).toBeVisible();
+  await expect(result.getByRole("tablist", { name: "匹配结果分类" }).getByRole("tab", { name: /^匹配/ })).toContainText("9");
+  await button(result, "看全部").click();
   await expect(list.first().getByText("新", { exact: true })).toBeVisible();
-  await button(page, "只看本次导入").click();
-  await expect(page.getByText("共 13 位", { exact: true })).toBeVisible();
-  await page.goBack(); await page.goBack(); await page.goBack();
+  await button(result, "只看本次导入").click();
+  await expect(result.getByText("共 13 位", { exact: true })).toBeVisible();
+  await checkResult();
+  await result.close();
+  await expect(page).toHaveURL(/data\/imports\?detail=import-resumes/);
   await expect(summary(page)).toBeVisible();
   await check();
 });
@@ -246,8 +251,13 @@ test("批量简历：先匹配已写入的人，确认身份后自动补充", as
   await button(page, "确认同一人并合并").click();
   await expect(summary(page)).toContainText("2 位候选人");
   await expect(summary(page).getByRole("listitem").filter({ hasText: "具身智能 VLA 算法负责人" })).toContainText("匹配 1", { timeout: 15_000 });
+  const popup = page.waitForEvent("popup");
   await summary(page).getByRole("button", { name: "查看具身智能 VLA 算法负责人的匹配结果" }).click();
-  await expect(page.locator(".s4-match-detail-head")).toContainText("林昊");
+  const result = await popup;
+  await expect(result.locator(".s4-match-overview")).toContainText("本次导入的匹配结果");
+  await expect(result.locator(".s4-match-detail-head")).toContainText("林昊");
+  await result.close();
+  await expect(summary(page)).toContainText("2 位候选人");
 });
 
 test("指定岗位导入：没有合适的岗位时说明一句", async ({ page }) => {

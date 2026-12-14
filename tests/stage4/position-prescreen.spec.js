@@ -12,47 +12,55 @@ const tab = (page, name) => page.getByRole("tablist", { name: "匹配结果分�
   .getByRole("tab", { name: new RegExp("^" + name) });
 
 const manyJobs = "#/data/imports?detail=import-screen-many";
-const showJobs = dialog => button(dialog, "查看全部 36 个有匹配结果的岗位");
+const jobList = page => summary(page).getByRole("list", { name: "有匹配结果的岗位" });
 
-test("多岗位按匹配人数预览前三，在原弹窗翻完 36 个岗位，查看对应批次", async ({ page }) => {
+async function viewMatch(page, button) {
+  const url = page.url();
+  const opened = page.waitForEvent("popup");
+  await button.click();
+  const result = await opened;
+  await expect(result).toHaveURL(/tab=matching&batch=/);
+  expect(await result.evaluate(() => window.opener === null)).toBe(true);
+  await expect(page).toHaveURL(url);
+  return result;
+}
+
+test("多岗位在原导入页下滚，最后一个岗位新窗口只显示本批", async ({ page }) => {
   const check = trackConsoleErrors(page);
   await page.goto(manyJobs);
-  const dialog = page.getByRole("dialog");
   await expect(summary(page)).toContainText("匹配全部 50 个招聘中岗位");
-  const preview = summary(page).getByRole("listitem");
-  await expect(preview).toHaveCount(3);
-  await expect(preview.first()).toContainText("匹配 32");
-  await expect(preview.first()).toContainText("可考虑 15");
-  const firstThree = await preview.allTextContents();
-  const original = await dialog.elementHandle();
-  await showJobs(dialog).click();
-  const items = dialog.getByRole("listitem");
-  await expect(dialog).toHaveCount(1);
-  await expect(dialog).toHaveAccessibleName("有匹配结果的岗位");
-  expect(await original.evaluate(el => el.isConnected)).toBe(true);
-  const positions = [];
-  for (const count of [10, 10, 10, 6]) {
-    if (positions.length) await button(dialog, "下一页").click();
-    await expect(items).toHaveCount(count);
-    await expect(dialog.locator(".s4-pagination-summary")).toContainText(
-      `第 ${positions.length + 1}–${positions.length + count} 条`);
-    if (!positions.length) expect((await items.allTextContents()).slice(0, 3)).toEqual(firstThree);
-    positions.push(...await items.evaluateAll(els => els.map(el => el.firstElementChild.textContent)));
-  }
+  await expect(summary(page).getByRole("button", { name: /查看全部/ })).toHaveCount(0);
+  await expect(summary(page).locator(".s4-pagination")).toHaveCount(0);
+  const jobs = jobList(page);
+  const items = jobs.getByRole("listitem");
+  await expect(items).toHaveCount(36);
+  await expect(items.first()).toContainText("匹配 32");
+  await expect(items.first()).toContainText("可考虑 15");
+  const positions = await items.evaluateAll(els => els.map(el => el.firstElementChild.textContent));
   expect(new Set(positions).size).toBe(36);
-  await expect(button(dialog, "下一页")).toBeDisabled();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
   const last = items.last();
+  await expect(last).not.toBeInViewport();
+  await jobs.hover();
+  await page.mouse.wheel(0, 3000);
+  await expect(last).toBeInViewport({ ratio: 0.99 });
   const role = await last.locator("b").innerText();
   const company = await last.locator("small").first().innerText();
   const counts = await last.locator(".s4-batch-matching-counts").innerText();
   const total = counts.match(/\d+/g).reduce((sum, v) => sum + Number(v), 0);
-  await last.getByRole("button").click();
-  await expect(page).toHaveURL(/tab=matching&batch=import-screen-many/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(role);
-  await expect(page.locator(".s4-detail-page").first()).toContainText(company);
-  await expect(header(page)).toContainText("本次导入的匹配结果");
-  await expect(header(page)).toContainText(`${total} 位候选人可供查看`);
-  await expect(detail(page)).toContainText("研发样本");
+  const top = await jobs.evaluate(el => el.scrollTop);
+  const result = await viewMatch(page, last.getByRole("button"));
+  const checkResult = trackConsoleErrors(result);
+  await expect(result).toHaveURL(/tab=matching&batch=import-screen-many/);
+  await expect(result.getByRole("heading", { level: 1 })).toHaveText(role);
+  await expect(result.locator(".s4-detail-page").first()).toContainText(company);
+  await expect(header(result)).toContainText("本次导入的匹配结果");
+  await expect(header(result)).toContainText(`${total} 位候选人可供查看`);
+  await expect(detail(result)).toContainText("研发样本");
+  await checkResult();
+  await result.close();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  expect(await jobs.evaluate(el => el.scrollTop)).toBe(top);
   await check();
 });
 
@@ -77,12 +85,10 @@ for (const width of [1440, 1180, 390]) test(width + "px：多岗位搜索、限�
   const expand = dialog.getByRole("button", { name: /研发样本 011的明细/ });
   await expand.click();
   await expect(expand).toHaveAttribute("aria-expanded", "true");
-  const savedTop = await body.evaluate(el => { el.scrollTop = 210; return el.scrollTop; });
-  expect(savedTop).toBeGreaterThan(0);
-  await showJobs(dialog).click();
+  const jobs = jobList(page);
+  await jobs.scrollIntoViewIfNeeded();
   const search = dialog.getByPlaceholder("搜索岗位名称或公司名称");
   await expect(search).toBeVisible();
-  const top = (await search.boundingBox()).y;
   expect((await dialog.boundingBox()).height).toBeLessThanOrEqual(
     (width === 390 ? height * 0.92 : Math.min(800, height * 0.82)) + 1);
   const geometry = () => dialog.evaluate(el => {
@@ -91,44 +97,51 @@ for (const width of [1440, 1180, 390]) test(width + "px：多岗位搜索、限�
       head: el.querySelector("header").getBoundingClientRect().top,
       footer: el.querySelector("footer").getBoundingClientRect().bottom,
       overflow: body.scrollWidth - body.clientWidth,
-      listOverflow: getComputedStyle(body.querySelector("ul")).overflowY,
+      outerScroll: body.scrollTop,
     };
   });
   const before = await geometry();
   expect(before.overflow).toBe(0);
-  expect(before.listOverflow).toBe("visible");
-  await body.evaluate(el => { el.scrollTop = el.scrollHeight; });
-  expect(await body.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await jobs.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  expect(await jobs.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
   expect(await geometry()).toEqual(before);
-  await button(dialog, "下一页").click();
-  await expect(search).toBeInViewport();
   await search.fill("星澜机器人");
-  const rows = dialog.getByRole("listitem");
+  const rows = jobs.getByRole("listitem");
   await expect(rows.first()).toBeVisible();
   expect((await rows.allTextContents()).every(value => value.includes("星澜机器人"))).toBe(true);
+  expect(await jobs.evaluate(el => el.scrollTop)).toBe(0);
   await search.fill("研发经理");
   await expect(rows).toHaveCount(4);
   await search.fill("不存在的名称");
   await expect(dialog.getByText("没有找到相关岗位")).toBeVisible();
-  expect((await search.boundingBox()).y).toBeCloseTo(top, 0);
-  await button(dialog, "清空搜索").click();
-  await expect(rows).toHaveCount(10);
+  await button(summary(page), "清空搜索").click();
+  await expect(rows).toHaveCount(36);
   await expectNoHorizontalOverflow(page);
-  await button(dialog, "返回导入详情").click();
+  await search.fill("工程师");
+  await jobs.scrollIntoViewIfNeeded();
+  const offset = await jobs.evaluate(el => { el.scrollTop = el.scrollHeight; return el.scrollTop; });
+  expect(offset).toBeGreaterThan(0);
+  const savedTop = await body.evaluate(el => el.scrollTop);
+  const result = await viewMatch(page, rows.last().getByRole("button"));
+  await expect(header(result)).toContainText("本次导入的匹配结果");
+  await result.close();
+  await expect(search).toHaveValue("工程师");
+  expect(await jobs.evaluate(el => el.scrollTop)).toBe(offset);
   await expect(imported).toHaveValue("研发样本");
   await expect(success).toHaveAttribute("aria-selected", "true");
   await expect(expand).toHaveAttribute("aria-expanded", "true");
   expect(await body.evaluate(el => el.scrollTop)).toBe(savedTop);
-  await expect(showJobs(dialog)).toBeFocused();
+  await expect(dialog).toHaveCount(1);
   await check();
 });
 
-test("本批达标者全部在总榜外，切换、搜索与翻页不改变两种范围", async ({ page }) => {
-  const check = trackConsoleErrors(page);
-  await page.goto("#/data/imports?detail=import-screen-small");
-  await expect(summary(page)).toContainText("40 位候选人");
-  await expect(summary(page)).toContainText("可考虑 10");
-  await summary(page).getByRole("listitem").getByRole("button").click();
+test("本批达标者全部在总榜外，切换、搜索与翻页不改变两种范围", async ({ page: original }) => {
+  const check = trackConsoleErrors(original);
+  await original.goto("#/data/imports?detail=import-screen-small");
+  await expect(summary(original)).toContainText("40 位候选人");
+  await expect(summary(original)).toContainText("可考虑 10");
+  const page = await viewMatch(original, jobList(original).getByRole("button"));
+  const checkResult = trackConsoleErrors(page);
   await expect(list(page).locator("button")).toHaveCount(10);
   await expect(detail(page)).toHaveText("控制样本 001");
   await expect(tab(page, "可考虑")).toContainText("10");
@@ -145,15 +158,16 @@ test("本批达标者全部在总榜外，切换、搜索与翻页不改变两�
   await button(page, "只看本次导入").click();
   await expect(detail(page)).toHaveText("控制样本 001");
   await expect(list(page).locator("button")).toHaveCount(10);
+  await checkResult();
   await check();
 });
 
-test("本批 120 人达标，仅前 100 可查；标记与恢复按排名递补", async ({ page }) => {
-  await page.goto("#/data/imports?detail=import-screen-large");
-  await expect(summary(page)).toContainText("共 120 位符合要求，展示前 100 位");
-  await expect(summary(page)).toContainText("匹配 95");
-  await expect(summary(page)).toContainText("可考虑 25");
-  await summary(page).getByRole("listitem").getByRole("button").click();
+test("本批 120 人达标，仅前 100 可查；标记与恢复按排名递补", async ({ page: original }) => {
+  await original.goto("#/data/imports?detail=import-screen-large");
+  await expect(summary(original)).toContainText("共 120 位符合要求，展示前 100 位");
+  await expect(summary(original)).toContainText("匹配 95");
+  await expect(summary(original)).toContainText("可考虑 25");
+  const page = await viewMatch(original, jobList(original).getByRole("button"));
   await expect(header(page)).toContainText("120 位符合要求");
   await button(page, "查看匹配过程").click();
   const dialog = page.getByRole("dialog");
@@ -165,6 +179,7 @@ test("本批 120 人达标，仅前 100 可查；标记与恢复按排名递补"
   await expect(detail(page)).toHaveText("算法样本 001");
   await button(page, "不合适").click();
   await expect(header(page)).toContainText("119 位符合要求");
+  await expect(summary(original)).toContainText("共 119 位符合要求");
   await expect(tab(page, "全部结果")).toContainText("100");
   const search = page.getByPlaceholder("搜索姓名、公司或职位");
   await search.fill("101");
@@ -173,6 +188,7 @@ test("本批 120 人达标，仅前 100 可查；标记与恢复按排名递补"
   await tab(page, "不合适").click();
   await expect(detail(page)).toHaveText("算法样本 001");
   await button(page, "恢复到结果").click();
+  await expect(summary(original)).toContainText("共 120 位符合要求");
   await expect(header(page)).toContainText("120 位符合要求");
   await search.fill("101");
   await expect(list(page).locator("button")).toHaveCount(0);

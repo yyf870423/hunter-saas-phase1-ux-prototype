@@ -59,26 +59,15 @@
 .s4-batch-matching li > button {
   flex: 0 0 56px;
 }
-.s4-batch-matching .s4-match-view-all {
-  display: inline-flex;
-  align-items: center;
-  justify-self: center;
-  gap: 4px;
-  min-height: 28px;
+.s4-batch-matching .s4-match-scroll-list {
+  max-height: min(28dvh, 240px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-right: 6px;
 }
-/* 复用弹窗已有的高度上限，筛选后搜索框和底栏不随条目数量移动。 */
-.s1-modal:has(.s4-batch-matching.is-directory) {
-  height: 100dvh;
-}
-.s1-modal-body:has(.s4-batch-matching.is-directory) {
-  flex: 1;
-  overscroll-behavior-y: contain;
-}
-.s4-batch-matching.is-directory {
-  padding: 0;
-  border: 0;
-  background: none;
-  grid-template-columns: minmax(0, 1fr);
+.s4-batch-matching .s4-match-scroll-list:focus-visible {
+  outline: 2px solid var(--s1-accent);
+  outline-offset: 2px;
 }
 .s4-match-directory-search {
   display: flex;
@@ -97,8 +86,8 @@
   white-space: nowrap;
 }
 @media (max-width: 760px) {
-  .s1-modal:has(.s4-batch-matching.is-directory) {
-    max-height: 92dvh;
+  .s4-batch-matching .s4-match-scroll-list {
+    max-height: min(32dvh, 264px);
   }
 }
 @media (max-width: 600px) {

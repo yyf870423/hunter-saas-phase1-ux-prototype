@@ -117,8 +117,15 @@ test("导入表格后，本页直接列出各岗位合适人数，查看只看�
   await expect(summary.getByRole("button", { name: /^查看.*的匹配结果$/ }).first()).toBeVisible();
   await expect(summary).toContainText("6 位候选人");
   await page.screenshot({ path: info.outputPath("summary.png"), fullPage: true });
+  const popup = page.waitForEvent("popup");
   await summary.getByRole("button", { name: /^查看.*的匹配结果$/ }).first().click();
-  await expect(page).toHaveURL(/positions\/.*tab=matching&batch=import-local-/);
+  const result = await popup;
+  await expect(result).toHaveURL(/positions\/.*tab=matching&batch=import-local-/);
+  await expect(result.locator(".s4-match-overview")).toContainText("本次导入的匹配结果");
+  await result.reload();
+  await expect(result.locator(".s4-match-overview")).toContainText("本次导入的匹配结果");
+  await result.close();
+  await expect(summary).toContainText("6 位候选人");
 });
 
 test("不选人岗匹配时，导入后不显示岗位匹配", async ({ page }) => {

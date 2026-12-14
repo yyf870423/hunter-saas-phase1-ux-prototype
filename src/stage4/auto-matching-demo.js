@@ -249,6 +249,31 @@ const personStoreKey = "hunter-prototype-created-candidates";
 const readJson = (key, fallback) => {
   try { return JSON.parse(sessionStorage.getItem(key) || "null") ?? fallback; } catch { return fallback; }
 };
+
+// 原型的临时表格任务只在内存中。新窗口只需本批的虚构匹配输入，不传文件或把人选写进 URL。
+const batchViewKey = "hunter-prototype-batch-view";
+export function openBatchView(positionId, batchId, people, matching) {
+  const url = new URL(import.meta.env.BASE_URL, window.location.href);
+  url.hash = `/positions/${encodeURIComponent(positionId)}?tab=matching&batch=${encodeURIComponent(batchId)}`;
+  const target = window.open("", "_blank");
+  if (!target) return false;
+  target.opener = null;
+  try {
+    target.sessionStorage.removeItem(matchReturnKey(positionId));
+    target.sessionStorage.setItem(batchViewKey, JSON.stringify({ positionId, batchId, people, matching }));
+    target.location.replace(url.href);
+    return true;
+  } catch {
+    target.close();
+    return false;
+  }
+}
+
+export function readBatchView(positionId, batchId) {
+  const view = readJson(batchViewKey, null);
+  return view?.positionId === positionId && view.batchId === batchId ? view : null;
+}
+
 export function rememberCandidate(person) {
   sessionStorage.setItem(personStoreKey, JSON.stringify({ ...readJson(personStoreKey, {}), [person.id]: person }));
 }
