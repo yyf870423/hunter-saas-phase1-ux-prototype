@@ -7,6 +7,12 @@ export const attachmentOptions = {
   append: true,
 };
 
+export const interviewAttachmentOptions = {
+  ...attachmentOptions,
+  accept: "DOCX、PDF",
+  fileTypes: ".docx,.pdf",
+};
+
 export function attachmentProblem(file) {
   if (!/\.(pdf|docx?|txt|png|jpe?g|xlsx?)$/i.test(file.name)) {
     return `不支持“${file.name}”的格式，请移除后重新选择。`;

@@ -14,7 +14,7 @@ const initialRecords = [
     source: "候选人推进记录 · 面试后回访",
     status: "仍适用",
     included: true,
-    files: ["林昊-技术二面回访.md"],
+    files: ["技术二面回访.docx"],
   },
   {
     id: "record-2",

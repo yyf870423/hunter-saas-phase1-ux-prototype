@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { AttachmentFiles } from "./AttachmentFiles";
 import { InterviewGuide } from "./InterviewGuide";
 import { sampleGuides, sampleRecords } from "./interview-guide-demo";
-import { attachmentOptions, forgetFiles, keepFiles } from "./attachment-demo";
+import { forgetFiles, interviewAttachmentOptions, keepFiles } from "./attachment-demo";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { SearchField } from "../stage1/ui";
@@ -221,10 +221,20 @@ function InterviewWorkspace({ position, storageKey, scenario }) {
     setActiveRecord(item);
   }
 
+  function selectFiles(files) {
+    const allowed = interviewAttachmentOptions.fileTypes.split(",");
+    if (files.some(file => !allowed.some(ext => file.name.toLowerCase().endsWith(ext)))) {
+      setFileError("面试资料仅支持 DOCX 和 PDF 文件。");
+      return;
+    }
+    setFileError("");
+    if (existing) return attach(files);
+    setRecordDraft(current => ({ ...current, files }));
+  }
+
   async function attach(files) {
     if (!files.length || !existing || saving || readOnly) return;
     setSaving(true);
-    setFileError("");
     try {
       await keepFiles(files, added => replaceFiles([...existing.files, ...added]));
       notify("附件已保存", "success");
@@ -561,11 +571,8 @@ function InterviewWorkspace({ position, storageKey, scenario }) {
                 replaceFiles(existing.files.filter(f => f !== file));
                 await forgetFiles([file]);
               }} />}
-            <FileDrop {...attachmentOptions} multiple files={recordDraft.files} disabled={saving}
-              error={fileError} onFiles={existing ? attach : files => {
-                setRecordDraft(current => ({ ...current, files }));
-                setFileError("");
-              }} />
+            <FileDrop {...interviewAttachmentOptions} multiple files={recordDraft.files} disabled={saving}
+              error={fileError} onFiles={selectFiles} />
             <small className="s4-prototype-note">【原型说明，正式实现不展示】仅在浏览器本地演示，请使用虚构资料。</small>
           </FormField>
         </div>

@@ -63,7 +63,7 @@ for (const width of [1440, 871]) {
     await expect(form.getByRole("textbox", { name: "信息来源" })).toHaveValue(
       "候选人推进记录 · 面试后回访",
     );
-    await expect(form).toContainText("林昊-技术二面回访.md");
+    await expect(form).toContainText("技术二面回访.docx");
     await expectNoHorizontalOverflow(page);
     await page.screenshot({
       path: `${output}/editor-prefilled-${width}.png`,
@@ -93,7 +93,7 @@ for (const width of [1440, 871]) {
     await expect(detail(page)).toContainText("陈楚宁");
     await expect(detail(page)).toContainText("谈薪 · 2026-08-29");
     await expect(detail(page)).toContainText("仍适用");
-    await expect(detail(page)).toContainText("林昊-技术二面回访.md");
+    await expect(detail(page)).toContainText("技术二面回访.docx");
     await expect(recordButtons(page)).toHaveCount(8);
     await page.screenshot({
       path: `${output}/saved-drawer-${width}.png`,
