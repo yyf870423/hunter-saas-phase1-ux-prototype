@@ -1623,12 +1623,15 @@ export function FileDrop({
   error,
   maxFiles,
   sizeLabel = "50 MB",
+  fileTypes,
+  append = false,
   disabled = false,
 }) {
   const inputRef = useRef(null);
   const [limitError, setLimitError] = useState("");
   // 产品决策 2026-11-22：候选人批量导入单次最多 100 份；超出时提示分批，不静默丢弃。
-  const takeFiles = (next) => {
+  const takeFiles = (incoming) => {
+    const next = append ? [...files, ...incoming] : incoming;
     if (disabled) return;
     if (maxFiles && next.length > maxFiles) {
       setLimitError(`单次最多上传 ${maxFiles} 份，本次选择了 ${next.length} 份，请分批上传。`);
@@ -1658,13 +1661,14 @@ export function FileDrop({
         </i>
         <b>选择文件或拖到这里</b>
         <span>
-          支持 {accept}，单个文件不超过 {sizeLabel}
+          支持 {accept}{sizeLabel ? `，单个文件不超过 ${sizeLabel}` : ""}
           {maxFiles ? `，单次最多 ${maxFiles} 份` : ""}
         </span>
       </button>
       <input
         ref={inputRef}
         type="file"
+        accept={fileTypes}
         multiple={multiple}
         hidden
         disabled={disabled}

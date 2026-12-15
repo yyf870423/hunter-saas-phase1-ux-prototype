@@ -73,6 +73,7 @@ import {
 import { AssetRelatedTasks } from "./AssetRelatedTasks";
 import { candidateAiHistoryVisible, candidateRelationEvidenceVisible, isAssetDetailTabVisible } from "./asset-detail-visibility";
 import { openFilePreview } from "./file-preview";
+import { CandidateOtherFiles } from "./AttachmentFiles";
 
 const candidateTabs = [
   { value: "profile", label: "候选人资料" },
@@ -1350,7 +1351,6 @@ function FilesTab({ candidate }) {
   const notify = useToast();
   // 产品决策 2026-11-22：简历和其他文件的“预览”在新标签页打开。
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [otherUploadOpen, setOtherUploadOpen] = useState(false);
   const [changesOpen, setChangesOpen] = useState(false);
   const [uploadFiles, setUploadFiles] = useState([]);
   const [uploadBusy, setUploadBusy] = useState(false);
@@ -1424,44 +1424,7 @@ function FilesTab({ candidate }) {
           )}
         </div>
       </FieldGroup>
-      <FieldGroup
-        title="其他文件"
-        description="作品集、证明、推荐材料和沟通附件与简历版本分开。"
-        action={
-          <Button size="sm" icon="plus" onClick={() => setOtherUploadOpen(true)}>
-            添加文件
-          </Button>
-        }
-      >
-        <div className="s4-file-list">
-          {candidate.files.map(([name, type, time, size]) => (
-            <article key={name}>
-              <i>
-                <Icon name="file" />
-              </i>
-              <span>
-                <b>{name}</b>
-                <small>
-                  {type} · {time} · {size}
-                </small>
-              </span>
-              <StatusBadge tone="neutral">已保存</StatusBadge>
-              <div>
-                <button type="button" onClick={() => openFilePreview({ name, type, source: `${candidate.name} · 其他文件` })}>
-                  预览
-                </button>
-                <button
-                  type="button"
-                  className="is-danger"
-                  onClick={() => notify(`“${name}”已移至回收站`)}
-                >
-                  删除
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
-      </FieldGroup>
+      <CandidateOtherFiles key={candidate.id} candidate={candidate} />
       <Modal
         open={uploadOpen}
         close={() => setUploadOpen(false)}
@@ -1484,29 +1447,6 @@ function FilesTab({ candidate }) {
       >
         <p className="s4-prototype-note">【原型说明，正式实现不展示】所选文件只在本机保存，使用虚构解析结果演示审核；不会实际调用模型。</p>
         <FileDrop files={uploadFiles} onFiles={(files) => { setUploadFiles(files); setUploadError(""); }} multiple={false} accept="PDF、DOCX" sizeLabel="20MB" disabled={uploadBusy} error={uploadError} />
-      </Modal>
-      <Modal
-        open={otherUploadOpen}
-        close={() => setOtherUploadOpen(false)}
-        size="lg"
-        title="上传候选人文件"
-        description="系统会先判断文件类型，再决定是否进入简历解析"
-        footer={
-          <>
-            <Button onClick={() => setOtherUploadOpen(false)}>取消</Button>
-            <Button
-              tone="primary"
-              onClick={() => {
-                setOtherUploadOpen(false);
-                notify("文件已上传，正在解析并比较变化", "info");
-              }}
-            >
-              上传并处理
-            </Button>
-          </>
-        }
-      >
-        <FileDrop files={[]} onFiles={() => {}} accept="PDF、DOCX、PNG、JPG" />
       </Modal>
       <Modal
         open={changesOpen}

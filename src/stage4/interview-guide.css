@@ -1,0 +1,57 @@
+.ax-guide-info, .ax-editor, .ax-origin {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.ax-guide-info .s4-interview-guide-outline { margin-top: 0; }
+.ax-guide-info .s4-interview-guide-file :is(b, small) { white-space: normal; overflow-wrap: anywhere; }
+
+.ax-guide-tools {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+.ax-guide-tools > :last-child { margin-left: auto; }
+
+.ax-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 292px;
+  gap: 22px;
+  height: min(560px, 82dvh - 208px);
+}
+.ax-reading, .ax-editor {
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ax-reading { background: var(--s1-surface); border: 1px solid var(--s1-line); border-radius: 6px; }
+.ax-paper.s4-interview-guide-document {
+  padding: 28px 32px 36px;
+  border: 0;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+.ax-paper.s4-interview-guide-document > header { padding: 0 0 18px; }
+.ax-paper.s4-interview-guide-document h2 { font-size: 20px; line-height: 1.5; margin: 0; }
+.ax-paper.s4-interview-guide-document section { margin-top: 20px; }
+.ax-paper.s4-interview-guide-document li { line-height: 1.8; }
+.ax-editor { padding: 2px; }
+.ax-origin { gap: 4px; padding-bottom: 16px; border-bottom: 1px solid var(--s1-line); }
+.ax-editor > span, .ax-origin span, .ax-origin b { color: var(--s1-muted); font-size: 12px; }
+.ax-editor .s4-prototype-note, .ax-guide-info .s4-prototype-note { margin: 0; font-size: 12px; color: var(--s1-muted); }
+.ax-editor .s4-select { width: 100%; }
+
+@media (max-width: 820px), (max-height: 520px) {
+  .ax-review { display: flex; flex-direction: column; height: auto; gap: 14px; }
+  .ax-reading, .ax-editor { overflow: visible; }
+  .ax-paper.s4-interview-guide-document { padding: 20px 16px; }
+  .ax-editor { display: contents; }
+  .ax-editor > .s4-form-field:first-child, .ax-origin { order: -1; }
+  .ax-origin { padding: 0; border: none; }
+}

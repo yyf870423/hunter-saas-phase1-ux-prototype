@@ -1,0 +1,8 @@
+.ax-files > article > span { min-width: 0; }
+.ax-files > article > span > b, .ax-files > article > span > small { overflow-wrap: anywhere; white-space: normal; }
+.ax-files.is-compact > article { grid-template-columns: auto minmax(0, 1fr) auto; }
+.ax-files button:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 640px) {
+  .ax-files.s4-file-list > article { grid-template-columns: auto minmax(0, 1fr); }
+  .ax-files.s4-file-list > article > div, .ax-files.s4-file-list > article > .s1-status { grid-column: 2; justify-self: start; }
+}

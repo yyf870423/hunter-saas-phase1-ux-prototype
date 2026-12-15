@@ -77,7 +77,8 @@ test("岗位沟通记录直接整理为面试指南并保留历史版本", async
   ).toBeVisible();
   await page.getByRole("button", { name: "整理与更新" }).click();
   const setup = page.getByRole("dialog", { name: "整理面试指南" });
-  await expect(setup).toContainText("直接生成最新版本");
+  await expect(setup).toContainText("岗位 JD · 6 条沟通记录 · 2 份附件");
+  await expect(setup.getByRole("textbox", { name: /整理要求/ })).toHaveValue("");
   await setup.getByRole("button", { name: "开始整理" }).click();
   await expect(page.getByText("正在整理面试指南 v4")).toBeVisible();
   await expect(page.getByText("面试指南已更新为 v4")).toBeVisible({

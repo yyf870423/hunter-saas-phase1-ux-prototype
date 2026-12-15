@@ -139,9 +139,10 @@ for (const width of [1440, 871]) {
   });
 }
 
-test("空白内容不能保存，修正输入后保留原记录数量", async ({ page }) => {
+test("没有附件时空白内容不能保存，修正输入后保留原记录数量", async ({ page }) => {
   await page.goto(route);
-  await recordButtons(page).first().click();
+  await recordButtons(page).nth(1).click();
+  await expect(detail(page).locator(".ax-files")).toHaveCount(0);
   const original = await detail(page).locator("section p").textContent();
   await detail(page).getByRole("button", { name: "编辑", exact: true }).click();
   await editor(page).locator("textarea").fill("   ");
@@ -160,7 +161,7 @@ test("空白内容不能保存，修正输入后保留原记录数量", async ({
   await expect(recordButtons(page)).toHaveCount(8);
 });
 
-test("编辑不同记录不串草稿，附件、待核实和失效状态不被默认值覆盖", async ({
+test("编辑不同记录不串草稿，附件和两种有效状态不被默认值覆盖", async ({
   page,
 }) => {
   await page.goto(route);

@@ -35,7 +35,9 @@ for (const width of [1440, 871, 390]) {
     await expectNoHorizontalOverflow(page);
     await page.getByRole("button", { name: "一面", exact: true }).click();
     await status.click();
-    await page.getByRole("button", { name: "待核实", exact: true }).click();
+    const options = page.locator(".s4-select-panel");
+    await expect(options.getByRole("button")).toHaveText(["仍适用", "已失效"]);
+    await options.getByRole("button", { name: "已失效", exact: true }).click();
     await measure();
     const clear = toolbar.getByRole("button", { name: "清空筛选", exact: true });
     const c = await clear.boundingBox(), v = await status.boundingBox();
@@ -52,6 +54,8 @@ for (const width of [1440, 871, 390]) {
     await expect(round).toHaveText("流程阶段");
     await expect(status).toHaveText("有效状态");
     await expect(records).toHaveCount(8);
+    await expect(records.filter({ hasText: "待核实" })).toHaveCount(0);
+    await expect(page.locator(".s4-interview-summary dd")).toHaveText(["6", "2", "3"]);
     await toolbar.getByRole("textbox").fill("数据质量");
     await expect(records).toHaveCount(1);
     await expect(records.first()).toContainText("新增机器人数据质量追问");
