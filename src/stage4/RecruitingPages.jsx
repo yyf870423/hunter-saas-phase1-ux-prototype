@@ -51,7 +51,8 @@ import { matchingCatalog } from "./matching-catalog";
 import { batchPosition, RESULT_LIMIT } from "./prescreen-demo";
 import { useCreatedPositionMatching, useOnFinish, usePositionIncoming } from "./AutoMatching";
 import { useOpportunityAction } from "./OpportunityComponents";
-import { excludedIds, exclusionKey as matchExclusionKey, matchReturnKey } from "./auto-matching-demo";
+import { candidateMatchState, excludedIds, exclusionKey as matchExclusionKey, matchReturnKey } from "./auto-matching-demo";
+import { gridCandidateId, isGridPosition } from "./match-grid-demo";
 import { AssetRelatedTasks } from "./AssetRelatedTasks";
 import { isAssetDetailTabVisible } from "./asset-detail-visibility";
 import { runOpportunityCommand, useOpportunityState, getOpportunityPermission } from "./opportunity-store";
@@ -1597,20 +1598,25 @@ function CandidatePipeline({ position }) {
   }).filter((record) => record.person);
   // Positions with seeded relations (具身智能 VLA 算法负责人) show only what the store holds, so the board,
   // the candidate list and the candidate page agree; other prototype positions keep the sample board.
-  const seeded = hasSeededPipeline(position?.id);
+  const seeded = hasSeededPipeline(position?.id) || isGridPosition(position?.id);
   const cardFor = (record) => {
     const relation = seedRelation(record.candidateId, position?.id);
     const move = lastMove(record);
+    // 多岗位示例的同一个人在不同岗位得分不同，初始推进和刚加入储备都读当前人岗。
+    const person = { ...record.person, id: record.id, title: record.person.title || record.person.role };
+    if (isGridPosition(position.id) && record.candidateId === gridCandidateId) {
+      person.score = candidateMatchState(record.person).items.find(item => item.position.id === position.id)?.score ?? null;
+    }
     if (relation || move) {
       return {
         ...(legacyPipelineCandidateSeed[record.id] || {}),
-        ...record.person, id: record.id, title: record.person.title || record.person.role,
+        ...person,
         note: move ? move.note || `从${stageNameById[move.from] || "上一阶段"}移入` : relation.note,
         stageDays: move ? 0 : relation.stageDays, enteredAt: move ? undefined : relation.enteredAt,
         history: record.history, candidateId: record.candidateId,
       };
     }
-    return { ...record.person, id: record.id, title: record.person.title || record.person.role, enteredAt: "本轮审核", note: record.person.risk || "待联系核实" };
+    return { ...person, enteredAt: "本轮审核", note: record.person.risk || "待联系核实" };
   };
   const pipelineCandidateSeed = { ...legacyPipelineCandidateSeed, ...Object.fromEntries(incoming.map((record) => [record.id, cardFor(record)])) };
   const configuredStages = position?.stages?.map((stage) => {
@@ -2314,7 +2320,7 @@ const resultOrder = (a, b) => b.score - a.score ||
   a.id.localeCompare(b.id);
 
 /** created：用户新建的岗位；不传时是原型自带的示例岗位。 */
-export function MatchingResults({ created, reportPosition, positionTitle = created?.name }) {
+export function MatchingResults({ created, reportPosition, positionTitle = created?.name, progressPosition = created }) {
   const { positionId } = useParams();
   const navigate = useNavigate();
   const notify = useToast();
@@ -2367,8 +2373,8 @@ export function MatchingResults({ created, reportPosition, positionTitle = creat
         .map((item) => [item.id, item.pipelineStage]),
     ),
   );
-  const pipelineStages = created
-    ? Object.fromEntries(created.pipeline.map((item) => [item.candidateId, created.stages.find((stage) => stage.id === item.stage)?.name || "储备"]))
+  const pipelineStages = progressPosition
+    ? Object.fromEntries(progressPosition.pipeline.map((item) => [item.candidateId, progressPosition.stages.find((stage) => stage.id === item.stage)?.name || "储备"]))
     : sampleStages;
   const [runOpen, setRunOpen] = useState(startedAfterCreate);
   // 先选批次再排榜。未入榜的达标结果仍可从本人详情进入，不占推荐名额。
@@ -2735,9 +2741,9 @@ export function MatchingResults({ created, reportPosition, positionTitle = creat
                       current.roleGate === "拒绝" || current.score === null || readOnly || action.busy
                     }
                     onClick={() => {
-                      if (created) {
+                      if (progressPosition) {
                         const person = current;
-                        action.run("pipeline.add", { positionId: created.id, candidateIds: [person.id] }, {}, () => notify(`${person.name} 已加入岗位储备`));
+                        action.run("pipeline.add", { positionId: progressPosition.id, candidateIds: [person.id] }, {}, () => notify(`${person.name} 已加入岗位储备`));
                         return;
                       }
                       setPipelineStages((stages) => ({
@@ -3136,7 +3142,8 @@ function LegacyPositionDetailPage() {
         />
       ) : null}
       {tab === "pipeline" ? <CandidatePipeline position={item} /> : null}
-      {tab === "matching" ? <MatchingResults key={positionId} positionTitle={detail.name} /> : null}
+      {tab === "matching" ? <MatchingResults key={positionId} positionTitle={detail.name}
+        progressPosition={isGridPosition(positionId) ? item : undefined} /> : null}
       {tab === "talent-map" ? <PositionTalentMap position={item} /> : null}
       {tab === "interview" ? <PositionInterviewMaterials key={positionId} position={item} /> : null}
       {tab === "work" ? (

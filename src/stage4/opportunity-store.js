@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { candidates } from "./data.js";
+import { matchGridExample } from "./match-grid-demo.js";
 import { sourcingCandidates } from "../stage2/recruiting-review-data.js";
 import { getCompanyContactSnapshot } from "./company-contact-store.js";
 import { CREATED_MATCH_MS, createdPositionMatches } from "./auto-matching-demo.js";
@@ -7,7 +8,7 @@ import { applyOpportunityCommand, OpportunityError, opportunityNow } from "./opp
 import { createOpportunitySeed } from "./opportunity-seed.js";
 import { hasSeededPipeline, seedPipeline } from "./pipeline-relations.js";
 
-const key = "hunter-opportunity-lifecycle-v1";
+const key = matchGridExample ? "hunter-opportunity-match-grid-v1" : "hunter-opportunity-lifecycle-v1";
 const listeners = new Set();
 let state = createOpportunitySeed();
 let loadError = "";

@@ -1,3 +1,5 @@
+import { gridPositions, gridRelations } from "./match-grid-demo.js";
+
 // 地点选择结构（与产品候选人城市选择 CitySelector 同一结构：国内按省级、国外按国家分组，下级是城市）。
 // 原型只放常用城市；正式实现读取城市目录接口。
 export const locationTree = [
@@ -451,6 +453,7 @@ export const candidatePositionRelations = [
     note: "候选人暂不考虑外部机会",
     enteredAt: "8 月 17 日",
   },
+  ...gridRelations,
 ];
 
 // Members of the “重点候选人” folder in this sample (the folder holds 36 people in total).
@@ -674,6 +677,7 @@ export const positions = [
     failed: 30,
     updatedAt: "08-12",
   },
+  ...gridPositions,
 ];
 
 export const positionDetail = {

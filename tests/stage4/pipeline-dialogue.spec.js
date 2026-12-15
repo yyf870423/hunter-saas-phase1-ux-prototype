@@ -26,7 +26,7 @@ test("岗位泳道、候选人列表和候选人页使用同一份岗位关系",
   await expect(page.locator(".s4-pipeline-summary")).toContainText("推进中6");
 
   await page.goto("#/candidates/candidate-linhao?tab=matching");
-  const relation = page.locator(".s4-pipeline-relations article");
+  const relation = page.locator(".s4-match-list article .s4-match-progress-row");
   await expect(relation).toContainText("一面");
   await expect(relation).toContainText("从已推荐进入一面");
 });
@@ -62,9 +62,11 @@ test("对话中一句话推进多位候选人：先出整批草稿，可逐项�
   await expect(drawer.getByRole("link", { name: "查看对话" })).toBeVisible();
 
   await page.goto("#/candidates/candidate-chenchuning?tab=matching");
-  await expect(page.locator(".s4-pipeline-relations article")).toContainText(
+  await expect(page.locator(".s4-match-list article .s4-match-progress-row")).toContainText(
     "今天从已推荐进入一面 · 约了一面 · Hunter · 按对话要求执行",
   );
+  await page.getByRole("button", { name: "查看对话", exact: true }).click();
+  await expect(page).toHaveURL(/#\/tasks\/position-vla/);
   await page.goto("#/candidates");
   await expect(page.getByRole("row", { name: /陈楚宁/ })).toContainText("一面");
 });

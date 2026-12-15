@@ -125,7 +125,8 @@
   color: var(--s1-muted);
   font-size: 12px;
 }
-.s4-match-list article:focus-visible {
+.s4-match-result-link:focus-visible,
+.s4-match-progress-actions .s4-inline-link:focus-visible {
   outline: 2px solid var(--s1-accent);
   outline-offset: 1px;
 }
@@ -160,8 +161,4 @@
 /* 确认导入弹窗里两条说明之间留出间距 */
 .s4-import-summary .s4-state-banner + .s4-state-banner {
   margin-top: 8px;
-}
-/* 没有“需更新”标签时，箭头仍在最右侧。 */
-.s4-candidate-matches .s4-match-list article > svg {
-  grid-column: -2;
 }

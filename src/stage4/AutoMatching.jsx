@@ -7,6 +7,7 @@ import { batchProgress, candidateMatchState, canMatch, clearMatchReturn, CREATED
 import { candidates } from "./data";
 import { useImportTasks } from "./import-task-store";
 import { matchingCatalog } from "./matching-catalog";
+import { failureStageIds } from "./pipeline-relations";
 import { batchPeople, batchPosition, importedMatches, RESULT_LIMIT, SAMPLE_POSITION, sampleProgress, screenPerson } from "./prescreen-demo";
 import { readResumeBatch } from "./resume-batch-demo";
 import "./auto-matching.css";
@@ -247,8 +248,26 @@ function MatchScopeModal({ open, close, onStart }) {
   </Modal>;
 }
 
+function PositionProgress({ relation }) {
+  const navigate = useNavigate();
+  const { stage, stageId, summary, note, actor, taskRoute, positionId } = relation;
+  const tone = stageId === "joined" ? "success" : failureStageIds.includes(stageId)
+    ? "danger" : relation.active ? "warning" : "neutral";
+  const detail = summary === stage || summary === `${stage} · ${note}` ? note : summary;
+  return (
+    <footer className="s4-match-progress-row">
+      <StatusBadge tone={tone}>{stage}</StatusBadge>
+      {detail || actor ? <p>{[detail, actor].filter(Boolean).join(" · ")}</p> : null}
+      <div className="s4-match-progress-actions">
+        {taskRoute ? <button className="s4-inline-link" type="button" onClick={() => navigate(taskRoute)}>查看对话</button> : null}
+        <button className="s4-inline-link" type="button" onClick={() => navigate(`/positions/${positionId}?tab=pipeline`)}>查看推进</button>
+      </div>
+    </footer>
+  );
+}
+
 /** 候选人“岗位匹配”：与岗位“匹配结果”同一份结果，从候选人方向看。 */
-export function CandidatePositionMatches({ candidate, onEditProfile, onMatched }) {
+export function CandidatePositionMatches({ candidate, relations, onEditProfile, onMatched }) {
   const navigate = useNavigate();
   const notify = useToast();
   const [scopeOpen, setScopeOpen] = useState(false);
@@ -265,6 +284,10 @@ export function CandidatePositionMatches({ candidate, onEditProfile, onMatched }
     setScopeOpen(false); setNoPositions(false); setThin(false); setPicked(""); setTicking(true);
   };
   const items = ready && !noPositions ? state.items : [];
+  const progress = new Map(relations.map(relation => [relation.positionId, relation]));
+  // 按两档的全部结果排除，不能把另一标签里的岗位再次列作单独推进。
+  const scored = new Set(items.map(item => item.position.id));
+  const otherPositions = relations.filter(relation => !scored.has(relation.positionId));
   const stale = state.running || state.stopped ? [] : items.filter((item) => item.stale);
   const rowsOf = (tier) => items.filter((item) => item.tier === tier);
   // 用户没有选过标签时，打开有结果的那一个，优先“匹配”。
@@ -296,11 +319,23 @@ export function CandidatePositionMatches({ candidate, onEditProfile, onMatched }
               {state.failed.length ? <StateBanner tone="warning" icon="warning" title={`${state.failed.length} 个岗位没有匹配成功`} description={`${positionsByLabel(state.failed).map((position) => position.name).join("、")}。其余结果不受影响。`}
                 action={<Button size="sm" icon="refresh" onClick={() => start(state.failed)}>重试</Button>} /> : null}
               {items.length ? <Tabs label="岗位匹配分类" value={tab} onChange={setPicked} items={TABS.map((tier) => ({ value: tier, label: tier, count: rowsOf(tier).length }))} /> : null}
-              {rows.length ? <div className="s4-match-list">{rows.map((item) => <article key={item.position.id} role="link" tabIndex={0} aria-label={`查看${item.position.name}的匹配结果`}
-                onClick={() => open(item)} onKeyDown={(event) => { if (event.key === "Enter") open(item); }}>
-                <strong>{item.score}</strong>
-                <span><b>{item.position.name}</b><small>{item.position.company}</small><p>{item.reason}</p></span>
-                {item.stale ? <StatusBadge tone="warning">需更新</StatusBadge> : null}<Icon name="chevronRight" /></article>)}</div>
+              {rows.length ? <div className="s4-match-list">{rows.map((item) => {
+                const relation = progress.get(item.position.id);
+                return (
+                  <article key={item.position.id}>
+                    <div className="s4-match-result-link" role="link" tabIndex={0}
+                      aria-label={`查看${item.position.name}的匹配结果`}
+                      onClick={() => open(item)} onKeyDown={(event) => { if (event.key === "Enter") open(item); }}>
+                      <strong>{item.score}</strong>
+                      <span><b>{item.position.name}</b><small>{item.position.company}</small></span>
+                      {item.stale ? <StatusBadge tone="warning">需更新</StatusBadge> : null}
+                      <Icon name="chevronRight" />
+                      <p>{item.reason}</p>
+                    </div>
+                    {relation ? <PositionProgress relation={relation} /> : null}
+                  </article>
+                );
+              })}</div>
                 : items.length ? <StateBanner title={`没有“${tab}”的岗位`} />
                   : state.running || state.stopped ? null : state.matched ? <StateBanner title="暂时没有合适的岗位" description="以后新建岗位时，会自动匹配这位候选人。" />
                     : <StateBanner title="还没有匹配过岗位" description="点“匹配岗位”，看看有哪些招聘中的岗位适合。" />}
@@ -309,6 +344,21 @@ export function CandidatePositionMatches({ candidate, onEditProfile, onMatched }
           ["看资料不足", () => { setNoPositions(false); setThin(true); }], ["看没有招聘中的岗位", () => { setThin(false); setNoPositions(true); }]]} />
       </div>
     </FieldGroup>
+    {otherPositions.length ? (
+      <FieldGroup title={items.length ? "其他岗位推进" : "岗位推进"}>
+        <div className="s4-pipeline-relations">
+          {otherPositions.map(relation => (
+            <article key={relation.positionId}>
+              <div>
+                <b>{relation.positionName}</b>
+                <small>{relation.company}</small>
+              </div>
+              <PositionProgress relation={relation} />
+            </article>
+          ))}
+        </div>
+      </FieldGroup>
+    ) : null}
     <MatchScopeModal open={scopeOpen} close={() => setScopeOpen(false)} onStart={(ids) => start(ids)} />
   </>;
 }

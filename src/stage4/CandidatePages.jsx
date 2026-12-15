@@ -55,7 +55,7 @@ import {
 import { pendingGroup, resolveUpdates } from "./pending-updates";
 import { addHandled } from "../stage2/signal-handling";
 import { useOpportunityState } from "./opportunity-store";
-import { candidateRelations, failureStageIds } from "./pipeline-relations";
+import { candidateRelations } from "./pipeline-relations";
 import {
   AssetAiProcessBanner,
   AssetAiProcessDrawer,
@@ -1637,61 +1637,16 @@ function TimelineTab({ candidate }) {
 }
 
 function MatchingTab({ candidate, onEditProfile, onMatched }) {
-  const navigate = useNavigate();
   const lifecycle = useOpportunityState();
-  // Same relations as the position board: a move on the board or one confirmed in a conversation shows here.
-  const relations = candidateRelations(lifecycle, candidate?.id);
   return (
-    <div className="s4-detail-stack">
-      <CandidatePositionMatches key={candidate.id} candidate={candidate} onEditProfile={onEditProfile} onMatched={onMatched} />
-      <FieldGroup title="岗位推进">
-        <div className="s4-pipeline-relations">
-          {relations.length ? (
-            relations.map((relation) => (
-              <article key={relation.positionId}>
-                <span>
-                  <b>{relation.positionName}</b>
-                  <small>{relation.company}</small>
-                </span>
-                <StatusBadge
-                  tone={
-                    relation.stageId === "joined"
-                      ? "success"
-                      : failureStageIds.includes(relation.stageId)
-                        ? "danger"
-                        : relation.active
-                          ? "warning"
-                          : "neutral"
-                  }
-                >
-                  {relation.stage}
-                </StatusBadge>
-                <p>
-                  {relation.summary}
-                  {relation.actor ? ` · ${relation.actor}` : ""}
-                </p>
-                <footer>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      navigate(`/positions/${relation.positionId}?tab=pipeline`)
-                    }
-                  >
-                    查看推进
-                  </button>
-                  {relation.taskRoute ? (
-                    <button type="button" onClick={() => navigate(relation.taskRoute)}>
-                      查看对话
-                    </button>
-                  ) : null}
-                </footer>
-              </article>
-            ))
-          ) : (
-            <p>还没有进入任何岗位流程。</p>
-          )}
-        </div>
-      </FieldGroup>
+    <div className="s4-detail-stack s4-match-groups">
+      <CandidatePositionMatches
+        key={candidate.id}
+        candidate={candidate}
+        relations={candidateRelations(lifecycle, candidate.id)}
+        onEditProfile={onEditProfile}
+        onMatched={onMatched}
+      />
     </div>
   );
 }
@@ -2381,7 +2336,7 @@ export function CandidateDetailPage() {
     processingRecords.find((record) => record.id === selectedProcessId) ||
     processingRecords[0];
   return (
-    <div className="s4-detail-page">
+    <div className={tab === "matching" ? "s4-detail-page s4-candidate-matching-page" : "s4-detail-page"}>
       {(factsError || candidate._canonicalError) && <StateBanner tone="warning" title={factsError || candidate._canonicalError} />}
       {state === "limited" ? (
         <StateBanner
