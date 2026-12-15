@@ -40,6 +40,15 @@
   margin-left: auto;
   gap: 8px;
 }
+.d2-download > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.d2-download > span svg {
+  width: 13px;
+  height: 13px;
+}
 .d2-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(282px, 30%);

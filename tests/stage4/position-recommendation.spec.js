@@ -36,6 +36,15 @@ for (const width of [1440, 1180, 390]) {
     await expect(paper(page)).not.toContainText("改给业务负责人");
     await expect(button(page, "报告版本")).toContainText("第 2 版");
     await capture(page, info, "new-version");
+    const download = button(page, "下载");
+    const formats = page.getByRole("menu", { name: "下载格式" });
+    await expect(download).toHaveCount(1);
+    await download.click();
+    await expect(formats.getByRole("menuitem")).toHaveText(["Word", "PDF"]);
+    await capture(page, info, "version-formats");
+    await page.keyboard.press("Escape");
+    await expect(formats).toHaveCount(0);
+    await expect(download).toBeFocused();
     await button(page, "报告版本").click();
     await button(page, "第 1 版").click();
     await expect.poll(() => paper(page).innerText()).toBe(first);
@@ -45,6 +54,15 @@ for (const width of [1440, 1180, 390]) {
     await expect(page).toHaveURL(new RegExp("candidate=" + person));
     await expect(page.locator(".d2-report-entry")).toContainText("第 2 版");
     await expect(button(page, "加入岗位储备")).toBeVisible();
+    await download.click();
+    await expect(formats.getByRole("menuitem")).toHaveText(["Word", "PDF"]);
+    await capture(page, info, "entry-formats");
+    const box = await formats.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y + box.height).toBeLessThanOrEqual(await page.evaluate(() => innerHeight));
+    await page.locator(".d2-report-entry b").click();
+    await expect(formats).toHaveCount(0);
     await page.reload();
     await button(page, "查看与修改").click();
     await expect(paper(page)).toContainText("团队与交付经验");
@@ -99,13 +117,18 @@ test("只提供当前版本的 Word、PDF，复制不夹带内部信息", async 
   await button(page, "报告版本").click();
   await button(page, "第 1 版").click();
   await expect(paper(page)).toContainText("最早到岗时间");
-  await expect(page.getByRole("button", { name: /下载/ })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: /下载/ })).toHaveCount(1);
+  await expect(page.getByRole("menuitem")).toHaveCount(0);
   const lines = await paper(page).locator(":scope > *").allTextContents();
   await button(page, "复制正文").click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toEqual(lines.join("\n\n"));
   for (const [label, ext] of [["Word", "docx"], ["PDF", "pdf"]]) {
+    await button(page, "下载").click();
+    const menu = page.getByRole("menu", { name: "下载格式" });
+    await expect(menu.getByRole("menuitem")).toHaveText(["Word", "PDF"]);
     const start = page.waitForEvent("download");
-    await button(page, "下载 " + label).click();
+    await menu.getByRole("menuitem", { name: label, exact: true }).click();
+    await expect(menu).toHaveCount(0);
     const file = await start;
     expect(file.suggestedFilename()).toEqual("候选人推荐报告." + ext);
     const data = await readFile(await file.path());
@@ -119,6 +142,39 @@ test("只提供当前版本的 Word、PDF，复制不夹带内部信息", async 
       expect(data.toString("latin1")).not.toMatch(/hunterbuddy|position-vla|candidate-|localhost/i);
     }
   }
+});
+
+test("从旧版返回匹配详情，键盘选格式只下载最新版", async ({ page }) => {
+  const downloads = [];
+  page.on("download", file => downloads.push(file));
+  await page.goto(saved);
+  const latest = await paper(page).locator(":scope > *").allTextContents();
+  await button(page, "报告版本").click();
+  await button(page, "第 1 版").click();
+  await expect(paper(page)).toContainText("最早到岗时间");
+  await button(page, "返回匹配结果").click();
+  const entry = page.locator(".d2-report-entry");
+  await expect(entry).toContainText("第 2 版");
+  const trigger = entry.getByRole("button", { name: "下载", exact: true });
+  await trigger.press("Enter");
+  const item = name => page.getByRole("menuitem", { name, exact: true });
+  await expect(item("Word")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(item("PDF")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  expect(downloads).toHaveLength(0);
+  await trigger.press("Enter");
+  await expect(item("Word")).toBeFocused();
+  const start = page.waitForEvent("download");
+  await page.keyboard.press("Enter");
+  const file = await start;
+  expect(downloads).toHaveLength(1);
+  expect(file.suggestedFilename()).toBe("候选人推荐报告.docx");
+  const zip = await JSZip.loadAsync(await readFile(await file.path()));
+  const xml = await zip.file("word/document.xml").async("string");
+  latest.forEach(line => expect(xml).toContain(line));
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
 });
 
 test("修改失败保留原稿和修改要求，不新增空版本；重试保存后不改旧版", async ({ page }) => {

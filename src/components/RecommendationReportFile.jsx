@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { Button, Modal, useToast } from "../stage1/ui";
-import { FormField, SelectMenu, StateBanner, TextArea } from "../stage4/asset-ui";
+import { FloatingPanel, FormField, SelectMenu, StateBanner, TextArea } from "../stage4/asset-ui";
+import { useGraphMenuDismiss as useMenuDismiss } from "./useGraphMenuDismiss";
 import { existingReports, reportKey, sampleReport } from "../stage4/recommendation-report-demo";
 import "./recommendation-report.css";
 
@@ -68,14 +69,34 @@ function useReportDraft(position, candidate, demoState) {
   };
 }
 
-function DownloadButtons({ report, compact = false }) {
+function ReportDownloadMenu({ report, compact = false }) {
   const notify = useToast();
-  const [pending, setPending] = useState(null);
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
   const downloading = useRef(false);
+  const trigger = useRef(null);
+  const panel = useRef(null);
+  const close = () => {
+    setOpen(false);
+    if (panel.current?.contains(document.activeElement)) trigger.current?.focus({ preventScroll: true });
+  };
+  useMenuDismiss(open, close, trigger, panel);
+
+  function menuKeys(event) {
+    if (event.key === "Tab") return close();
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const items = [...panel.current.querySelectorAll('[role="menuitem"]')];
+    const index = items.indexOf(document.activeElement);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
+      : (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    items[next].focus();
+  }
   async function download(ext) {
     if (downloading.current) return;
     downloading.current = true;
-    setPending(ext);
+    close();
+    setPending(true);
     try {
       const { downloadSample } = await import("../stage4/recommendation-download");
       await downloadSample(report.blocks, ext);
@@ -83,17 +104,28 @@ function DownloadButtons({ report, compact = false }) {
       notify("下载失败，请重试。", "error");
     } finally {
       downloading.current = false;
-      setPending(null);
+      setPending(false);
     }
   }
-  return ["docx", "pdf"].map(ext => {
-    const text = ext === "docx" ? "Word" : "PDF";
-    return <Button key={ext} icon="download" size={compact ? "sm" : "md"}
-      aria-label={"下载 " + text} disabled={Boolean(pending)}
-      loading={pending === ext} onClick={() => download(ext)}>
-      {compact ? text : "下载 " + text}
-    </Button>;
-  });
+
+  return <>
+    <Button icon="download" className="d2-download" size={compact ? "sm" : "md"}
+      aria-label="下载" aria-haspopup="menu" aria-expanded={open} loading={pending}
+      onClick={event => {
+        trigger.current = event.currentTarget;
+        setOpen(value => !value);
+      }}>
+      下载<Icon name={open ? "chevronUp" : "chevronDown"} />
+    </Button>
+    <FloatingPanel open={open} anchorRef={trigger} panelRef={panel} align="end" width={132}
+      role="menu" ariaLabel="下载格式" className="s4-select-panel"
+      portalTarget={trigger.current?.closest(".s1-app")}>
+      <div className="s4-select-options" onKeyDown={menuKeys}>
+        <button type="button" role="menuitem" tabIndex={-1} autoFocus onClick={() => download("docx")}>Word</button>
+        <button type="button" role="menuitem" tabIndex={-1} onClick={() => download("pdf")}>PDF</button>
+      </div>
+    </FloatingPanel>
+  </>;
 }
 
 function ReportInput({ state }) {
@@ -129,7 +161,7 @@ export function RecommendationReportFile({ candidate, positionId, positionTitle,
       <div>
         {latest ? <>
           <Button size="sm" onClick={onOpen}>{readOnly ? "在线预览" : "查看与修改"}</Button>
-          <DownloadButtons report={latest} compact />
+          <ReportDownloadMenu report={latest} compact />
         </> : !readOnly && <Button icon="filePen" onClick={() => setOpen(true)}>生成推荐报告</Button>}
       </div>
     </div>
@@ -183,7 +215,7 @@ export function RecommendationReportWorkspace({ position, candidate, onClose, re
             onChange={value => state.select(total - versions.indexOf(value))} />
           <div className="d2-actions">
             <Button icon="copy" onClick={copy}>复制正文</Button>
-            <DownloadButtons report={report} />
+            <ReportDownloadMenu key={state.number} report={report} />
           </div>
         </>}
       </header>
