@@ -1,0 +1,171 @@
+.recommendation-report-file.d2-report-entry {
+  grid-template-columns: 38px minmax(88px, 1fr) auto;
+}
+.d2-report-entry > div .s1-button {
+  min-width: max-content;
+}
+.d2-report-entry > div .s1-button-md {
+  min-width: 136px;
+}
+.d2-report-entry > span b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.s4-detail-page.d2-report {
+  max-width: 1140px;
+  scroll-margin-top: 88px;
+  letter-spacing: 0;
+}
+.d2-report > .s1-button {
+  margin-left: -9px;
+}
+.d2-toolbar, .d2-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.d2-toolbar {
+  margin: 10px 0 20px;
+}
+.d2-toolbar h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 32px;
+}
+.d2-toolbar .d2-versions {
+  width: 156px;
+}
+.d2-actions {
+  margin-left: auto;
+  gap: 8px;
+}
+.d2-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(282px, 30%);
+  gap: 26px;
+  align-items: start;
+}
+.d2-body.is-single {
+  grid-template-columns: minmax(0, 790px);
+}
+.d2-paper {
+  min-width: 0;
+  padding: 42px 48px 52px;
+  color: var(--s1-ink);
+  background: var(--s1-surface);
+  border: 1px solid var(--s1-line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.d2-paper .d2-title {
+  margin: 0 0 10px;
+  font-size: 24px;
+  line-height: 1.45;
+}
+.d2-paper p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.85;
+}
+.d2-paper .d2-position {
+  font-size: 14px;
+  font-weight: 600;
+}
+.d2-paper .d2-profile {
+  margin-top: 4px;
+  color: var(--s1-muted);
+  font-size: 13px;
+}
+.d2-paper .d2-heading {
+  font-size: 16px;
+  line-height: 1.6;
+  margin: 24px 0 8px;
+}
+.d2-profile + .d2-heading, .d2-position + .d2-heading {
+  padding-top: 22px;
+  margin-top: 22px;
+  border-top: 1px solid var(--s1-line);
+}
+.d2-paper .d2-bullet {
+  display: list-item;
+  list-style: disc outside;
+  margin-left: 20px;
+}
+.d2-paper p + .d2-bullet, .d2-paper .d2-text + .d2-text {
+  margin-top: 10px;
+}
+.d2-draft {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  position: sticky;
+  top: 80px;
+}
+.d2-draft > .s1-button {
+  justify-self: end;
+  min-width: 124px;
+}
+.d2-draft .s4-form-field > span {
+  font-size: 14px;
+}
+.d2-draft .s4-textarea {
+  background: var(--s1-surface);
+}
+@media (max-width: 1020px) {
+  .d2-body {
+    gap: 20px;
+  }
+  .d2-paper {
+    padding: 28px;
+  }
+}
+@media (max-width: 820px) {
+  .d2-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .d2-draft {
+    position: static;
+  }
+  .d2-draft .s4-textarea {
+    height: 96px;
+  }
+}
+@media (max-width: 720px) {
+  .d2-paper {
+    padding: 22px 18px 26px;
+  }
+  .d2-paper .d2-title {
+    font-size: 20px;
+  }
+  .d2-paper p {
+    font-size: 14px;
+  }
+  .d2-toolbar {
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .d2-toolbar h1 {
+    font-size: 19px;
+  }
+  .d2-actions {
+    width: 100%;
+    gap: 6px;
+  }
+  .d2-actions > .s1-button {
+    flex: auto;
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  .d2-actions > .s1-button svg {
+    width: 14px;
+  }
+  .recommendation-report-file.d2-report-entry {
+    grid-template-columns: 38px minmax(0, 1fr);
+  }
+  .d2-report-entry > div {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}

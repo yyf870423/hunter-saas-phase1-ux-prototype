@@ -2,11 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import {
-  buildRecommendationReportVersions,
-  buildRevisedRecommendationReport,
-  RecommendationReportFile,
-} from "../components/RecommendationReportFile";
-import {
   Button,
   IconButton,
   Modal,
@@ -24,16 +19,11 @@ import {
   WorkHistory,
 } from "./automation-ui";
 import { identityReviewPlan, workItems } from "./data";
-import {
-  buildRecommendationTaskArtifacts,
-  TaskArtifactPreview,
-} from "./TaskArtifactPreview";
 import { TaskAreaNav } from "./TaskAreaNav";
 import { mergeLifecycleTasks, runOpportunityCommand, useOpportunityState } from "../stage4/opportunity-store";
 import { OpportunityTaskWorkspace } from "../stage4/OpportunityTaskWorkspace";
-import { TaskReadingColumns, TaskReadingWorkspace } from "./TaskReadingWorkspace";
-import { TaskPresentationGate, TaskQuestion, TaskTimeline } from "./TaskConversation";
-import { TaskHeaderActions } from "./TaskWorkspaceControls";
+import { TaskReadingWorkspace } from "./TaskReadingWorkspace";
+import { TaskQuestion, TaskTimeline } from "./TaskConversation";
 import { InspectionPanel } from "./ReviewWorkspace";
 import { useTaskPresentation } from "./task-presentation-store";
 import { TaskInputBadge, useTaskInputReminder } from "./TaskInputBadge";
@@ -538,169 +528,5 @@ function OneStepSummaryTask({ taskId }) {
         </section>
       </div>
     </TaskWorkspaceShell>
-  );
-}
-
-export function RecommendationReportWorkspace({ onClose }) {
-  const [inspection, setInspection] = useState(null);
-  const notify = useToast();
-  const [composer, setComposer] = useState("");
-  const [attachments, setAttachments] = useState([]);
-  const [authMode, setAuthMode] = useState("confirm");
-  const [replies, setReplies] = useState([]);
-  const candidateId = sessionStorage.getItem(
-    "hunter-recommendation-candidate-id",
-  );
-  const [revised, setRevised] = useState(
-    () =>
-      Boolean(candidateId) &&
-      sessionStorage.getItem(
-        `hunter-recommendation-report-version-${candidateId}`,
-      ) === "v3",
-  );
-  const candidateName =
-    sessionStorage.getItem("hunter-recommendation-candidate") || "林昊";
-  const reportRequirement =
-    sessionStorage.getItem("hunter-recommendation-report-prompt") ||
-    "面向客户技术负责人，重点说明真机部署、团队管理和风险核实情况。";
-  const baseReportVersions = buildRecommendationReportVersions(candidateName);
-  const reportVersions = revised
-    ? [buildRevisedRecommendationReport(candidateName), ...baseReportVersions]
-    : baseReportVersions;
-  const latestReport = reportVersions[0];
-  const initialReport = baseReportVersions[1];
-  const reviewedReport = baseReportVersions[0];
-  const [previewArtifactId, setPreviewArtifactId] = useState(null);
-  const taskArtifacts = useMemo(
-    () => buildRecommendationTaskArtifacts(candidateName, reportVersions),
-    [candidateName, revised],
-  );
-  const previewArtifact = taskArtifacts.find(
-    (artifact) => artifact.id === previewArtifactId,
-  );
-  useEffect(() => {
-    if (candidateId) {
-      sessionStorage.setItem(
-        `hunter-recommendation-report-${candidateId}`,
-        "1",
-      );
-    }
-  }, [candidateId]);
-  const plan = [
-    {
-      id: "read",
-      title: "读取候选人与岗位资料",
-      detail: `使用当前岗位 v3 和${candidateName}候选人资料 v6。`,
-      status: "done",
-    },
-    {
-      id: "evidence",
-      title: "组织匹配证据与风险",
-      detail: "区分已核实事实、匹配判断和待客户确认项。",
-      status: "done",
-    },
-    {
-      id: "draft",
-      title: "交付并修改推荐报告",
-      detail: revised
-        ? "已按用户要求完成第二版报告。"
-        : "初稿已生成，等待用户反馈。",
-      status: revised ? "done" : "waiting-user",
-    },
-  ];
-  return (
-    <section className="s2-page s2-recommendation-asset-workspace">
-      <header className="s2-detail-header">
-        <button type="button" onClick={onClose}>
-          <Icon name="chevronLeft" />
-          返回人岗匹配
-        </button>
-        <div>
-          <small>候选人推荐报告</small>
-          <h1>为{candidateName}生成客户推荐报告</h1>
-          <p>关联：具身智能 VLA 算法负责人 · {candidateName}</p>
-        </div>
-        <TaskHeaderActions register>
-          <TaskInputBadge needsInput={!revised} />
-        </TaskHeaderActions>
-      </header>
-      <TaskReadingColumns inspection={Boolean(inspection)} result={inspection ? <InspectionPanel item={inspection} onClose={() => setInspection(null)} /> : previewArtifact ? <TaskArtifactPreview artifact={previewArtifact} artifacts={taskArtifacts} onSelect={setPreviewArtifactId} onClose={() => setPreviewArtifactId(null)} /> : null}>
-        <section className="s2-task-conversation">
-          <TaskTimeline className="s2-task-timeline">
-            <UserMessage time="今天 10:08">{reportRequirement}</UserMessage>
-            <HunterReply
-              markdown={`推荐报告初稿已经生成。
-
-- 使用岗位资料 **v3**、候选人资料 **v6** 和当前匹配结论；
-- 已将未确认的团队规模、薪资和到岗时间放入风险提示；
-- 报告以文件交付，可以在线查看或下载。
-
-你可以继续在对话中提出修改意见，每次修改都会生成一个新的报告文件。`}
-            />
-            <TaskPresentationGate gateKey={`report-${initialReport.version}`}><RecommendationReportFile
-              candidateName={candidateName}
-              report={initialReport}
-              onPreview={(item) =>
-                setPreviewArtifactId(`report-${item.version}`)
-              }
-            /></TaskPresentationGate>
-            <UserMessage time="今天 10:20">
-              把开头改得更适合直接发给客户，并补充团队规模，但不要删除风险提示。
-            </UserMessage>
-            <HunterReply markdown="已按要求调整：开头改为客户可直接阅读的推荐摘要，并在核心证据中补充当前管理的团队规模；原有风险提示和待核实项均保留。" />
-            <TaskPresentationGate gateKey={`report-${reviewedReport.version}`}><RecommendationReportFile
-              candidateName={candidateName}
-              report={reviewedReport}
-              onPreview={(item) =>
-                setPreviewArtifactId(`report-${item.version}`)
-              }
-            /></TaskPresentationGate>
-            {replies.map((reply, index) => <div key={index}>
-              <UserMessage>{[reply.text, ...reply.files].filter(Boolean).join("\n")}</UserMessage>
-              <HunterReply markdown="修改要求已保留。风险提示和待核实信息仍保留，报告没有对外发送。" />
-            </div>)}
-            {revised ? (
-              <>
-                <HunterReply markdown="【原型说明，正式实现不展示】以下为预置修订示例文件，尚未调用 Agent 按本次输入生成报告。" />
-                <TaskPresentationGate gateKey={`report-${latestReport.version}`}><RecommendationReportFile
-                  candidateName={candidateName}
-                  report={latestReport}
-                  onPreview={(item) =>
-                    setPreviewArtifactId(`report-${item.version}`)
-                  }
-                /></TaskPresentationGate>
-              </>
-            ) : null}
-          </TaskTimeline>
-          <div className="s2-task-composer-dock">
-            <TaskActivity plan={plan} />
-            <Composer
-              value={composer}
-              onChange={setComposer}
-              onSend={(text, files) => {
-                setReplies((items) => [...items, { text, files: files.map((file) => file.name) }]);
-                setRevised(true);
-                const candidateId = sessionStorage.getItem(
-                  "hunter-recommendation-candidate-id",
-                );
-                if (candidateId) {
-                  sessionStorage.setItem(
-                    `hunter-recommendation-report-version-${candidateId}`,
-                    "v3",
-                  );
-                }
-                setComposer("");
-                setAttachments([]);
-              }}
-              authMode={authMode}
-              onAuthChange={setAuthMode}
-              attachments={attachments}
-              onAttachmentsChange={setAttachments}
-              placeholder="输入报告修改要求，或上传需要引用的补充资料"
-            />
-          </div>
-        </section>
-      </TaskReadingColumns>
-    </section>
   );
 }

@@ -2,13 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { RelationshipCanvas } from "../stage3/RelationshipCanvas";
-import { RecommendationReportWorkspace } from "../stage2/SideTasks";
 import { Composer } from "../stage2/automation-ui";
-import {
-  buildRecommendationReportVersions,
-  buildRevisedRecommendationReport,
-  RecommendationReportFile,
-} from "../components/RecommendationReportFile";
+import { RecommendationReportFile, RecommendationReportWorkspace } from "../components/RecommendationReportFile";
 import {
   ActivityTimeline,
   AssetPageHeader,
@@ -2319,14 +2314,18 @@ const resultOrder = (a, b) => b.score - a.score ||
   a.id.localeCompare(b.id);
 
 /** created：用户新建的岗位；不传时是原型自带的示例岗位。 */
-export function MatchingResults({ created }) {
+export function MatchingResults({ created, reportPosition, positionTitle = created?.name }) {
   const { positionId } = useParams();
   const navigate = useNavigate();
   const notify = useToast();
   const [params, setParams] = useSearchParams();
   const startedAfterCreate = params.get("state") === "running";
   // 从导入详情或候选人页进来：新候选人并入列表；默认只看这一批，可切换看全部。
-  const sampleIncoming = usePositionIncoming(positionId, params);
+  // 报告直达链接也要按当前人岗取结果，不能回退到通用示例列表。
+  const reportId = params.get("report") === "linhao" ? "candidate-linhao" : params.get("report");
+  const matchParams = new URLSearchParams(params);
+  if (reportPosition && reportId) matchParams.set("candidate", reportId);
+  const sampleIncoming = usePositionIncoming(positionId, matchParams);
   const createdIncoming = useCreatedPositionMatching(created);
   const incoming = created ? createdIncoming : sampleIncoming;
   const action = useOpportunityAction();
@@ -2340,10 +2339,15 @@ export function MatchingResults({ created }) {
   const [returnView] = useState(() => {
     try {
       const value = JSON.parse(sessionStorage.getItem(returnViewKey) || "null");
-      return value && incoming.catalog.some((item) => item.id === value.id) ? value : {};
+      if (!value || !incoming.catalog.some((item) => item.id === value.id)) return {};
+      if (reportPosition) return params.get("report") === value.id ? value : {};
+      // 浏览器后退回到原地址，报告的返回按钮则定位到最后选中的人。
+      return [value.origin, value.destination].includes(params.toString()) ? value : {};
     } catch { return {}; }
   });
-  useEffect(() => { sessionStorage.removeItem(returnViewKey); }, [returnViewKey]);
+  useEffect(() => {
+    if (!reportPosition) sessionStorage.removeItem(returnViewKey);
+  }, [returnViewKey, reportPosition]);
   const [selected, setSelected] = useState(
     returnView.id || params.get("candidate") || (created || params.get("batch") ? null : matchingCatalog[0]?.id),
   );
@@ -2366,34 +2370,7 @@ export function MatchingResults({ created }) {
   const pipelineStages = created
     ? Object.fromEntries(created.pipeline.map((item) => [item.candidateId, created.stages.find((stage) => stage.id === item.stage)?.name || "储备"]))
     : sampleStages;
-  const [reportFiles] = useState(() => {
-    const generatedId = sessionStorage.getItem(
-      "hunter-recommendation-candidate-id",
-    );
-    const generatedName = sessionStorage.getItem(
-      "hunter-recommendation-candidate",
-    );
-    const buildReports = (candidateId, candidateName) => {
-      const versions = buildRecommendationReportVersions(candidateName);
-      return sessionStorage.getItem(
-        `hunter-recommendation-report-version-${candidateId}`,
-      ) === "v3"
-        ? [buildRevisedRecommendationReport(candidateName), ...versions]
-        : versions;
-    };
-    return {
-      [matchingCatalog[0].id]: buildReports(
-        matchingCatalog[0].id,
-        matchingCatalog[0].name,
-      ),
-      ...(generatedId && generatedName
-        ? { [generatedId]: buildReports(generatedId, generatedName) }
-        : {}),
-    };
-  });
   const [runOpen, setRunOpen] = useState(startedAfterCreate);
-  const [reportCandidate, setReportCandidate] = useState(null);
-  const [reportPrompt, setReportPrompt] = useState("");
   // 先选批次再排榜。未入榜的达标结果仍可从本人详情进入，不占推荐名额。
   const { qualified, shortlist, excluded, pending } = useMemo(() => {
     const scoped = incoming.catalog.filter(item => !onlyBatch || (incoming.batch && item.isNew));
@@ -2429,8 +2406,11 @@ export function MatchingResults({ created }) {
   const current = direct ? person : visibleRows.find(item => item.id === selected)
     || (focusId === selected ? rows.find(item => item.id === focusId) : null) || visibleRows[0] || null;
   useEffect(() => { if (page > pages) setPage(pages); }, [page, pages]);
-  // 从候选人页进来时，翻到这个人所在的那一页。
+  // 从报告返回时先恢复用户最后的选择，之后新打开的候选人链接才重新定位。
+  const restoredFocus = useRef(returnView.id ? focusId : null);
   useEffect(() => {
+    if (restoredFocus.current === focusId) return;
+    restoredFocus.current = null;
     if (!focusId) return;
     const index = shortlist.findIndex(item => item.id === focusId);
     setScope("all");
@@ -2474,22 +2454,31 @@ export function MatchingResults({ created }) {
     notify(`${current.name} 已恢复到匹配结果`);
     changeScope("all");
   };
-  const startReportProcessing = (candidate, requirement) => {
-    sessionStorage.setItem(
-      "hunter-recommendation-report-prompt",
-      requirement ||
-        "重点说明候选人的 VLA 落地能力、团队管理范围和岗位适配证据。",
-    );
-    sessionStorage.setItem("hunter-recommendation-candidate", candidate.name);
-    sessionStorage.setItem("hunter-recommendation-candidate-id", candidate.id);
-    sessionStorage.setItem(
-      "hunter-recommendation-candidate-record",
-      JSON.stringify(candidate),
-    );
-    sessionStorage.setItem(returnViewKey, JSON.stringify({ id: candidate.id, scope, query, page, pageSize }));
-    navigate(
-      `/positions/position-vla?tab=matching&report=${encodeURIComponent(candidate.id)}`,
-    );
+  if (reportPosition) {
+    const candidate = qualified.find(item => item.id === reportId);
+    const close = () => {
+      const next = new URLSearchParams(params);
+      next.delete("report");
+      next.delete("reportState");
+      if (candidate && (focusId || !returnView.id)) next.set("candidate", candidate.id);
+      setParams(next, { replace: true });
+    };
+    if (!candidate) return <StateBanner title="当前没有可用的匹配结果" action={<Button onClick={close}>返回匹配结果</Button>} />;
+    return <RecommendationReportWorkspace key={JSON.stringify([positionId, candidate.id])}
+      position={reportPosition} candidate={candidate} onClose={close} readOnly={readOnly}
+      demoState={params.get("reportState")} />;
+  }
+  const openReport = (candidate) => {
+    const next = new URLSearchParams(params);
+    next.set("tab", "matching");
+    if (focusId) next.set("candidate", candidate.id);
+    next.delete("reportState");
+    sessionStorage.setItem(returnViewKey, JSON.stringify({
+      id: candidate.id, scope, query, page, pageSize,
+      origin: params.toString(), destination: next.toString(),
+    }));
+    next.set("report", candidate.id);
+    setParams(next);
   };
   return (
     <div className="s4-match-shell">
@@ -2702,36 +2691,19 @@ export function MatchingResults({ created }) {
               </FieldGroup>
             </>
           )}
-          <FieldGroup title="推荐报告">
-            {reportFiles[current.id] ? (
+          {eligibleMatch(current) && !removed.has(current.id) && (
+            <FieldGroup title="推荐报告">
               <RecommendationReportFile
-                candidateName={current.name}
-                report={reportFiles[current.id][0]}
-                onRegenerate={() => startReportProcessing(current)}
+                key={JSON.stringify([positionId, current.id])}
+                positionId={positionId}
+                positionTitle={positionTitle}
+                demoState={params.get("reportState")}
+                candidate={current}
+                readOnly={readOnly}
+                onOpen={() => openReport(current)}
               />
-            ) : (
-              <div className="s4-report-empty">
-                <span>
-                  <Icon name="file" />
-                  <b>未生成过推荐报告</b>
-                  <small>
-                    {pipelineStages[current.id]
-                      ? "可生成并持续调整报告，最新文件会显示在这里。"
-                      : "候选人加入岗位流程后，才可以生成面向客户的推荐报告。"}
-                  </small>
-                </span>
-                {pipelineStages[current.id] ? (
-                  <Button
-                    size="sm"
-                    icon="sparkles"
-                    onClick={() => created ? notify("【原型说明，正式实现不展示】生成推荐报告请在示例岗位“具身智能 VLA 算法负责人”里查看。", "info") : setReportCandidate(current)}
-                  >
-                    生成推荐报告
-                  </Button>
-                ) : null}
-              </div>
-            )}
-          </FieldGroup>
+            </FieldGroup>
+          )}
           <footer className="s4-match-actions">
             <Button
               onClick={() =>
@@ -2799,36 +2771,6 @@ export function MatchingResults({ created }) {
           }
         }}
       />
-      <Modal
-        open={Boolean(reportCandidate)}
-        close={() => setReportCandidate(null)}
-        size="lg"
-        title={`为 ${reportCandidate?.name || "候选人"} 生成推荐报告`}
-        description="报告保存在当前岗位与候选人的匹配结果中，可以持续通过对话补充要求和修改"
-        footer={
-          <>
-            <Button onClick={() => setReportCandidate(null)}>取消</Button>
-            <Button
-              tone="primary"
-              onClick={() => {
-                const candidate = reportCandidate;
-                setReportCandidate(null);
-                startReportProcessing(candidate, reportPrompt);
-              }}
-            >
-              开始生成
-            </Button>
-          </>
-        }
-      >
-        <FormField label="报告要求">
-          <TextArea
-            value={reportPrompt}
-            onChange={setReportPrompt}
-            placeholder="例如：面向客户技术负责人，重点说明真机部署、团队管理和风险核实情况"
-          />
-        </FormField>
-      </Modal>
     </div>
   );
 }
@@ -3001,10 +2943,14 @@ function PositionHistory({ processingRecords, onOpenProcessing }) {
 
 export function PositionDetailPage() {
   const { positionId } = useParams();
+  const [params] = useSearchParams();
   const state = useOpportunityState();
   const navigate = useNavigate();
   const position = state.positions.find((item) => item.id === positionId && !item.deletedAt) || batchPosition(positionId);
   if (!position) return <NotFoundState label="岗位" onBack={() => navigate("/positions")} />;
+  if (params.get("tab") === "matching" && params.get("report")) {
+    return <MatchingResults reportPosition={position} created={position.managed ? position : undefined} />;
+  }
   return position.managed ? <CreatedPositionWorkspace key={position.id} position={position} /> : <LegacyPositionDetailPage />;
 }
 
@@ -3091,15 +3037,6 @@ function LegacyPositionDetailPage() {
   const selectedProcessingRecord =
     processingRecords.find((record) => record.id === selectedProcessId) ||
     processingRecords[0];
-  if (params.get("report")) {
-    return (
-      <RecommendationReportWorkspace
-        onClose={() =>
-          updateQuery({ tab: "matching", report: null, panel: null })
-        }
-      />
-    );
-  }
   return (
     <div className="s4-detail-page">
       <DetailHeader
@@ -3199,7 +3136,7 @@ function LegacyPositionDetailPage() {
         />
       ) : null}
       {tab === "pipeline" ? <CandidatePipeline position={item} /> : null}
-      {tab === "matching" ? <MatchingResults key={positionId} /> : null}
+      {tab === "matching" ? <MatchingResults key={positionId} positionTitle={detail.name} /> : null}
       {tab === "talent-map" ? <PositionTalentMap position={item} /> : null}
       {tab === "interview" ? <PositionInterviewMaterials key={positionId} position={item} /> : null}
       {tab === "work" ? (
