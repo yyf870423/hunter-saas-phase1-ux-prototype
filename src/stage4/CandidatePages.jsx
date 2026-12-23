@@ -2375,7 +2375,12 @@ export function CandidateDetailPage() {
           icon="search"
           onClick={() => {
             const single = { id: candidate.id, name: candidate.name };
-            const next = startDedupScan(readDedupDemo(window.sessionStorage), Date.now(), single);
+            const demo = readDedupDemo(window.sessionStorage);
+            if (demo.operation) {
+              notify("请先核对上一项去重操作，未开始新的检查。", "danger");
+              return;
+            }
+            const next = startDedupScan(demo, Date.now(), single);
             window.sessionStorage.setItem(dedupStorageKey, JSON.stringify(next));
             navigate(`/candidates/duplicates?candidate=${candidate.id}`);
           }}

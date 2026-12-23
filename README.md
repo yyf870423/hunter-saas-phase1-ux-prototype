@@ -85,6 +85,7 @@ E2E 覆盖桌面、iPad、iPhone、亮暗主题、导航、搜索、通知、浮
 - [任务确认与授权文案规范](docs/task-approval-copy-spec-20261124.md)：已确认的内容顺序、动作模板、完整示例、状态与安全边界；对应详细设计02 §7.17。
 - [图谱交互原型同步](docs/graph-interaction-prototype-20261127.md)：2026-11-27 图谱交互、撤销重做、导入命名与千节点手势验证，含公网测试入口。
 - [2026-12-02已验收原型优化与发布](docs/frontend-decisions-local-20261202.md)：匹配/收藏/流程阶段/图谱关联/账号安全及字体修订的最新范围、验收入口、发布验证和产品对接边界；不代表1420或后端已同步。
+- [资产页面与正式产品对齐](docs/design/prototype/v0.11.2/asset-sync-20261224/README.md)：2026-12-24 起资产部分以正式产品为准，列出改动、入口和用例。
 - `docs/stage-6-operations-plan.md`：运营端范围、模块和审批门禁。
 - `docs/stage-6-component-boundary.md`：运营端组件和隐私数据边界。
 - `docs/stage-6-interaction-coverage.md`：运营端交互与关键状态覆盖。
