@@ -201,7 +201,7 @@
 
 `TaskQuestion` 的选项增加 `match`、`matchNot`，写明用户平常会怎么说这个选项。`EmailDraftReview` 增加 `people`、`authMode`、`onReply`，用来在对话里改收件人、限制仅分析模式和显示回复。
 
-`TaskResultReader` 增加 `latest`、`onVersion`，用来查看旧版并标明“历史快照”。来源证据每一条可以写明状态颜色 `tone`；没有可以打开的来源时设 `openable: false`，不显示“查看来源”。
+`TaskResultReader` 增加 `latest`、`onVersion`，用来查看旧版并标明“历史快照”；`expandSingle` 用于只有一条内容时直接展开全部字段。来源证据每一条可以写明状态颜色 `tone`；没有可以打开的来源时设 `openable: false`，不显示“查看来源”。
 
 没有专门设计过的内容用 `action="general"`：标题“确认执行以下操作？”，范围第一行写操作名称，下面逐项列出“字段：内容”，没有内容的写明“未注明，这一项不写入”。通用的修改、追问和选择处理在 `src/stage2/generic-dialogue.js`，只认条目名称和字段名称；样例内容在 `src/stage2/generic-task-data.js`。
 

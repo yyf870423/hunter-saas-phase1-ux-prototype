@@ -7,7 +7,8 @@ import { TaskPaneActions } from "./TaskWorkspaceControls";
 const readingPositions = new Map();
 
 // `latest` and `onVersion` are optional: with them the reader can open earlier versions and marks them as such.
-export function TaskResultReader({ title, rows, onClose, version = 1, latest = version, onVersion, companies }) {
+// `expandSingle` shows a lone result in full instead of a list with one entry.
+export function TaskResultReader({ title, rows, onClose, version = 1, latest = version, onVersion, companies, expandSingle = false }) {
   const key = `${title}:${version}:${rows.map(row => row.id).join(",")}`;
   const [focusedId, setFocus] = useState(() => readingPositions.get(key)?.focusedId || null);
   const [tab, setViewTab] = useState(() => readingPositions.get(key)?.tab || "list");
@@ -15,13 +16,14 @@ export function TaskResultReader({ title, rows, onClose, version = 1, latest = v
   const setFocusedId = id => { readingPositions.set(key, { focusedId: id, tab, scroll: 0 }); setFocus(id); };
   const setTab = value => { readingPositions.set(key, { focusedId, tab: value, scroll: 0 }); setViewTab(value); };
   useLayoutEffect(() => { if (scroller.current) scroller.current.scrollTop = readingPositions.get(key)?.scroll || 0; }, [key, focusedId, tab]);
-  const focused = rows.find(row => row.id === focusedId);
+  const single = expandSingle && rows.length === 1;
+  const focused = single ? rows[0] : rows.find(row => row.id === focusedId);
   return <aside className="s2-result-view s2-task-result-reader" aria-label={title}>
     <header className="s2-result-view-header"><div><h2>{title}</h2><span>v{version} · {rows.length} 项结果{version < latest ? " · 历史快照" : ""}</span></div><TaskPaneActions className="s2-result-view-tools">{onVersion && latest > 1 ? <><IconButton icon="chevronLeft" label="查看上一版结果" title="上一版" disabled={version === 1} onClick={() => onVersion(version - 1)} /><IconButton icon="chevronRight" label="查看下一版结果" title="下一版" disabled={version === latest} onClick={() => onVersion(version + 1)} /></> : null}<IconButton icon="close" label="关闭结果" onClick={onClose} /></TaskPaneActions></header>
     <div className="s2-result-view-content" ref={scroller} onScroll={event => readingPositions.set(key, { focusedId, tab, scroll: event.currentTarget.scrollTop })}>
       {companies ? <div className="app-tabs s2-reading-tabs" role="tablist" aria-label="组织结果阅读方式">{[["list", "岗位与缺口"], ["graph", "组织关系"]].map(([value, label]) => <button type="button" role="tab" aria-selected={tab === value} className={tab === value ? "is-active" : ""} key={value} onClick={() => setTab(value)}>{label}</button>)}</div> : null}
       {companies && tab === "graph" ? <div className="s2-reading-graph"><RelationshipCanvas views={organizationViews({}, companies)} readingOnly /></div> : focused ? <>
-        <button className="s2-result-evidence-link" type="button" onClick={() => setFocusedId(null)}>返回结果列表</button>
+        {single ? null : <button className="s2-result-evidence-link" type="button" onClick={() => setFocusedId(null)}>返回结果列表</button>}
         <article className="s2-result-person-detail"><h3>{focused.title}</h3><p>{focused.subtitle}</p>
           {Number.isFinite(focused.score) ? <p><b>{focused.score} / 100</b> · 本版初筛分</p> : null}
           {Object.entries(focused.details).filter(([, value]) => value).map(([label, value]) => <section className="s2-result-finding" key={label}><h4>{label}</h4><p>{value}</p></section>)}

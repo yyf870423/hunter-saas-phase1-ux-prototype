@@ -46,6 +46,9 @@ test("单条内容只打字：回答、修改、放弃、恢复、确认", async
   await expect(card(page)).toContainText("面试官：李工");
   await expect(card(page)).toContainText("刚调整");
   await shot(page, "confirm");
+  await page.getByRole("button", { name: "查看详细内容", exact: true }).click();
+  for (const text of ["技术二面", "李工", "通过，建议进入下一轮", "本周内约下一轮时间"]) await expect(side(page)).toContainText(text);
+  await side(page).getByRole("button", { name: "关闭结果" }).click();
   await send(page, "不用");
   await expect(card(page)).toHaveCount(0);
   await send(page, "好的");

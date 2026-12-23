@@ -142,6 +142,7 @@ function GenericConversation({ taskId, scene, content, onRestart }) {
   const approvalKey = executionApprovalKey(taskId, [scene, current.version, round]);
   const side = panel === "details" ? (
     <TaskResultReader
+      expandSingle
       title={content.detailTitle}
       rows={contentRows(shownVersion.items)}
       version={shownVersion.version}
