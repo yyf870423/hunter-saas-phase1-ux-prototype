@@ -308,6 +308,7 @@ function NewWorkConversation() {
         onCreate={() => {
           setValue("");
           setSubmittedPrompt("");
+          setExplicitSchedule(null);
           setStatus("idle");
           navigate("/tasks");
         }}
@@ -436,7 +437,8 @@ function NewWorkConversation() {
               }
             />
 
-            {!isLimited && (status === "idle" || status === "periodic") ? <div className="s2-schedule-entry"><Button size="sm" icon="calendar" onClick={() => setScheduleOpen(true)}>{explicitSchedule ? scheduleRuleLabel(explicitSchedule) : "设置周期任务"}</Button></div> : null}
+            {/* Same as the shipped page: no periodic entry by default, only the time already chosen, which can be reopened. */}
+            {!isLimited && (status === "idle" || status === "periodic") && (explicitSchedule || editingPeriodic) ? <div className="s2-schedule-entry"><Button size="sm" icon="calendar" onClick={() => setScheduleOpen(true)}>{explicitSchedule ? scheduleRuleLabel(explicitSchedule) : periodicPlan.schedule || "选择执行时间"}</Button></div> : null}
 
             {!hasConversation && !isLimited ? (
               <div className="s2-starter-prompts">

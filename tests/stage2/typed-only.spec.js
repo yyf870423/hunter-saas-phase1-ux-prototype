@@ -337,3 +337,16 @@ test("说了不用：首轮计划收起，不启动首轮", async ({ page }) => 
   await send(page, "确认执行");
   await expect(page).toHaveURL(/view=runs/);
 });
+
+test("新建任务页：默认不显示周期入口，选好时间后才显示并可再改", async ({ page }) => {
+  await open(page, "#/new");
+  await expect(page.getByRole("heading", { name: "新建任务", exact: true })).toBeVisible();
+  await expect(page.locator(".s2-schedule-entry")).toHaveCount(0);
+  await page.goto("#/tasks/periodic");
+  await page.locator(".s2-periodic-page").getByRole("button", { name: "新建任务", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "设置执行周期" });
+  await editor.getByRole("button", { name: "确定", exact: true }).click();
+  await expect(page.locator(".s2-schedule-entry")).toHaveText("每周一 09:00");
+  await page.locator(".s2-schedule-entry").getByRole("button").click();
+  await expect(editor).toBeVisible();
+});
