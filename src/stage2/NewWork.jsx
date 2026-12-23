@@ -460,7 +460,7 @@ function NewWorkConversation() {
 
             <footer>
               <Icon name="info" />
-              示例只会填入输入框。Hunter
+              【原型说明，正式实现不展示】示例只会填入输入框。Hunter
               会说明当前工作、等待点和结果；如不符合预期，可以直接在对话中纠正。
             </footer>
           </section>
