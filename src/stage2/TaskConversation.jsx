@@ -15,6 +15,7 @@ import { CustomCheckbox, CustomRadio, TextInput } from "../stage4/asset-ui";
 import "./task-conversation.css";
 import { TaskFeedback, useTaskFeedback } from "./TaskFeedback";
 import { taskOperationLabels } from "./task-operations";
+import { approvalReply, choiceReply, skipsQuestion } from "./typed-reply";
 import {
   TASK_DEMO_STAGE_MS,
   TASK_DEMO_TURN_MS,
@@ -66,6 +67,13 @@ export function TaskConversationProvider({ children, onOutputBusyChange, resumeH
     return () =>
       setWaiting((current) => current.filter((item) => item.id !== id));
   }, []);
+  // Cards that are open now. Typing the answer in the input box does the same as clicking; the latest card goes first.
+  const questions = useRef([]);
+  const registerQuestion = useCallback((id, answer) => {
+    questions.current = [{ id, answer }, ...questions.current.filter((item) => item.id !== id)];
+    return () => { questions.current = questions.current.filter((item) => item.id !== id); };
+  }, []);
+  const answerQuestion = useCallback((text) => questions.current.some((item) => item.answer(text)), []);
   const registerReply = useCallback((id, generation) => {
     setReplies((current) => [...current, { id, generation }]);
     return () =>
@@ -202,6 +210,8 @@ export function TaskConversationProvider({ children, onOutputBusyChange, resumeH
         registerReply,
         waiting,
         registerWait,
+        registerQuestion,
+        answerQuestion,
         outputs,
         outputBusy,
         outputCancel,
@@ -435,15 +445,16 @@ export function TaskQuestion({
   const busy = status === "submitting" || Boolean(conversation?.turn) || Boolean(conversation?.outputBusy || conversation?.outputStopped),
     finished = ["answered", "skipped", "superseded"].includes(status);
   useEffect(() => {
-    if (!finished) return conversation?.registerWait(id, "等待你的回答");
+    if (!finished) return conversation?.registerWait(id, "等待你的回答，也可以直接回复");
   }, [conversation?.registerWait, id, finished]);
   useEffect(() => {
-    if (conversation?.turn && !lock.current && status === "ready")
+    // Asking about the choices, or asking to wait, does not close the card.
+    if (conversation?.turn && !lock.current && status === "ready" && !["question", "wait"].includes(approvalReply(conversation.turn.text)))
       setStatus("superseded");
   }, [conversation?.turn?.id, status]);
-  const submit = async (skip) => {
+  const submit = async (skip, typed) => {
     if (lock.current || busy || finished) return;
-    if (!skip && !values.length && !text.trim()) {
+    if (!skip && !typed && !values.length && !text.trim()) {
       setError(
         mode === "input"
           ? "请填写你的要求。"
@@ -451,16 +462,18 @@ export function TaskQuestion({
       );
       return;
     }
-    if (!skip && values.includes("custom") && !text.trim()) {
+    if (!skip && !typed && values.includes("custom") && !text.trim()) {
       setError("请补充具体要求。");
       return;
     }
+    const picked = typed?.values || values;
     const answer = {
-      values,
-      text: text.trim(),
+      values: picked,
+      text: typed ? typed.text : text.trim(),
       labels: options
-        .filter((option) => values.includes(option.value))
+        .filter((option) => picked.includes(option.value))
         .map((option) => option.label),
+      ...(typed ? { said: typed.said } : {}),
     };
     const key = questionKey;
     lock.current = true;
@@ -471,7 +484,7 @@ export function TaskQuestion({
         ? await onSkip?.()
         : conversation
           ? await conversation.run(
-              [...answer.labels, answer.text].filter(Boolean).join("；"),
+              answer.said || [...answer.labels, answer.text].filter(Boolean).join("；"),
               [],
               () => onAnswer(answer),
             )
@@ -498,6 +511,24 @@ export function TaskQuestion({
       }
     }
   };
+  const answerTyped = useRef(null);
+  answerTyped.current = (said) => {
+    if (lock.current || busy || finished) return false;
+    const reading = choiceReply(said, options, mode);
+    if (!reading) {
+      // The page still answers the message; the card only stops waiting for a choice.
+      if (mode !== "input" && skipsQuestion(said)) setStatus("skipped");
+      return false;
+    }
+    const extra = reading.extra ? said : "";
+    setValues(reading.values);
+    setText(extra);
+    submit(false, { values: reading.values, text: extra, said });
+    return true;
+  };
+  useEffect(() => {
+    if (presentationReady && !finished) return conversation?.registerQuestion(id, (said) => answerTyped.current(said));
+  }, [conversation?.registerQuestion, id, presentationReady, finished]);
   if (!presentationReady) return null;
   return (
     <section

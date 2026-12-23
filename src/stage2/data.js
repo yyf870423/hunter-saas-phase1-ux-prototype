@@ -751,6 +751,23 @@ export const workItems = [
     scenarios: ["岗位招聘", "信息整理"],
     summary: "已整理三条面试反馈，可以继续补充信息或要求 Hunter 调整摘要。",
   },
+  {
+    id: "task-update-position",
+    needsInput: true,
+    archiveBlockedReason: "请先停止当前任务，再归档。",
+    assetRefs: [{ type: "position", id: "position-hand" }],
+    title: "更新灵巧手岗位的年薪和地点",
+    type: "资料更新",
+    object: "灵巧手结构工程师",
+    status: "等待用户",
+    tone: "warning",
+    time: "今天 10:12",
+    owner: "沈岚",
+    category: "资料更新",
+    scenario: "岗位招聘",
+    scenarios: ["岗位招聘", "资料更新"],
+    summary: "整理出年薪和工作地点两处修改，等待确认后保存。",
+  },
 ];
 
 export const signals = [

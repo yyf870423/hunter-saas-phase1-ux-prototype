@@ -11,7 +11,16 @@ export function periodicGoal(text) {
   return trimmed.replace(cadence, "") || trimmed;
 }
 
-export function periodicSchedule(text, defaultTime = "") {
+const hours = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"];
+// “下午3点半” → “ 15:30”
+export const clockTime = (text) => text.replace(/(凌晨|早上|上午|中午|下午|晚上)?\s*(\d{1,2}|十[一二]?|[一二两三四五六七八九])\s*点\s*(半|(\d{1,2})\s*分?)?/g, (_, part, value, half, minute) => {
+  let hour = Number(value) || hours.indexOf(value === "两" ? "二" : value);
+  if (/下午|晚上/.test(part || "") && hour < 12) hour += 12;
+  return ` ${String(hour).padStart(2, "0")}:${half === "半" ? "30" : String(minute || 0).padStart(2, "0")}`;
+});
+
+export function periodicSchedule(said, defaultTime = "") {
+  const text = clockTime(said);
   if (parseScheduleRule(text.trim())) return scheduleRuleLabel(parseScheduleRule(text.trim()));
   const explicit = text.match(/(?:每天|每周[一二三四五六日](?:、周[一二三四五六日])*|每月\s+[\d、]+\s+日)\s+\d{1,2}:\d{2}/)?.[0];
   if (explicit && parseScheduleRule(explicit)) return scheduleRuleLabel(parseScheduleRule(explicit));

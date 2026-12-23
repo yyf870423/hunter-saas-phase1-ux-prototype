@@ -31,7 +31,10 @@ test("follow-up collects one missing field and does not mistake suggestions or n
   assert.equal(missingFollowupField(state.tasks.find((item) => item.id === id).followupDraft), "dueAt");
   state = draft(state, id, "2099-09-10 10:00");
   state = draft(state, id, "是，但是先别执行");
-  assert.equal(state.tasks.find((item) => item.id === id).followupDraft.stage, "collect");
+  // Not a confirmation, and the draft stays open for one.
+  assert.equal(state.tasks.find((item) => item.id === id).followupDraft.stage, "review");
+  assert.match(state.tasks.find((item) => item.id === id).followupDraft.feedback, /还没有执行|还没有保存/);
+  assert.equal(state.followups.length, 0);
   state = draft(state, id, "否");
   assert.equal(state.tasks.find((item) => item.id === id).followupDraft.stage, "declined");
   assert.equal(state.followups.length, 0);

@@ -5,7 +5,8 @@ import { getOpportunitySnapshot, runOpportunityCommand } from "./opportunity-sto
 import { checkFields, DIRECTION_FIELDS, opportunityContactIds } from "./opportunity-domain";
 import { storeOpportunityAttachment } from "./OpportunityFiles";
 import { draftFailureText, singleAssetDecision } from "./single-asset-confirmation";
-import { nextFollowupDraft } from "./task-followup";
+import { pendingReply } from "../stage2/typed-reply";
+import { followupApproval, nextFollowupDraft } from "./task-followup";
 
 const fieldLabels = {
   机会名称: "title", 招聘机会: "title", 招聘需求摘要: "summary", 需求摘要: "summary",
@@ -194,7 +195,7 @@ export function respondToTaskFollowup(taskId, text, collected, decisionEvent) {
     else { draft.feedback = "附件已保留在对话中；当前安排或取消操作不引用附件。请先核对操作摘要。"; draft.stage = "collect"; }
   }
   runOpportunityCommand("task.update", { id: taskId, patch: {}, message: { role: "user", content: [decisionEvent ? `已点击：${decisionEvent.label}` : text, collected?.material, ...(collected?.warnings || [])].filter(Boolean).join("\n\n"), fileIds: collected?.fileIds || [], sourceKind: "followup", ...(decisionEvent ? { decisionEvent } : {}) } });
-  if (!collected && task.followupDraft?.stage === "review" && singleAssetDecision(text) === "confirm") {
+  if (!collected && task.followupDraft?.stage === "review" && singleAssetDecision(text, followupApproval[task.followupDraft.action]) === "confirm") {
     try {
       runOpportunityCommand("task.followup.confirm", { id: taskId, draftId: task.followupDraft.id }, { commandId: "confirm-" + task.followupDraft.id });
     } catch (error) {
@@ -208,7 +209,8 @@ export function respondToTaskFollowup(taskId, text, collected, decisionEvent) {
 export function respondToSingleAssetDraft(taskId, text, decisionEvent) {
   const task = getOpportunitySnapshot().tasks.find((item) => item.id === taskId && !item.deletedAt);
   if (!task || !["opportunity", "position-create"].includes(task.kind)) return null;
-  const decision = singleAssetDecision(text);
+  const action = task.draft?.expectedVersion ? "update" : task.kind === "position-create" ? "position" : "opportunity";
+  const decision = singleAssetDecision(text, action);
   const pending = ["review", "cancelled"].includes(task.phase) && task.draft;
   if (!pending && decision === "suggest") return null;
   const remember = (content, patch = {}) => {
@@ -216,18 +218,25 @@ export function respondToSingleAssetDraft(taskId, text, decisionEvent) {
     return { handled: true, content };
   };
   if (decision === "suggest") {
+    const kept = task.phase === "review" && !Object.keys(explicitInputFields(text)).length && !/岗位职责|任职要求/.test(text) && pendingReply(text, action);
+    if (kept) {
+      runOpportunityCommand("task.update", { id: taskId, patch: {}, message: { role: "user", content: text, sourceKind: "decision" } });
+      return remember(kept);
+    }
     const draft = task.draft;
     const state = getOpportunitySnapshot();
-    const targetName = text.trim().match(/^更新已有机会[：:]\s*(.+)$/)?.[1];
+    const only = draft.duplicateIds?.length === 1 ? draft.duplicateIds[0] : "";
+    const separate = /^(?:保留为|这是|是|算)?(?:两个|两轮)?不同(?:的)?需求(?:吧)?[。]?$/.test(text.trim());
+    const targetName = text.trim().match(/^更新已有机会[：:]\s*(.+)$/)?.[1] || (/^(?:就|直接)?(?:更新|合并到|用)(?:已有|原来|原有|那个|这个)/.test(text.trim()) ? only : "");
     const targets = targetName ? state.opportunities.filter((item) => !item.deletedAt && (item.id === targetName || item.title === targetName) && item.companyId === draft.patch.companyId) : [];
     const target = targets.length === 1 ? targets[0] : null;
     if (targetName && !target) return remember("没有找到唯一的同公司机会，尚未修改或写入。请提供上方列出的机会 ID。");
-    if (text.trim() === "保留为不同需求" || target || text.trim() === "重新核对") {
+    if (separate || target || text.trim() === "重新核对") {
       const current = task.kind === "position-create" && draft.positionId ? state.positions.find((item) => item.id === draft.positionId) :
         state.opportunities.find((item) => item.id === (target?.id || draft.opportunityId || task.opportunityId));
       runOpportunityCommand("task.update", { id: taskId, patch: { phase: "review", status: "等待用户", draft: {
         ...draft, ...(target ? { opportunityId: target.id } : {}), expectedVersion: current?.version,
-        keepSeparate: text.trim() === "保留为不同需求", feedback: "" } }, message: { role: "user", content: text, sourceKind: "decision" } });
+        keepSeparate: separate, feedback: "" } }, message: { role: "user", content: text, sourceKind: "decision" } });
       return remember("已更新待确认方案，尚未写入。是否按下方摘要入库或应用修改？");
     }
     if (Object.keys(explicitInputFields(text)).length || /岗位职责|任职要求/.test(text)) return null;
@@ -251,11 +260,12 @@ export function respondToSingleAssetDraft(taskId, text, decisionEvent) {
     return { handled: true, content: "已按确认内容写入，正式结果见当前任务。" };
   } catch (error) {
     let content = draftFailureText(error);
-    if (error.code === "DUPLICATE") content += "\n\n" + (error.details?.ids || []).map((id) => {
+    if (error.code === "DUPLICATE" && task.kind === "position-create") content += "\n\n要新建另一个岗位，请回复新的名称，例如“岗位名称：" + draft.patch.name + "（深圳）”；不需要新建就回复“算了”。";
+    else if (error.code === "DUPLICATE") content += "\n\n" + (error.details?.ids || []).map((id) => {
       const item = getOpportunitySnapshot().opportunities.find((entry) => entry.id === id);
       return "- 已有机会：“" + item?.title + "”（" + id + "）";
     }).join("\n") + "\n\n请说明“更新已有机会：名称或 ID”，或“保留为不同需求”，我会先更新摘要再等待确认。";
     if (error.code === "CONFLICT") content += "\n\n请回复“重新核对”查看当前版本与待应用修改，再决定是否确认。";
-    return remember(content, { draft: { ...draft, feedback: content } });
+    return remember(content, { draft: { ...draft, feedback: content, duplicateIds: error.details?.ids || [] } });
   }
 }

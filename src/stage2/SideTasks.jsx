@@ -27,6 +27,7 @@ import { TaskQuestion, TaskTimeline } from "./TaskConversation";
 import { InspectionPanel } from "./ReviewWorkspace";
 import { useTaskPresentation } from "./task-presentation-store";
 import { TaskInputBadge, useTaskInputReminder } from "./TaskInputBadge";
+import { PositionUpdateTask } from "./PositionUpdateTask";
 
 const tabs = [
   ["all", "全部"],
@@ -286,6 +287,8 @@ export function SideTaskDetail({ taskId: taskIdOverride }) {
     <PositionCreationTask taskId={taskId} />
   ) : taskId === "task-interview-summary" ? (
     <OneStepSummaryTask taskId={taskId} />
+  ) : taskId === "task-update-position" ? (
+    <PositionUpdateTask taskId={taskId} />
   ) : (
     <IdentityReviewTask taskId={taskId || "task-hand-team"} />
   );

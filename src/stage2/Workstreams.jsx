@@ -25,13 +25,14 @@ import { taskInitialStepMs } from "./task-timing";
 import { clearTaskPlayback, readCompletedTaskPhase, useTaskPlaybackState } from "./task-playback";
 import { TaskResultReader, candidateReadingRows } from "./TaskResultReader";
 import { TaskAreaNav } from "./TaskAreaNav";
+import { adjustNames, approvalReply, choiceReply, pendingReply, skipsQuestion } from "./typed-reply";
 import { useTaskPresentation } from "./task-presentation-store";
 import { TaskInputBadge, useTaskInputReminder } from "./TaskInputBadge";
-import { getOpportunityPermission, runOpportunityCommand, useOpportunityState } from "../stage4/opportunity-store";
+import { getOpportunityPermission, getOpportunitySnapshot, runOpportunityCommand, useOpportunityState } from "../stage4/opportunity-store";
 import { executionApprovalKey, TaskExecutionApproval } from "./TaskExecutionApproval";
 import { dialogueActor, stageNameById } from "../stage4/pipeline-relations";
 import { sourcingCandidates } from "./recruiting-review-data";
-import { draftMarkdown, parsePipelineMessage, replyToDraft, resultMarkdown } from "./pipeline-dialogue";
+import { blockedItems, draftMarkdown, parsePipelineMessage, readyItems, replyToDraft, resultMarkdown, splitChanged } from "./pipeline-dialogue";
 
 const defaultPrompt =
   "为星澜机器人“具身智能 VLA 算法负责人”岗位做多渠道找人。优先北京，候选人要有机器人学习或多模态策略经验，也要真正做过产品落地和团队管理。本轮先给我 20 位以内值得判断的人选，不要直接联系。";
@@ -136,6 +137,17 @@ export function WorkstreamHeader({
 
 // Example used by the “对话中推进” prototype entry (#/tasks/position-vla?state=pipeline-dialogue).
 const pipelineDialogueExample = "陈楚宁约了一面，梁辰二面过了、进谈薪，周明远客户没通过";
+// Some people in the batch cannot be moved yet, and one is moved by somebody else before the confirmation.
+const pipelineCheckExample = "陈楚宁约了一面，梁辰二面过了、进谈薪，周明远淘汰，李明约了二面";
+const ingestionOptions = [
+  { value: "write-only", label: "仅写入", description: "不启动岗位匹配。", match: /(?:仅|只)(?:写入|导入|入库)/, matchNot: /匹配/ },
+  { value: "all", label: "写入后匹配全部招聘中岗位", description: "仅匹配成功写入、身份明确的人选。", match: /(?:全部|所有).*岗位/ },
+  { value: "selected", label: "写入后匹配具身智能VLA算法负责人岗位", description: "只匹配当前岗位。", match: /VLA|(?:当前|这个|该)岗位/i },
+];
+// How a decision shows in the conversation: the user's own words when typed, the button when clicked.
+const spoken = (event, text) => event?.said || (event ? `已点击：${event.label}` : text);
+const pipelineCheckStages = [["candidate-chenchuning", "recommended"], ["candidate-liangchen", "interview-2"], ["candidate-zhoumingyuan", "interview-1"]];
+const pipelineExamples = { "pipeline-dialogue": pipelineDialogueExample, "pipeline-check": pipelineCheckExample };
 
 export function AutomationWorkspace() {
   const opportunityState = useOpportunityState();
@@ -152,7 +164,7 @@ export function AutomationWorkspace() {
     if (forcedState === "resume-batch") return 3;
     if (forcedState === "merge-conflict") return 4;
     if (forcedState === "review") return 4;
-    if (forcedState === "pipeline-dialogue") return 4;
+    if (pipelineExamples[forcedState]) return 4;
     if (forcedState === "no-candidate") return 4;
     if (forcedState === "waiting" || forcedState === "candidate-reply")
       return 5;
@@ -184,12 +196,21 @@ export function AutomationWorkspace() {
     () => sessionStorage.getItem("hunter-workstream-auth") || "confirm",
   );
   const [composer, setComposer] = useState(() =>
-    forcedState === "pipeline-dialogue"
-      ? pipelineDialogueExample
+    pipelineExamples[forcedState]
+      ? pipelineExamples[forcedState]
       : sessionStorage.getItem("hunter-workstream-draft") || "",
   );
   // A pending batch of stage moves waiting for 是 / 否 / per-person changes (06 §7.5).
   const [pipelineDraft, setPipelineDraft] = useState(null);
+  const colleagueMoved = useRef(false);
+  useEffect(() => {
+    // The scene changes these three people when it ends, so opening it again puts them back first.
+    if (forcedState !== "pipeline-check" || getOpportunityPermission()) return;
+    const pipeline = getOpportunitySnapshot().positions.find((item) => item.id === "position-vla")?.pipeline || [];
+    const moves = pipelineCheckStages.filter(([id, stage]) => pipeline.some((item) => item.candidateId === id && item.stage !== stage))
+      .map(([candidateId, stage]) => ({ candidateId, stage, note: "恢复示例阶段" }));
+    if (moves.length) runOpportunityCommand("pipeline.move", { positionId: "position-vla", moves, actor: "原型演示" });
+  }, [forcedState]);
   // A batch “加入岗位储备” said in the conversation waits for 是 / 否 too (02 §7.14: list first, then confirm).
   const [reserveDraft, setReserveDraft] = useState(null);
   const [attachments, setAttachments] = useState([]);
@@ -225,6 +246,9 @@ export function AutomationWorkspace() {
   const prompt =
     sessionStorage.getItem("hunter-new-workstream-prompt") || defaultPrompt;
 
+  // Messages after this position are about the email draft. `null` means there is no draft yet.
+  const [mailFrom, setMailFrom] = useState(() => (contactStage === "authorization" ? 0 : null));
+  const [mailCount, setMailCount] = useState(3);
   useEffect(() => {
     if (forcedState === "stream-error") {
       setPhase(1);
@@ -242,7 +266,7 @@ export function AutomationWorkspace() {
       setPhase(3);
     } else if (forcedState === "merge-conflict") {
       setPhase(4);
-    } else if (forcedState === "review" || forcedState === "pipeline-dialogue") {
+    } else if (forcedState === "review" || pipelineExamples[forcedState]) {
       setPhase(4);
     } else if (forcedState === "waiting") {
       setPhase(5);
@@ -342,7 +366,7 @@ export function AutomationWorkspace() {
   };
 
   const completeDecision = (text, result, decisionEvent) => {
-    setUserDecisions((items) => [...items, { text: decisionEvent ? `已点击：${decisionEvent.label}` : text, result, decisionEvent }]);
+    setUserDecisions((items) => [...items, { text: spoken(decisionEvent, text), result, decisionEvent }]);
     setPhase(5);
     setReviewOpen(false);
     setInspection(null);
@@ -361,9 +385,31 @@ export function AutomationWorkspace() {
   };
 
   const reply = (text, result, decisionEvent) => {
-    setUserDecisions((items) => [...items, { text: decisionEvent ? `已点击：${decisionEvent.label}` : text, result, decisionEvent }]);
+    setUserDecisions((items) => [...items, { text: spoken(decisionEvent, text), result, decisionEvent }]);
     setComposer("");
     setAttachments([]);
+  };
+
+  // Lists who would be added and who already has a stage before writing anything.
+  const draftReserve = (text, people, excludedNames, opening) => {
+    if (!people.length) {
+      setReserveDraft(null);
+      reply(text, "名单里已经没有人选了，这次不加入，审核结果保持原样。");
+      return;
+    }
+    const position = opportunityState.positions.find((item) => item.id === "position-vla");
+    const lines = people.map((person) => {
+      const assetId = sourcingCandidates.find((item) => item.reviewId === person.id)?.id;
+      const stage = position?.pipeline.find((entry) => entry.candidateId === assetId)?.stage;
+      return `- ${person.name} · ${person.score} 分 · ${stage ? `已在${stageNameById[stage] || stage}，保持原阶段` : "加入储备"}`;
+    });
+    const kept = lines.filter((line) => line.includes("保持原阶段")).length;
+    setReserveDraft({
+      ids: people.map((person) => person.id),
+      excludedNames,
+      summary: `${excludedNames.length ? `未选择${excludedNames.join("、")}，` : ""}新增 ${people.length - kept} 位岗位储备并同步人才梳理，${kept} 位保持原阶段；未发送联系消息`,
+    });
+    reply(text, `${opening}：\n\n${lines.join("\n")}\n\n本次新增 ${people.length - kept} 位储备，${kept} 位保持原阶段。回复“是”就执行，也可以点击下方按钮，或继续说明要增减哪几位。`);
   };
 
   // Stage moves said in the conversation: draft first, write only after the user confirms (02 §7.14).
@@ -387,9 +433,22 @@ export function AutomationWorkspace() {
         return true;
       }
       if (answer.action === "apply") {
-        const items = answer.items.filter((item) => item.add || item.from !== item.stage);
+        const excluded = blockedItems({ items: answer.items });
+        const wanted = readyItems({ items: answer.items }).filter((item) => item.add || item.from !== item.stage);
+        if (excluded.length && !wanted.length) {
+          reply(text, "还没有执行：这几位都还不能改，原因见下方。", event);
+          return true;
+        }
+        let items = wanted, skipped = [];
         try {
           if (authMode === "analysis") throw Error("当前仅分析，没有执行岗位流程更新。");
+          if (forcedState === "pipeline-check" && !colleagueMoved.current) {
+            // Somebody else moves one of these people on the board while the card is waiting.
+            colleagueMoved.current = true;
+            if (position.pipeline.find((item) => item.candidateId === "candidate-liangchen")?.stage === "interview-2")
+              runOpportunityCommand("pipeline.move", { positionId: position.id, moves: [{ candidateId: "candidate-liangchen", stage: "joined", note: "已办理入职" }], actor: "岗位页手动调整" });
+          }
+          ({ items, skipped } = splitChanged(wanted, getOpportunitySnapshot().positions.find((item) => item.id === position.id).pipeline));
           const additions = items.filter((item) => item.add).map((item) => item.candidateId);
           if (additions.length)
             runOpportunityCommand("pipeline.add", { positionId: position.id, candidateIds: additions });
@@ -406,10 +465,20 @@ export function AutomationWorkspace() {
           return true;
         }
         setPipelineDraft(null);
-        reply(text, resultMarkdown(items, answer.held, position.id, position.name), event);
+        reply(text, resultMarkdown(items, answer.held, position.id, position.name, [...skipped, ...excluded.map((item) => ({ name: item.name, reason: item.blocked }))]), event);
         return true;
       }
-      reply(text, "这批推进还没执行。可点击下方确认按钮，或在原对话说明要调整哪一位（如“周明远先不动”）。");
+      const known = new Set(pipelineDraft.items.map((item) => item.candidateId));
+      const added = parsePipelineMessage(text, position).filter((item) => !known.has(item.candidateId));
+      if (added.length) {
+        const next = { ...pipelineDraft, items: [...pipelineDraft.items.map((item) => ({ ...item, edited: false })), ...added.map((item) => ({ ...item, edited: true }))] };
+        setPipelineDraft(next);
+        reply(text, draftMarkdown(next, position.name));
+        return true;
+      }
+      const kept = /85|八十五/.test(text) ? "" : pendingReply(text, "pipeline");
+      if (!kept) return false;
+      reply(text, kept);
       return true;
     }
     const items = parsePipelineMessage(text, position);
@@ -422,32 +491,56 @@ export function AutomationWorkspace() {
 
   const send = (text, files, event) => {
     if (forcedState === "candidate-ingestion" && !ingestionDecision && !files.length) {
-      if (ingestionDraft) {
-        if (/^(确认|是|是的)[。 ]*$/.test(text.trim()) && authMode !== "analysis") {
-          setIngestionDecision(ingestionDraft); reply(text, "本版本地演示范围已确认，身份未明确的记录仍保留。真实写入、匹配与逐对象回执尚未接入。", event);
-        } else reply(text, authMode === "analysis" ? "当前仅分析，没有写入或匹配；切换授权后请重新核对范围。" : "旧草稿未执行，请重新明确本版范围。", event);
-        setIngestionDraft(null); return;
+      const action = ingestionDraft === "write-only" ? "import" : "import-match";
+      const answer = ingestionDraft ? approvalReply(text, action) : "";
+      if (answer === "confirm") {
+        if (authMode === "analysis") { reply(text, "当前仅分析，没有写入或匹配。这份范围还保留着，切换为“执行前确认”后可以继续确认。", event); return; }
+        setIngestionDecision(ingestionDraft); setIngestionDraft(null);
+        reply(text, "本版本地演示范围已确认，身份未明确的记录仍保留。真实写入、匹配与逐对象回执尚未接入。", event); return;
       }
-      const option = { "仅写入": "write-only", "本批仅写入": "write-only", "写入后匹配全部招聘中岗位": "all", "写入后匹配具身智能VLA算法负责人岗位": "selected" }[text.replace(/\s+/g, "").replace(/[。！!]+$/, "")];
-      if (!option) { reply(text, "请说明本批仅写入，还是成功写入后匹配全部招聘中岗位或指定岗位。当前没有执行；本地演示不解析未声明的额外范围。"); return; }
+      if (answer === "decline") {
+        setIngestionDraft(null);
+        reply(text, "好的，这批资料先不导入，原始文件和解析结果保留。需要时直接说明处理范围。", event); return;
+      }
+      const reading = choiceReply(text, ingestionOptions);
+      const option = reading?.values[0];
+      if (!option) {
+        reply(text, !ingestionDraft && skipsQuestion(text) ? "好的，这批资料先不处理，原始文件和解析结果都保留。需要时直接说明处理范围。" : pendingReply(text, action) || (ingestionDraft
+          ? "好的，这条要求会单独处理。这批资料还没有导入，下面的范围仍在等你确认。"
+          : "请说明本批仅写入，还是成功写入后匹配全部招聘中岗位或指定岗位。当前没有执行；本地演示不解析未声明的额外范围。"));
+        return;
+      }
       setIngestionDraft(option);
-      reply(text, `### 待确认的本批处理范围\n\n对象：12份简历中的9位新候选人与2位资料补充建议；身份有冲突的1位不提前写入或匹配。\n\n后续：${option === "write-only" ? "仅写入，不启动匹配" : option === "all" ? "成功写入后匹配全部8个招聘中岗位" : "成功写入后匹配当前具身智能VLA算法负责人岗位"}。本地模拟尚未真实写入；请确认或修改。`); return;
+      reply(text, `### 待确认的本批处理范围\n\n对象：12份简历中的9位新候选人与2位资料补充建议；身份有冲突的1位不提前写入或匹配。\n\n后续：${option === "write-only" ? "仅写入，不启动匹配" : option === "all" ? "成功写入后匹配全部8个招聘中岗位" : "成功写入后匹配当前具身智能VLA算法负责人岗位"}。本地模拟尚未真实写入；请确认或修改。${event?.extra || reading.extra ? "\n\n另外提到的要求已记下，先处理这批资料的导入范围。" : ""}`, event); return;
     }
     const attachmentText = files.length
       ? `；附带 ${files.map((file) => file.name).join("、")}`
       : "";
-    if (reserveDraft) {
-      if (/^(是|是的|好|确认|可以|执行)[。！!，, ]*$/.test(text.trim())) {
+    if (reserveDraft && files.length) setReserveDraft(null);
+    else if (reserveDraft) {
+      const answer = approvalReply(text, "reserve");
+      if (answer === "confirm") {
         if (applyCandidateReview(reserveDraft.ids, text, reserveDraft.summary)) setReserveDraft(null);
         setComposer("");
         return;
       }
-      if (/^(否|不用|取消|算了)[。！!，, ]*$/.test(text.trim())) {
+      if (answer === "decline") {
         setReserveDraft(null);
         reply(text, "好的，这次不加入，审核结果保持原样。", event);
         return;
       }
-      setReserveDraft(null);
+      if (!parsePipelineMessage(text, opportunityState.positions.find((item) => item.id === "position-vla")).length && !/85|八十五/.test(text)) {
+        const included = candidates.filter((person) => reserveDraft.ids.includes(person.id));
+        const next = adjustNames(text, included, candidates);
+        if (next) {
+          const left = candidates.filter((person) => !next.includes(person) && (included.includes(person) || reserveDraft.excludedNames.includes(person.name)));
+          draftReserve(text, next, left.map((person) => person.name), `名单已调整，现在是 ${next.length} 位`);
+          return;
+        }
+        const kept = pendingReply(text, "reserve");
+        if (kept) { reply(text, kept); return; }
+      }
+      // Anything else is handled as usual below. The draft stays until a new range replaces it.
     }
     if (!files.length && handlePipelineMessage(text, false, event)) return;
     if (phase < 4) {
@@ -463,23 +556,9 @@ export function AutomationWorkspace() {
       setPlanAdjusted(true);
       setLatestPlanRequirement(`${text}${attachmentText}`);
     } else if (/85|八十五/.test(text)) {
-      // List who would be added and who already has a stage before writing anything.
       const omitted = /赵星羽/.test(text);
       const people = candidates.filter((person) => person.score >= 85 && (!omitted || person.name !== "赵星羽"));
-      const position = opportunityState.positions.find((item) => item.id === "position-vla");
-      const lines = people.map((person) => {
-        const assetId = sourcingCandidates.find((item) => item.reviewId === person.id)?.id;
-        const stage = position?.pipeline.find((entry) => entry.candidateId === assetId)?.stage;
-        return `- ${person.name} · ${person.score} 分 · ${stage ? `已在${stageNameById[stage] || stage}，保持原阶段` : "加入储备"}`;
-      });
-      const kept = lines.filter((line) => line.includes("保持原阶段")).length;
-      const exclusion = omitted ? "未选择赵星羽，" : "";
-      setReserveDraft({
-        ids: people.map((person) => person.id),
-        excludedNames: omitted ? ["赵星羽"] : [],
-        summary: `${exclusion}新增 ${people.length - kept} 位岗位储备并同步人才梳理，${kept} 位保持原阶段；未发送联系消息`,
-      });
-      reply(`${text}${attachmentText}`, `已核对 85 分以上的 ${people.length} 位人选${omitted ? "（未选择赵星羽）" : ""}：\n\n${lines.join("\n")}\n\n本次新增 ${people.length - kept} 位储备，${kept} 位保持原阶段。可点击下方确认按钮，或在原对话调整名单。`);
+      draftReserve(`${text}${attachmentText}`, people, omitted ? ["赵星羽"] : [], `已核对 85 分以上的 ${people.length} 位人选${omitted ? "（未选择赵星羽）" : ""}`);
       return;
     } else if (contactStage === "waiting") {
       setUserDecisions((items) => [
@@ -500,6 +579,7 @@ export function AutomationWorkspace() {
             "已整理联系范围并生成邮件草稿。邮件不会自动发送，请先确认收件人、主题和正文。",
         },
       ]);
+      if (contactStage !== "authorization") setMailFrom(userDecisions.length + 1);
       setContactStage("authorization");
     } else {
       setUserDecisions((items) => [
@@ -507,7 +587,9 @@ export function AutomationWorkspace() {
         {
           text: `${text}${attachmentText}`,
           result:
-            "我已记录这项决定。当前描述仍涉及多个候选人范围，我会保留审核结果，并在执行前明确列出将受影响的人选和动作。",
+            reserveDraft || pipelineDraft
+              ? "好的，这条要求会单独处理。下面的内容还没有执行，仍在等你确认，不影响你先做别的。"
+              : "我已记录这项决定。当前描述仍涉及多个候选人范围，我会保留审核结果，并在执行前明确列出将受影响的人选和动作。",
         },
       ]);
     }
@@ -610,7 +692,21 @@ export function AutomationWorkspace() {
   });
   const reserveNew = reservePeople.filter(person => !person.stage);
   const reserveKept = reservePeople.filter(person => person.stage);
-  const approvalDraft = ingestionDraft ? { kind: "ingestion", action: ingestionDraft === "write-only" ? "import" : "import-match", value: ingestionDraft, scope: ["新建 9 位候选人，补充 2 位已有候选人的资料；1 位身份冲突资料不写入、不参与匹配。", ingestionDraft === "write-only" ? "仅写入候选人资产，不启动匹配。" : ingestionDraft === "all" ? "成功写入的 11 位匹配全部 8 个招聘中岗位。" : "成功写入的 11 位匹配当前具身智能 VLA 算法负责人岗位。"] } : reserveDraft ? { kind: "reserve", action: "reserve", value: reserveDraft, title: reserveNew.length === 1 ? `将${reserveNew[0].name}加入岗位储备？` : undefined, scope: ["目标岗位：星澜机器人 · " + reservePosition.name, `新增 ${reserveNew.length} 位：${reserveNew.map(person => person.name).join("、") || "无"}。`, `保持 ${reserveKept.length} 位原阶段：${reserveKept.map(person => `${person.name}（${stageNameById[person.stage] || person.stage}）`).join("、") || "无"}。`, ...(reserveDraft.excludedNames?.length ? [reserveDraft.excludedNames.join("、") + "不在本次范围；未列出的人选不变。"] : []), "新增储备关系同步到该岗位人才梳理，不发送联系消息。"] } : pipelineDraft ? { kind: "pipeline", action: "pipeline", value: pipelineDraft, scope: pipelineDraft.items.map(item => `${item.name}：${stageNameById[item.from] || "未加入"} → ${stageNameById[item.stage] || item.stage}`) } : null;
+  const decisionThread = (items, start) => items.map((decision, index) => (
+    <div className="s2-decision-thread" key={`${decision.text}-${start + index}`}>
+      <UserMessage time="刚刚">{decision.text}</UserMessage>
+      <HunterReply markdown={decision.result} />
+    </div>
+  ));
+  const approvalDraft = ingestionDraft ? { kind: "ingestion", action: ingestionDraft === "write-only" ? "import" : "import-match", value: ingestionDraft, scope: ["新建 9 位候选人，补充 2 位已有候选人的资料；1 位身份冲突资料不写入、不参与匹配。", ingestionDraft === "write-only" ? "仅写入候选人资产，不启动匹配。" : ingestionDraft === "all" ? "成功写入的 11 位匹配全部 8 个招聘中岗位。" : "成功写入的 11 位匹配当前具身智能 VLA 算法负责人岗位。"] } : reserveDraft ? { kind: "reserve", action: "reserve", value: reserveDraft, title: reserveNew.length === 1 ? `将${reserveNew[0].name}加入岗位储备？` : undefined, scope: ["目标岗位：星澜机器人 · " + reservePosition.name, `新增 ${reserveNew.length} 位：${reserveNew.map(person => person.name).join("、") || "无"}。`, `保持 ${reserveKept.length} 位原阶段：${reserveKept.map(person => `${person.name}（${stageNameById[person.stage] || person.stage}）`).join("、") || "无"}。`, ...(reserveDraft.excludedNames?.length ? [reserveDraft.excludedNames.join("、") + "不在本次范围；未列出的人选不变。"] : []), "新增储备关系同步到该岗位人才梳理，不发送联系消息。"],
+    pendingNext: pipelineDraft ? "保存人选的阶段调整。" : "" } : pipelineDraft ? { kind: "pipeline", action: "pipeline", value: pipelineDraft,
+    title: blockedItems(pipelineDraft).length && readyItems(pipelineDraft).length ? `先保存其余 ${readyItems(pipelineDraft).length} 位的阶段调整？` : undefined,
+    approveLabel: blockedItems(pipelineDraft).length && readyItems(pipelineDraft).length ? `保存其余 ${readyItems(pipelineDraft).length} 位` : undefined,
+    excluded: blockedItems(pipelineDraft).map(item => ({ name: item.name, reason: item.blocked })),
+    scope: [`岗位：${reservePosition.company} · ${reservePosition.name}`, ...readyItems(pipelineDraft).map(item => {
+      const text = `${item.name}：${stageNameById[item.from] || "未加入"} → ${stageNameById[item.stage] || item.stage}`;
+      return item.edited ? { text, tag: "刚调整" } : text;
+    })] } : null;
   const approvalKey = approvalDraft ? executionApprovalKey("position-vla", [approvalDraft.kind, approvalDraft.value, reviewPositionVersion]) : null;
 
   if (forcedState === "loading") {
@@ -781,11 +877,8 @@ export function AutomationWorkspace() {
               >
                 <p>本批尚未写入。请在原对话说明仅写入、写入后匹配全部招聘中岗位，或指定要匹配的岗位；先核对本版范围，再确认。</p>
                 {!ingestionDraft ? <TaskQuestion questionKey="resume-batch-scope" title="这批简历接下来怎样处理？" description="先明确处理范围，提交回答不会直接导入。随后仍需核对并确认。" allowCustom={false}
-                  options={[
-                    { value: "write-only", label: "仅写入", description: "不启动岗位匹配。" },
-                    { value: "all", label: "写入后匹配全部招聘中岗位", description: "仅匹配成功写入、身份明确的人选。" },
-                    { value: "selected", label: "写入后匹配具身智能VLA算法负责人岗位", description: "只匹配当前岗位。" },
-                  ]} onAnswer={({ values }) => send({ "write-only": "仅写入", all: "写入后匹配全部招聘中岗位", selected: "写入后匹配具身智能VLA算法负责人岗位" }[values[0]], [])} /> : null}
+                  options={ingestionOptions}
+                  onAnswer={({ values, text, said }) => send(ingestionOptions.find(option => option.value === values[0]).label, [], said ? { said, extra: Boolean(text) } : undefined)} /> : null}
               </HunterReply>
             ) : null}
             {forcedState === "candidate-ingestion" && ingestionDecision ? (
@@ -889,19 +982,21 @@ export function AutomationWorkspace() {
                       value: "merge",
                       label: "判断为同一个人",
                       description: "合并前仍需保留来源并核对冲突字段。",
+                      match: /同一个?人|合并/,
                     },
                     {
                       value: "separate",
                       label: "判断为不同的人",
                       description: "先保留不同身份，不据此自动改写档案。",
+                      match: /不同的?人|两个人/,
+                      matchNot: /同一个?人|合并|不同的?人/,
                     },
                   ]}
-                  onSelect={(option) =>
-                    notify(
-                      "已记录本轮身份判断；尚未合并档案或改写人物资料。",
-                      "success",
-                    )
-                  }
+                  onSelect={(option) => {
+                    const result = "已记录本轮身份判断；尚未合并档案或改写人物资料。";
+                    if (option.said) reply(option.said, `${result}\n\n本次判断：${option.label}。`);
+                    else notify(result, "success");
+                  }}
                 />
               </HunterReply>
             ) : null}
@@ -920,15 +1015,7 @@ export function AutomationWorkspace() {
               />
             ) : null}
             {phase >= 4 && talentResult && !userDecisions.length ? <HunterReply markdown={`## 岗位找人结果已保存\n\n已保留 ${talentResult.rows.length} 位已审核人选的匹配依据、风险和来源；岗位流程状态同步显示。\n\n[查看岗位储备](#/positions/position-vla?tab=pipeline)`} /> : null}
-            {userDecisions.map((decision, index) => (
-              <div
-                className="s2-decision-thread"
-                key={`${decision.text}-${index}`}
-              >
-                <UserMessage time="刚刚">{decision.text}</UserMessage>
-                <HunterReply markdown={decision.result} />
-              </div>
-            ))}
+            {decisionThread(userDecisions.slice(0, mailFrom ?? undefined), 0)}
             {phase >= 5 ? (
               <HunterReply
                 markdown={`## 已从当前检查点继续
@@ -943,19 +1030,29 @@ export function AutomationWorkspace() {
                   initialRecipients="linhao@tuojie-robotics.com, mingyuan.zhou@qiongding.ai, chuning.chen@lingyue-robotics.com"
                   initialSubject="北京具身智能 VLA 算法负责人机会"
                   initialBody={`你好，\n\n我正在协助星澜机器人寻找具身智能 VLA 算法负责人。岗位重点关注机器人学习、多模态策略、真机产品落地和团队管理经验。\n\n你的经历与岗位方向有较高匹配度。如果你愿意了解，我可以先介绍团队范围、汇报关系和岗位目标，再由你判断是否继续。\n\n沈岚`}
+                  people={[
+                    { name: "林昊", email: "linhao@tuojie-robotics.com" },
+                    { name: "周明远", email: "mingyuan.zhou@qiongding.ai" },
+                    { name: "陈楚宁", email: "chuning.chen@lingyue-robotics.com" },
+                  ]}
+                  authMode={authMode}
+                  onReply={reply}
                   onCancel={() => {
                     setContactStage("idle");
                     notify("邮件草稿已保留，本次没有发送", "info");
                   }}
-                  onSend={() => {
+                  onSend={({ recipients }) => {
+                    setMailCount(recipients.split(/[,，;；]/).filter((item) => item.trim()).length);
                     setContactStage("waiting");
                     notify("邮件已发送，后续回复会回到当前任务", "success");
                   }}
                 />
               </HunterReply>
             ) : null}
+            {/* The draft is tall, so what is said about it goes below it, next to the input box. */}
+            {mailFrom === null ? null : decisionThread(userDecisions.slice(mailFrom), mailFrom)}
             {contactStage === "waiting" ? (
-              <HunterReply markdown={"## 等待 3 位候选人回复邮件\n\n邮件已发送，岗位储备关系没有变化。收到邮件回复后会回到当前任务；猎头在系统外获得的新信息也可以作为普通跟进记录补充。\n\n最近检查：刚刚 · 下次检查：6 小时后 · 3 个工作日后建议跟进 · 7 天后标记长期未回复"} />
+              <HunterReply markdown={"## 等待 " + mailCount + " 位候选人回复邮件\n\n邮件已发送，岗位储备关系没有变化。收到邮件回复后会回到当前任务；猎头在系统外获得的新信息也可以作为普通跟进记录补充。\n\n最近检查：刚刚 · 下次检查：6 小时后 · 3 个工作日后建议跟进 · 7 天后标记长期未回复"} />
             ) : null}
             {contactStage === "reply" ? (
               <>
@@ -990,8 +1087,9 @@ export function AutomationWorkspace() {
             ) : null}
             {approvalDraft && !terminated ? <TaskExecutionApproval key={approvalKey} requestKey={approvalKey}
               action={approvalDraft.action} title={approvalDraft.title}
+              approveLabel={approvalDraft.approveLabel} excluded={approvalDraft.excluded} pendingNext={approvalDraft.pendingNext}
               scope={approvalDraft.scope} authMode={authMode} hasUnsentChanges={Boolean(composer.trim() || attachments.length)}
-              disabledReason={getOpportunityPermission() ? "当前工作空间不能执行写入，请先确认访问权限。" : reservePosition.version !== reviewPositionVersion ? "岗位版本已变化，请先重新核对范围。" : approvalDraft.kind === "reserve" && !reserveNew.length ? "这些人选已在岗位流程中，没有新增储备关系需要确认。" : ""}
+              disabledReason={getOpportunityPermission() ? "当前工作空间不能执行写入，请先确认访问权限。" : reservePosition.version !== reviewPositionVersion ? "岗位版本已变化，请先重新核对范围。" : approvalDraft.kind === "reserve" && !reserveNew.length ? "这些人选已在岗位流程中，没有新增储备关系需要确认。" : approvalDraft.kind === "pipeline" && !readyItems(pipelineDraft).length ? "这几位都还不能改，请先按上面的说明补充。" : ""}
               boundary="只执行本版列出的操作，未列出的人选不变；不对外联系，不改变任务授权模式。"
               onApprove={(_, event) => {
                 if (reserveDraft) {

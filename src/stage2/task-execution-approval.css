@@ -37,7 +37,82 @@
   gap: 8px;
   margin-top: 14px;
 }
+.s2-execution-approval li > .s1-status {
+  margin-left: 8px;
+}
+.s2-prototype-reset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 20px;
+  color: var(--s1-muted);
+  font-size: 12px;
+}
+.s2-approval-excluded {
+  margin: 12px 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--s1-line);
+}
+.s2-approval-excluded > ul {
+  padding-left: 20px;
+  margin: 6px 0 0;
+}
+.s2-execution-approval > .s2-approval-next {
+  color: var(--s1-ink);
+}
+.s2-approval-conflict {
+  width: 100%;
+  margin: 12px 0;
+  border-collapse: collapse;
+  text-align: left;
+}
+.s2-approval-conflict th,
+.s2-approval-conflict td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--s1-line);
+  vertical-align: top;
+  font-weight: 400;
+}
+.s2-approval-conflict thead th {
+  color: var(--s1-muted);
+}
+.s2-approval-conflict tbody th,
+.s2-approval-conflict tr[data-changed] td[data-label="现在"] {
+  font-weight: 600;
+}
 @media (max-width: 760px) {
+  .s2-approval-conflict thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .s2-approval-conflict,
+  .s2-approval-conflict tbody,
+  .s2-approval-conflict tr,
+  .s2-approval-conflict th,
+  .s2-approval-conflict td {
+    display: block;
+    border: 0;
+    padding: 0;
+  }
+  .s2-approval-conflict tr {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--s1-line);
+  }
+  .s2-approval-conflict td {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 4px;
+  }
+  .s2-approval-conflict td::before {
+    content: attr(data-label);
+    color: var(--s1-muted);
+    font-weight: 400;
+  }
   .s2-execution-approval {
     padding: 14px;
   }

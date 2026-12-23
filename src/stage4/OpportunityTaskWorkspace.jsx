@@ -20,6 +20,7 @@ import { TaskResultReader } from "../stage2/TaskResultReader";
 import { InspectionPanel } from "../stage2/ReviewWorkspace";
 import { executionApprovalKey, TaskExecutionApproval } from "../stage2/TaskExecutionApproval";
 import { validateOpportunity, validatePosition } from "./opportunity-domain";
+import { adjustNames, approvalReply, pendingReply } from "../stage2/typed-reply";
 import { useTaskPresentation } from "../stage2/task-presentation-store";
 import { TaskInputBadge, useTaskInputReminder } from "../stage2/TaskInputBadge";
 
@@ -156,24 +157,38 @@ export function OpportunityTaskWorkspace({ taskId }) {
     try {
       if (task.kind === "recruiting" && task.phase !== "input" && !files.length) {
         const message = content => runOpportunityCommand("task.update", { id: task.id, patch: {}, message: { role: "assistant", content } });
+        const draftReserve = people => {
+          setReserveDraft(people.length ? { ids: people.map(person => person.id), positionVersion: sourcePosition?.version } : null);
+          message(people.length ? `### 待确认的岗位储备范围\n\n${people.map(person => `- ${person.name} · ${person.company} · ${person.title}`).join("\n")}\n\n岗位v${sourcePosition?.version}。授权后才写入本地演示的储备与人才梳理；不联系。回复“是”就执行，也可以点击下方按钮，或继续说明要增减哪几位。` : "名单里已经没有人选了，这次不加入，人选结果保持原样。");
+        };
         runOpportunityCommand("task.update", { id: task.id, patch: {}, message: { role: "user", content: decisionEvent ? `已点击：${decisionEvent.label}` : text, ...(decisionEvent ? { decisionEvent } : {}) } });
         if (reserveDraft) {
           const draft = reserveDraft;
-          if (/^(确认|是|是的)[。 ]*$/.test(text.trim())) {
+          const answer = approvalReply(text, "reserve");
+          if (answer === "confirm") {
             if (draft.positionVersion !== sourcePosition?.version) throw Error("岗位版本已变化，请重新核对范围；没有加入储备。");
             runOpportunityCommand("recruiting.review", { taskId: task.id, positionId: task.positionId, candidateIds: draft.ids });
-          } else message("这版范围未执行；请重新明确人选，取消或修改都不会沿用旧确认。");
-          setReserveDraft(null);
-        } else if (text.trim() === "采用当前JD") {
+            setReserveDraft(null); setValue(""); return;
+          }
+          if (answer === "decline") {
+            message("好的，这次不加入，人选结果保持原样。");
+            setReserveDraft(null); setValue(""); return;
+          }
+          if (!/^将.+加入岗位储备/.test(text.trim())) {
+            const next = adjustNames(text, candidates.filter(person => draft.ids.includes(person.id)), candidates);
+            if (next) { draftReserve(next); setValue(""); return; }
+            const kept = pendingReply(text, "reserve");
+            if (kept) { message(kept); setValue(""); return; }
+          }
+        }
+        if (text.trim() === "采用当前JD") {
           runOpportunityCommand("task.refresh-position", { id: task.id }); message("已采用当前岗位版本，请重新核对人选和依据；尚未加入储备。");
+          if (reserveDraft) draftReserve(candidates.filter(person => reserveDraft.ids.includes(person.id)));
         } else {
           const names = text.trim().match(/^将(.+)加入岗位储备[。 ]*$/)?.[1].split(/[、，,]|和/).map(name => name.trim());
           const people = names?.map(name => candidates.find(candidate => candidate.name === name));
-          if (!people?.length || people.some(person => !person)) message("此本地示例请明确姓名，例如‘将林昊、赵星羽加入岗位储备’；未知对象不跳过。本轮未写入。版本变化时可说‘采用当前JD’，再核对范围。");
-          else {
-            setReserveDraft({ ids: [...new Set(people.map(person => person.id))], positionVersion: sourcePosition?.version });
-            message(`### 待确认的岗位储备范围\n\n${people.map(person => `- ${person.name} · ${person.company} · ${person.title}`).join("\n")}\n\n岗位v${sourcePosition?.version}。授权后才写入本地演示的储备与人才梳理；不联系。可点击下方确认按钮或修改要求。`);
-          }
+          if (!people?.length || people.some(person => !person)) message("此本地示例请明确姓名，例如‘将林昊、赵星羽加入岗位储备’；未知对象不跳过。本轮未写入。版本变化时可说‘采用当前JD’，再核对范围。" + (reserveDraft ? "\n\n下面的范围还没有执行，仍在等你确认。" : ""));
+          else draftReserve([...new Set(people)]);
         }
         setValue(""); return;
       }

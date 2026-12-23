@@ -49,6 +49,11 @@ export const executionApprovalCopy = Object.freeze({
     approve: "保存修改",
     decline: "保留原内容",
   },
+  rematch: {
+    title: "按新要求重新匹配人选？",
+    approve: "开始匹配",
+    decline: "暂不匹配",
+  },
   mapping: {
     title: "保存本轮公司组织梳理结果？",
     approve: "保存人才地图",

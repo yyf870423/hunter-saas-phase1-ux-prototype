@@ -1,8 +1,11 @@
-export function singleAssetDecision(value) {
-  const text = String(value || "").trim().replace(/[。.!！?？]+$/, "").trim();
-  if (/^(是|是的|好|好的|同意|确认|可以|入库|确认入库|确认写入|确认修改|确认更新|确认创建|是，入库)$/.test(text)) return "confirm";
-  if (/^(否|不|不要|不用|不同意|取消|暂不|暂不写入|暂不入库|不入库|不修改|不更新)$/.test(text)) return "decline";
-  return "suggest";
+import { approvalReply } from "../stage2/typed-reply.js";
+
+// Labels of the asset cards also count here, whichever asset the draft belongs to.
+const confirmLabels = /^(?:是，)?(?:确认)?(?:入库|写入|修改|更新|创建)$/;
+export function singleAssetDecision(value, action = "") {
+  const reply = approvalReply(value, action);
+  if (["confirm", "decline"].includes(reply)) return reply;
+  return confirmLabels.test(String(value || "").trim().replace(/[。.!！]+$/, "")) ? "confirm" : "suggest";
 }
 
 export function draftFailureText(error) {

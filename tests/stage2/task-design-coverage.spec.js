@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { taskDesignScenarios } from "../../src/stage2/task-design-scenarios";
 import { confirmClientOpportunity } from "../stage3/client-helpers";
 
-const out = "/Users/eric.yu/job_hunting/docs/hb-test-20261104/round4/local-align/task-design-all-20261118";
+const out = process.env.TASK_DESIGN_CAPTURE_DIR || "artifacts/task-design";
 const input = page => page.getByRole("textbox", { name: "任务对话输入" });
 const latestResultScenes = new Set(["recruiting-source", "recruiting-ingestion", "identity-conflict", "recruiting-none", "recruiting-wait", "recruiting-reply", "pipeline", "recruiting-reserve-draft", "recruiting-reserve-saved", "stream-error", "source-limited", "source-error", "client", "client-opportunity-draft", "client-no-contact", "career-none", "career-new-resume", "periodic-wait", "periodic-running", "periodic-partial", "periodic-graph", "periodic-mail", "periodic-stopped", "periodic-empty"]);
 async function send(page, text) { await input(page).fill(text); await input(page).press("Enter"); await expect(input(page)).toBeEnabled(); }
@@ -96,7 +96,7 @@ test("候选人写入范围不用纵向选择，修改/分析不执行", async (
   await send(page, "仅写入");
   await expect(page.getByRole("heading", { name: "待确认的本批处理范围" })).toBeVisible();
   await send(page, "先不写入");
-  await expect(page.locator(".s2-timeline")).toContainText("旧草稿未执行");
+  await expect(page.locator(".s2-timeline")).toContainText("这批资料先不导入");
   await send(page, "写入后匹配全部招聘中岗位");
   await send(page, "确认");
   await expect(page.locator(".s2-timeline")).toContainText("真实写入、匹配与逐对象回执尚未接入");
@@ -113,5 +113,8 @@ test("周期身份决定可在原对话表达，普通文字不解决冲突", as
   await send(page, "请先再查一下来源");
   await expect(page.locator(".s2-run-timeline")).toContainText("尚未据此修改身份关系");
   await send(page, "保留为不同人物");
+  await expect(page.locator(".s2-run-timeline")).toContainText("回复“是”就执行");
+  await expect(page.locator(".s2-run-timeline")).not.toContainText("决定已经写入这一轮");
+  await send(page, "是");
   await expect(page.locator(".s2-run-timeline")).toContainText("决定已经写入这一轮");
 });

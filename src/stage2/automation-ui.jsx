@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm";
 import { rehypeReplyStream } from "./task-streaming";
 import { useTaskReplyStream } from "./useTaskReplyStream";
 import { Icon } from "../components/Icon";
+import { readEmailReply } from "./email-dialogue";
 import { TaskActivity, TaskQuestion, TaskTurnSummary, useTaskConversation, useTaskPresentationGate } from "./TaskConversation";
 import {
   Button,
@@ -165,6 +166,10 @@ export function Composer({
     if (disabled || streaming || conversation?.turn || !value.trim() && !attachments.length) return;
     const text = value.trim(), files = [...attachments];
     if (conversation) {
+      if (!files.length && conversation.answerQuestion(text)) {
+        onChange("");
+        return;
+      }
       if (conversation.run(text, files, () => onSend(text, files), { delayMs: processingDelayMs })) {
         onChange("");
         onAttachmentsChange?.([]);
@@ -274,16 +279,21 @@ export function EmailDraftReview({
   initialRecipients,
   initialSubject,
   initialBody,
+  people,
+  authMode,
   onSend,
   onCancel,
+  onReply,
 }) {
   const conversation = useTaskConversation();
+  const id = useId();
+  const readOnly = authMode === "analysis";
   const outputBusy = Boolean(conversation?.outputBusy || conversation?.outputStopped);
   const [recipients, setRecipients] = useState(initialRecipients);
   const [subject, setSubject] = useState(initialSubject);
   const [body, setBody] = useState(initialBody);
   const [sending, setSending] = useState(false);
-  const valid = !outputBusy && recipients.trim() && subject.trim() && body.trim();
+  const valid = !readOnly && !outputBusy && recipients.trim() && subject.trim() && body.trim();
 
   const send = () => {
     if (!valid || sending) return;
@@ -293,6 +303,31 @@ export function EmailDraftReview({
       setSending(false);
     }, 650);
   };
+
+  // Typing in the input box does the same as the buttons and fields here.
+  const answerTyped = useRef(null);
+  answerTyped.current = (said) => {
+    if (!onReply || sending) return false;
+    const reading = readEmailReply(said, { subject, body, recipients, people });
+    if (!reading) return false;
+    return Boolean(conversation.run(said, [], () => {
+      if (reading.action === "confirm") {
+        if (readOnly) return onReply(said, "当前仅分析，邮件没有发出。切换为“执行前确认”后可以继续确认。");
+        onReply(said, "已按上面的内容发送。");
+        return onSend({ recipients, subject, body });
+      }
+      if (reading.action === "decline") {
+        onReply(said, "好的，这次不发送，邮件草稿保留。");
+        return onCancel();
+      }
+      if (reading.patch?.subject) setSubject(reading.patch.subject);
+      if (reading.patch?.body) setBody(reading.patch.body);
+      if (reading.patch?.recipients) setRecipients(reading.patch.recipients);
+      return onReply(said, reading.message);
+    }));
+  };
+  useEffect(() => conversation?.registerWait(id, "等待你的确认，也可以直接回复"), [conversation?.registerWait, id]);
+  useEffect(() => conversation?.registerQuestion(id, (said) => answerTyped.current(said)), [conversation?.registerQuestion, id]);
 
   return (
     <section className="s2-email-review" aria-label="邮件发送确认">
@@ -334,7 +369,7 @@ export function EmailDraftReview({
         </label>
       </div>
       <footer>
-        <small>如需附件，请先添加文件并逐项确认。本次邮件没有附件。</small>
+        <small>{readOnly ? "当前仅分析，不会发送邮件。" : "如需附件，请先添加文件并逐项确认。本次邮件没有附件。"}</small>
         <div>
           <Button tone="secondary" onClick={onCancel}>
             暂不发送
@@ -621,7 +656,7 @@ export function WorkHistory({
 
 export function DecisionRequest({ title, description, options, onSelect }) {
   return <TaskQuestion questionKey={title} title={title} description={description} options={options}
-    onAnswer={({ values, text }) => onSelect({ ...(options.find(option => option.value === values[0]) || { value: "custom", label: text }), text })} />;
+    onAnswer={({ values, text, said }) => onSelect({ ...(options.find(option => option.value === values[0]) || { value: "custom", label: text }), text, said })} />;
 }
 
 export function IdentityConflictReview({

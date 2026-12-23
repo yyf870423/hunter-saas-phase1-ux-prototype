@@ -17,8 +17,9 @@ import { PeriodicScheduleEditor } from "./PeriodicScheduleEditor";
 import { defaultScheduleRule, parseScheduleRule, scheduleRuleLabel } from "./schedule-rule";
 import { createOpportunityTask } from "../stage4/opportunity-task-adapter";
 import { singleAssetDecision } from "../stage4/single-asset-confirmation";
+import { approvalReply, pendingReply } from "./typed-reply";
 import { markdownText } from "../stage4/opportunity-task-markdown";
-import { periodicDraftKey, periodicGoal, periodicSchedule, readPeriodicDrafts } from "./periodic-draft";
+import { clockTime, periodicDraftKey, periodicGoal, periodicSchedule, readPeriodicDrafts } from "./periodic-draft";
 import { organizationScope } from "../stage3/organization-mapping-data";
 import { TaskActivity, TaskConversationProvider, TaskTimeline, useTaskConversation } from "./TaskConversation";
 
@@ -230,8 +231,12 @@ function NewWorkConversation() {
     if (!prompt) return;
     setStoppedOutcome(null);
     if (status === "periodic") {
-      const decision = singleAssetDecision(text);
-      const schedule = periodicSchedule(text);
+      const approval = editingPeriodic ? "periodic-update" : "periodic";
+      const decision = singleAssetDecision(text, approval);
+      const currentTime = periodicPlan.schedule.match(/\d{1,2}:\d{2}$/)?.[0] || "09:00";
+      const newTime = /改|换|调|提前|推迟/.test(text) && clockTime(text).match(/\s(\d{1,2}:\d{2})/)?.[1];
+      const schedule = approvalReply(text, approval) === "question" ? periodicSchedule(text)
+        : periodicSchedule(text, currentTime) || (newTime && periodicPlan.schedule.includes(currentTime) ? periodicPlan.schedule.replace(currentTime, newTime) : "");
       const goal = text.match(/^(?:任务目标|目标)[：:]\s*(.+)$/m)?.[1];
       let result = "";
       if (files.length) result = "尚未执行。周期计划的附件解析尚未接入，请在文字中明确任务目标或执行周期。";
@@ -252,7 +257,7 @@ function NewWorkConversation() {
         if (schedule) setExplicitSchedule(parseScheduleRule(schedule));
         setPeriodicDeclined(false);
         result = "已更新下方周期计划草稿，尚未执行。是否按更新后的计划创建或保存？";
-      } else result = "尚未修改。当前原型无法可靠解析这条建议，请明确任务目标或执行周期，例如“执行周期：每周三 10:00”，再核对摘要。";
+      } else result = pendingReply(text, approval) || "尚未修改。当前原型无法可靠解析这条建议，请明确任务目标或执行周期，例如“执行周期：每周三 10:00”，再核对摘要。";
       setPeriodicReplies((items) => [...items, { text: decisionEvent ? `已点击：${decisionEvent.label}` : text, result, decisionEvent }]);
       setValue(""); setAttachments([]);
       return;
@@ -381,12 +386,14 @@ function NewWorkConversation() {
                           label: "只整理当前公开信息",
                           description:
                             "完成本次公开信息分析后保留结果，仍可继续对话。",
+                          match: /公开信息|一次性/,
                         },
                         {
                           value: "mainline",
                           label: "持续跟踪招聘需求并寻找联系人",
                           description:
                             "保留任务上下文，后续接收公开变化和邮件回复。",
+                          match: /持续|跟踪|联系人/,
                         },
                         {
                           value: "custom",
@@ -400,7 +407,8 @@ function NewWorkConversation() {
                           setPeriodicReplies(items => [...items, { text: option.text, result: "已收到补充目标：" + option.text + "。\n\n当前原型只演示预设任务，尚未据此发起真实调研或业务操作。你可以继续在这里补充要求。" }]);
                           return;
                         }
-                        if (option.text) setSubmittedPrompt(prompt => prompt + "\n补充要求：" + option.text);
+                        if (option.said) setPeriodicReplies(items => [...items, { text: option.said, result: `好的，按“${option.label}”处理。` }]);
+                        else if (option.text) setSubmittedPrompt(prompt => prompt + "\n补充要求：" + option.text);
                         chooseOutcome(option.value);
                       }}
                     />

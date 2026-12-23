@@ -1,4 +1,7 @@
 import { singleAssetDecision } from "./single-asset-confirmation.js";
+import { pendingReply } from "../stage2/typed-reply.js";
+
+export const followupApproval = { schedule: "followup", record: "followup-record", cancel: "followup-cancel" };
 
 const labels = { 下次跟进事项: "subject", 跟进事项: "subject", 下次跟进时间: "dueAt", 跟进时间: "dueAt", 实际跟进时间: "occurredAt", 跟进内容: "content", 完成当前事项: "complete" };
 export const activeTaskPlan = (state, task) => state.followups.find((plan) => plan.opportunityId === task.opportunityId && ["pending", "due"].includes(plan.status));
@@ -20,7 +23,8 @@ export function missingFollowupField(draft) {
 export function nextFollowupDraft(task, state, text) {
   const previous = task.followupDraft;
   const pending = previous && ["collect", "review", "declined"].includes(previous.stage);
-  const decision = singleAssetDecision(text);
+  const approval = followupApproval[previous?.action];
+  const decision = singleAssetDecision(text, approval);
   const trimmed = text.trim();
   const action = /^(取消安排|取消下次跟进)/.test(trimmed) ? "cancel" : /^(记录(?:本次)?跟进|完成(?:本次|当前)跟进)/.test(trimmed) ? "record" : /^(安排(?:下次)?跟进|修改下次跟进|改期)/.test(trimmed) ? "schedule" : "";
   const fields = {};
@@ -29,6 +33,9 @@ export function nextFollowupDraft(task, state, text) {
     if (match && labels[match[1]]) fields[labels[match[1]]] = match[2].trim();
   }
   if (!pending && !action && !Object.keys(fields).length && (decision === "suggest" || previous?.stage === "applied")) return null;
+  // A question or an unclear reply leaves a ready draft as it is, so it can still be confirmed.
+  if (previous?.stage === "review" && !action && !Object.keys(fields).length && decision === "suggest" && trimmed !== "重新核对")
+    return { ...previous, feedback: pendingReply(text, approval).split("\n")[0] || "尚未修改，也还没有保存。要调整的话，请说明跟进事项、时间或内容；也可以直接确认。" };
   const plan = activeTaskPlan(state, task);
   const opportunity = state.opportunities.find((item) => item.id === task.opportunityId);
   const newAction = action || (fields.content || fields.occurredAt ? "record" : "schedule");

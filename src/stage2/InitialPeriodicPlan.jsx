@@ -2,7 +2,8 @@ import { useRef, useState } from "react";
 import { Button } from "../stage1/ui";
 import { StateBanner } from "../stage4/asset-ui";
 import { singleAssetDecision } from "../stage4/single-asset-confirmation";
-import { Composer, HunterReply } from "./automation-ui";
+import { pendingReply } from "./typed-reply";
+import { Composer, HunterReply, UserMessage } from "./automation-ui";
 import { TaskTimeline } from "./TaskConversation";
 import { TaskReadingColumns } from "./TaskReadingWorkspace";
 import { executionApprovalKey, TaskExecutionApproval } from "./TaskExecutionApproval";
@@ -32,6 +33,7 @@ export function InitialPeriodicPlan({ task, onBack, onConfirm }) {
           hasUnsentChanges={Boolean(value.trim() || files.length)}
           boundary="后续对外发送和业务资料写入仍遵循原有授权与确认。"
           onApprove={() => { if (!confirm()) throw Error("首轮尚未开始，请核对后重试。"); }} onDecline={keep} />
+        {replies.map((reply, index) => <div className="s2-decision-thread" key={index}><UserMessage time="刚刚">{reply.text}</UserMessage><HunterReply markdown={reply.result} /></div>)}
         {notice ? <StateBanner title={notice} /> : null}
       </TaskTimeline>
     <div className="s2-run-composer-dock">
@@ -39,10 +41,10 @@ export function InitialPeriodicPlan({ task, onBack, onConfirm }) {
         attachments={files} onAttachmentsChange={setFiles}
         onSend={(text, attachments) => {
           if (attachments.length) { setNotice("请先核对附件和更新后的计划，再确认执行。"); return; }
-          if (singleAssetDecision(text) === "confirm") {
+          if (singleAssetDecision(text, "task-plan") === "confirm") {
             if (authMode === "analysis") { setNotice("当前为仅分析，首轮尚未开始。"); return; }
             confirm();
-          } else keep();
+          } else setReplies(items => [...items, { text, result: pendingReply(text, "task-plan") || "首轮尚未开始，计划已保留，仍等待你的确认。" }]);
           setValue("");
         }} />
     </div>

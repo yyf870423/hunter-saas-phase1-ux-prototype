@@ -31,7 +31,7 @@ import { TaskReadingColumns } from "./TaskReadingWorkspace";
 import { TaskTimeline } from "./TaskConversation";
 import { executionApprovalKey, TaskExecutionApproval } from "./TaskExecutionApproval";
 import { InspectionPanel } from "./ReviewWorkspace";
-import { singleAssetDecision } from "../stage4/single-asset-confirmation";
+import { approvalReply, choiceReply, pendingReply } from "./typed-reply";
 import { signals as seedSignals } from "./data";
 import { pendingGroup, resolveUpdates, roundUpdates } from "../stage4/pending-updates";
 import {
@@ -474,6 +474,18 @@ function PeriodicTaskDetail({ task, runs, onRun, onToggle, onDelete, onBack, onO
   );
 }
 
+const identityOptions = [
+  { value: "merge", label: "按较新资料合并", description: "保留两个来源和冲突记录，继续更新受影响的匹配结果。", match: /合并|同一个?人/ },
+  { value: "separate", label: "保留为不同人物", description: "不合并档案，并继续处理剩余岗位。", match: /不同的?人|两个人|分开/, matchNot: /合并|同一个?人|不同的?人/ },
+  { value: "skip", label: "跳过本轮冲突项", description: "先完成其他结果，冲突项留待以后处理。", match: /跳过|以后再/ },
+  { value: "custom", label: "我来补充其他要求", description: "在下方输入你掌握的信息或指定处理方式。" },
+];
+
+// Finished rounds are read-only. A round stays open for replies when it waits for the user, when the user has just
+// answered in it, or when the user came from an insight (“处理”) to deal with what it found.
+const needsReply = (run, quote) => run.status !== "已停止" && (run.status === "等待用户" || Boolean(quote || run.decision || run.followUps?.length));
+const identityNote = (option) => `好的，这一轮按“${option.label}”处理。请核对下面的内容，回复“是”就执行。`;
+
 function buildRunPlan(run, resolved, followUpCount, stopped) {
   const completed = ["已完成", "无变化", "部分完成", "补跑完成"].includes(
     run.status,
@@ -556,13 +568,13 @@ function RunDetail({ run, runs, onBack, onUpdate }) {
   const [composer, setComposer] = useState("");
   const [attachments, setAttachments] = useState([]);
   const authMode = run.authMode || "confirm";
-  const readOnly = run.readOnly === true || ["已完成", "无变化", "部分完成", "补跑完成", "已停止", "失败"].includes(run.status);
+  const readOnly = run.scoped ? run.readOnly : run.readOnly === true || ["已完成", "无变化", "部分完成", "补跑完成", "已停止", "失败"].includes(run.status);
   const [identityChoice, setIdentityChoice] = useState(null);
   const [, setHandledVersion] = useState(0);
   const notify = useToast();
   const rounds = useMemo(
     () =>
-      (readOnly ? [run] : runs)
+      (readOnly || run.scoped ? [run] : runs)
         .filter((item) => item.taskId === run.taskId)
         .sort((a, b) => runOrderKey(a).localeCompare(runOrderKey(b))),
     [run, runs, readOnly],
@@ -602,25 +614,53 @@ function RunDetail({ run, runs, onBack, onUpdate }) {
     next.set("quote", signal.id);
     setParams(next, { replace: true });
   };
+  const applyIdentity = (text) => {
+    const saved = onUpdate(run.id, { decision: identityChoice.option.label, status: "正在运行", tone: "info", followUps: [...followUps, { id: crypto.randomUUID(), text, files: [], decision: true }] });
+    if (saved) setIdentityChoice(null);
+    return saved;
+  };
   const send = (text, files) => {
     const normalized = text.trim();
     const last = followUps[followUps.length - 1];
+    // Adds the user's words and Hunter's answer without touching what still waits for a decision.
+    const note = (content) => {
+      if (onUpdate(run.id, { followUps: [...followUps, { id: crypto.randomUUID(), text: normalized, files: [], note: content }] })) setComposer("");
+    };
     if (!files.length && run.status === "等待用户" && !run.decision) {
-      const decision = { "按较新资料合并": "merge", "保留为不同人物": "separate", "跳过本轮冲突项": "skip" }[normalized.replace(/[。！! ]+$/, "")];
-      if (decision) {
-        if (authMode === "analysis" && decision !== "skip") { notify("当前仅分析，未修改身份关系。", "warning"); return; }
-        if (!onUpdate(run.id, { decision: normalized, status: "正在运行", tone: "info", followUps: [...followUps, { id: crypto.randomUUID(), text: normalized, files: [], decision: true }] })) return;
-        setComposer(""); return;
+      if (identityChoice?.roundId === run.id) {
+        const answer = approvalReply(normalized, "identity");
+        if (answer === "confirm") {
+          if (authMode === "analysis") { notify("当前仅分析，未修改身份关系。", "warning"); return; }
+          if (applyIdentity(normalized)) setComposer("");
+          return;
+        }
+        if (answer === "decline") { setIdentityChoice(null); note("好的，这次先不处理，两份资料保持原样。可以重新说明怎样处理。"); return; }
       }
+      const picked = choiceReply(normalized, identityOptions);
+      if (picked) {
+        const option = identityOptions.find((item) => item.value === picked.values[0]);
+        setIdentityChoice({ roundId: run.id, option });
+        note(identityNote(option)); return;
+      }
+      const kept = identityChoice?.roundId === run.id && pendingReply(normalized, "identity");
+      if (kept) { note(kept); return; }
     }
-    if (!files.length && last && ["update", "outbound"].includes(last.kind) && !last.resolution) {
-      const decision = singleAssetDecision(normalized);
+    const pendingDraft = !files.length && !quoted
+      ? followUps.findLast((item) => ["update", "outbound"].includes(item.kind) && !item.resolution) : null;
+    if (pendingDraft) {
+      const action = pendingDraft.kind === "outbound" ? "email" : "update";
+      const decision = approvalReply(normalized, action);
       if (decision === "confirm" || decision === "decline") {
         if (decision === "confirm" && authMode === "analysis") { notify("当前仅分析，草稿未写入，也没有发送邮件。", "warning"); return; }
-        resolveUpdate(last, { value: decision === "confirm" ? "yes" : "no" }); setComposer(""); return;
+        resolveUpdate(pendingDraft, { value: decision === "confirm" ? "yes" : "no" }); setComposer(""); return;
       }
-      if (!onUpdate(run.id, { followUps: [...followUps.map(item => item.id === last.id ? { ...item, resolution: "no" } : item), { id: crypto.randomUUID(), text: normalized, files: [], waiting: true }] })) return;
-      setComposer(""); return;
+      if (action === "email" && /主题|标题|正文|开头|结尾|落款|语气|措辞|客气|正式|简短|改|加上|加一句|去掉/.test(normalized) && approvalReply(normalized, action) !== "question") {
+        const next = followUps.map((item) => item.id === pendingDraft.id ? { ...item, edits: [...(item.edits || []), normalized] } : item);
+        if (onUpdate(run.id, { followUps: [...next, { id: crypto.randomUUID(), text: normalized, files: [], note: "这条修改要求已加进邮件，还没有发出。请核对后回复“确认发送”，或继续说明要改哪里。\n\n> 【原型说明，正式实现不展示】本地演示不实际改写正文；正式产品由 Hunter 改写后再给用户核对。" }] })) setComposer("");
+        return;
+      }
+      note(pendingReply(normalized, action) || `好的，这条要求会单独处理。${action === "email" ? "上面的邮件还没有发出" : "上面的资料更新还没有保存"}，仍在等你确认。`);
+      return;
     }
     // Hunter asked “这条要记个结论吗？” after a question, or after a draft was declined.
     const pendingQuestion =
@@ -688,7 +728,7 @@ function RunDetail({ run, runs, onBack, onUpdate }) {
       <Button size="sm" tone="ghost" icon="chevronLeft" className="s2-task-history-back" onClick={onBack}>返回本任务运行记录</Button>
       <header>
         <div>
-          <small>{run.conversationAvailable === false ? "本次执行记录" : readOnly ? "本轮运行记录" : `周期任务对话 · ${rounds.length} 轮运行`}</small>
+          <small>{run.conversationAvailable === false ? "本次执行记录" : readOnly || run.scoped ? "本轮运行记录" : `周期任务对话 · ${rounds.length} 轮运行`}</small>
           <h2>{run.task}</h2>
           <p>
             当前定位：{run.startedAt} 那一轮
@@ -700,7 +740,7 @@ function RunDetail({ run, runs, onBack, onUpdate }) {
       <TaskReadingColumns conversationKey={run.id} result={inspection ? <InspectionPanel item={inspection} onClose={() => setInspection(null)} /> : null} inspection={Boolean(inspection)}>
         {run.conversationAvailable === false ? <StateBanner tone="warning" title="本轮未保留独立对话记录" /> : <>
         <TaskTimeline className="s2-run-timeline">
-          {!readOnly ? <HunterReply
+          {!readOnly && !run.scoped ? <HunterReply
             markdown={`## 周期任务对话
 
 这段对话记录这个周期任务的每一次运行，每次运行是其中一轮。
@@ -714,6 +754,8 @@ function RunDetail({ run, runs, onBack, onUpdate }) {
             const updates = roundUpdates(round.id);
             const roundFollowUps = round.followUps || [];
             const roundWaiting = round.status === "等待用户" && !round.decision;
+            const roundMail = roundFollowUps.findLast((item) => item.kind === "outbound" && !item.resolution);
+            const mailSignal = roundMail && seedSignals.find((item) => item.id === roundMail.quote);
             return (
               <section
                 key={round.id}
@@ -797,12 +839,7 @@ ${round.summary}
                     <DecisionRequest
                       title="确认当前两份候选人资料的身份关系"
                       description="先选择本轮处理方式，提交后再核对并确认操作；不会自动成为后续长期规则。"
-                      options={[
-                        { value: "merge", label: "按较新资料合并", description: "保留两个来源和冲突记录，继续更新受影响的匹配结果。" },
-                        { value: "separate", label: "保留为不同人物", description: "不合并档案，并继续处理剩余岗位。" },
-                        { value: "skip", label: "跳过本轮冲突项", description: "先完成其他结果，冲突项留待以后处理。" },
-                        { value: "custom", label: "我来补充其他要求", description: "在下方输入你掌握的信息或指定处理方式。" },
-                      ]}
+                      options={identityOptions}
                       onSelect={(option) => {
                         if (option.value === "custom") {
                           if (option.text) return send(option.text, []);
@@ -810,15 +847,9 @@ ${round.summary}
                           return;
                         }
                         setIdentityChoice({ roundId: round.id, option });
+                        if (option.said) onUpdate(round.id, { followUps: [...roundFollowUps, { id: crypto.randomUUID(), text: option.said, files: [], note: identityNote(option) }] });
                       }}
                     />
-                    {identityChoice?.roundId === round.id ? <TaskExecutionApproval requestKey={executionApprovalKey(round.id, identityChoice)} action="identity" authMode={authMode}
-                      scope={["对象：本轮展示的两份候选人资料。", "本次判断：" + identityChoice.option.label, "只处理这一轮身份关系，不形成后续长期规则。"]}
-                      hasUnsentChanges={Boolean(composer.trim() || attachments.length)}
-                      onApprove={() => {
-                        if (!onUpdate(round.id, { decision: identityChoice.option.label, status: "正在运行", tone: "info", followUps: [...roundFollowUps, { id: crypto.randomUUID(), text: identityChoice.option.label, files: [], decision: true }] })) throw Error("本轮决定未能保存，请重试。");
-                        setIdentityChoice(null);
-                      }} onDecline={() => setIdentityChoice(null)} /> : null}
                   </HunterReply>
                 ) : null}
                 {roundFollowUps.map((message) => {
@@ -851,13 +882,6 @@ ${round.summary}
                       </UserMessage>
                       {message.quote ? (
                         <HunterReply markdown={quoteReply(message, signal)}>
-                          {message.kind === "outbound" && !message.resolution && !readOnly ? (
-                            <TaskExecutionApproval action="email" requestKey={executionApprovalKey(round.id, message)} authMode={authMode}
-                              scope={["收件人：" + (signal?.object || "当前联系人") + "（已有联系方式）。", "标题：关于近期的合作机会。", "正文：您好，注意到" + (signal?.summary || "贵司近期的变化") + "，想约 15 分钟交流一下招聘方面的合作。", "附件：无。"]}
-                              boundary="只确认当前这一封邮件。可以在原对话提出修改，自动执行也不能跳过逐封确认。本原型不实际发送。"
-                              hasUnsentChanges={Boolean(composer.trim() || attachments.length)}
-                              onApprove={() => resolveUpdate(message, { value: "yes" })} onDecline={() => resolveUpdate(message, { value: "no" })} />
-                          ) : null}
                           {message.kind === "update" && !message.resolution && !readOnly ? <p>是否按本版草稿更新资料？请在原对话确认、拒绝或提出修改建议；查看不会写入。</p> : null}
                           {message.resolution === "yes" ? (
                             <p className="s2-run-handled-note">
@@ -871,12 +895,27 @@ ${round.summary}
                       ) : (
                         <HunterReply
                           streaming={round.status === "正在运行"}
-                          markdown={message.decision ? "## 运行已继续\n\n决定已经写入这一轮，我会从身份冲突检查点继续，不重复执行已完成的 6 个岗位。后续独立问题逐项确认，不沿用本次决定。" : message.waiting ? "补充内容已保留，尚未据此修改身份关系。请核对当前身份问题并明确选择处理方式；这一轮仍在等待确认。" : "已收到补充要求，并加入这一轮的上下文。我会保留已经完成的结果，只重新执行受影响的步骤。"}
+                          markdown={message.note ? message.note : message.decision ? "## 运行已继续\n\n决定已经写入这一轮，我会从身份冲突检查点继续，不重复执行已完成的 6 个岗位。后续独立问题逐项确认，不沿用本次决定。" : message.waiting ? "补充内容已保留，尚未据此修改身份关系。请核对当前身份问题并明确选择处理方式；这一轮仍在等待确认。" : "已收到补充要求，并加入这一轮的上下文。我会保留已经完成的结果，只重新执行受影响的步骤。"}
                         />
                       )}
                     </div>
                   );
                 })}
+                {/* What waits for the user stays at the end, next to the input box. */}
+                {roundWaiting && !readOnly && identityChoice?.roundId === round.id ? <TaskExecutionApproval requestKey={executionApprovalKey(round.id, identityChoice)} action="identity" authMode={authMode}
+                  scope={["对象：本轮展示的两份候选人资料。", "本次判断：" + identityChoice.option.label, "只处理这一轮身份关系，不形成后续长期规则。"]}
+                  hasUnsentChanges={Boolean(composer.trim() || attachments.length)}
+                  onApprove={() => {
+                    if (!onUpdate(round.id, { decision: identityChoice.option.label, status: "正在运行", tone: "info", followUps: [...roundFollowUps, { id: crypto.randomUUID(), text: identityChoice.option.label, files: [], decision: true }] })) throw Error("本轮决定未能保存，请重试。");
+                    setIdentityChoice(null);
+                  }} onDecline={() => setIdentityChoice(null)} /> : null}
+                {roundMail && !readOnly ? (
+                  <TaskExecutionApproval action="email" requestKey={executionApprovalKey(round.id, roundMail)} authMode={authMode}
+                    scope={["收件人：" + (mailSignal?.object || "当前联系人") + "（已有联系方式）。", "标题：关于近期的合作机会。", "正文：您好，注意到" + (mailSignal?.summary || "贵司近期的变化").replace(/。$/, "") + "，想约 15 分钟交流一下招聘方面的合作。", "附件：无。", ...(roundMail.edits || []).map((edit, index, all) => ({ text: "修改要求：" + edit, tag: index === all.length - 1 ? "刚调整" : "" }))]}
+                    boundary="只确认当前这一封邮件。可以在原对话提出修改，自动执行也不能跳过逐封确认。本原型不实际发送。"
+                    hasUnsentChanges={Boolean(composer.trim() || attachments.length)}
+                    onApprove={() => resolveUpdate(roundMail, { value: "yes" })} onDecline={() => resolveUpdate(roundMail, { value: "no" })} />
+                ) : null}
                 {round.status === "已停止" ? (
                   <HunterReply markdown={readOnly ? "### 这一轮已停止\n\n本轮对话、证据和处理水位已保留。" : "### 这一轮已停止\n\n对话、证据和当前处理水位已保留，可以继续补充要求。"} />
                 ) : null}
@@ -1191,7 +1230,7 @@ export function PeriodicTasksPage() {
               onConfirm={() => startRun(selected, true)} />
           ) : view === "runs" ? (
             selectedRun ? (
-              <RunDetail run={{ ...selectedRun, readOnly: true, ...(params.get("conversation") === "unrecorded" ? { conversationAvailable: false } : {}) }} runs={taskRuns} onBack={openHistory} onUpdate={updateRun} />
+              <RunDetail run={{ ...selectedRun, scoped: true, readOnly: !needsReply(selectedRun, params.get("quote")), ...(params.get("conversation") === "unrecorded" ? { conversationAvailable: false } : {}) }} runs={taskRuns} onBack={openHistory} onUpdate={updateRun} />
             ) : requestedRunId ? (
               <aside className="s2-periodic-detail"><EmptyState icon="clock" title="该运行记录不可用"
                 action={<Button size="sm" onClick={openHistory}>返回本任务运行记录</Button>} /></aside>

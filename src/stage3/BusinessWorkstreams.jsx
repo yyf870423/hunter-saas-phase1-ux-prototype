@@ -30,6 +30,7 @@ import { getOpportunitySnapshot, runOpportunityCommand, useOpportunityState } fr
 import { explicitInputFields, prepareLegacyOpportunityDiscovery, saveLegacyOpportunityReply } from "../stage4/opportunity-task-adapter";
 import { LegacyOpportunityResult } from "../stage4/OpportunityTaskWorkspace";
 import { singleAssetDecision } from "../stage4/single-asset-confirmation";
+import { adjustNames, approvalReply, pendingReply } from "../stage2/typed-reply";
 import { organizationBatchId, organizationOutcome, organizationRemainingWork, organizationScope } from "./organization-mapping-data";
 import { publishOrganizationMap, useTopicGraphs } from "../stage4/topic-graph-store";
 
@@ -198,7 +199,7 @@ function ClientTimeline({
   opportunityResult,
   opportunityDecided,
   draftDeferred,
-  savedContactNames = [],
+  savedContactNames, authMode, onReply = [],
 }) {
   return (
     <>
@@ -313,6 +314,8 @@ ${savedContactNames.length ? `本版确认：${savedContactNames.join("、")}。
             initialRecipients="yu.chen@xinglan-robotics.com"
             initialSubject="星澜机器人具身智能团队招聘合作"
             initialBody={`陈雨，你好：\n\n我长期关注具身智能算法和机器人学习方向的人才。近期看到星澜机器人北京研发团队持续扩张，希望了解贵司 VLA 算法和机器人学习岗位是否考虑外部猎头合作。\n\n我可以先根据团队方向提供一份候选人市场分布和代表性人才概览，供你判断是否值得进一步沟通。\n\n于一凡`}
+            authMode={authMode}
+            onReply={onReply}
             onCancel={() => notify("邮件草稿已保留，本次没有发送", "info")}
             onSend={() => {
               setPhase(current => current >= 6 ? current : 5);
@@ -734,17 +737,26 @@ export function BusinessWorkstreamWorkspace({ scenarioId }) {
       setComposer(""); setAttachments([]); return;
     }
     if (!files.length && resultDraft) {
-      if (/^(取消|否|不用|暂不保存)[。！! ]*$/.test(text.trim())) {
+      const answer = approvalReply(text, resultDraft.kind);
+      if (answer === "decline") {
         setResultDraft(null); resultReply("这次不保存，原结果和缺口保留。"); return;
       }
-      if (/^(确认|是|是的|确认保存)[。！! ]*$/.test(text.trim())) {
-        if (authMode === "analysis") { resultReply("当前仅分析，没有执行保存。请切换授权后重新核对并确认本版草稿。"); setResultDraft(null); return; }
+      if (answer === "confirm") {
+        if (authMode === "analysis") { resultReply("当前仅分析，没有执行保存。这份内容还保留着，切换为“执行前确认”后可以继续确认。"); return; }
         if (resultDraft.kind === "mapping") { if (!saveOrganizationResult({}, text)) return; }
         else { setSavedContactNames(resultDraft.names); setPhase(4); resultReply(`本地演示已确认${resultDraft.names.join("、")}的建档范围，未自动发送消息。真实联系人写入与逐对象回执尚未接入。`); }
         setResultDraft(null); setComposer(""); return;
       }
-      setResultDraft(null);
-      resultReply("这版草稿没有执行；新要求已保留，请重新明确本版保存范围，不能沿用上一次确认。"); return;
+      const known = contactReviewRows.filter(person => person.category !== "联系人线索");
+      const next = resultDraft.kind === "contacts" && !/^保存.+为联系人/.test(text.trim())
+        ? adjustNames(text, known.filter(person => resultDraft.names.includes(person.name)), known) : null;
+      if (next) {
+        setResultDraft(next.length ? { kind: "contacts", names: next.map(person => person.name) } : null);
+        resultReply(next.length ? `名单已调整，现在是：\n\n${next.map(person => `- ${person.name} · ${person.company} · ${person.role}`).join("\n")}\n\n还没有建档，回复“是”就执行。` : "名单里已经没有人了，这次不建档，原结果保留。");
+        return;
+      }
+      const kept = /^保存.+(?:为联系人|地图)/.test(text.trim()) ? "" : pendingReply(text, resultDraft.kind);
+      if (kept) { resultReply(kept); return; }
     }
     if (!files.length && scenarioId === "mapping-embodied" && phase >= 4 && /保存|更新.{0,6}地图/.test(text)) {
       if (!/^(?:请)?(?:保存|更新)(?:当前|本批|这些|全部)(?:整批|的)?人才地图(?:[，,]保留(?:全部)?待核实项)?[。！! ]*$/.test(text.trim())) { resultReply("本地演示目前只支持完整当前批次保存；这次没有写入。请明确是否保存当前整批并保留全部待核实项。"); return; }
@@ -759,12 +771,14 @@ export function BusinessWorkstreamWorkspace({ scenarioId }) {
       setResultDraft({ kind: "contacts", names: people.map(person => person.name) });
       resultReply(`### 待确认的联系人范围\n\n${people.map(person => `- ${person.name} · ${person.company} · ${person.role}`).join("\n")}\n\n仅确认建档，不对外联系，未提到的人保持原样。本地演示尚未接入真实联系人写入；可点击下方确认按钮或修改要求。`); return;
     }
+    if (!files.length && resultDraft) { resultReply("好的，这条要求会单独处理。下面的内容还没有保存，仍在等你确认，不影响你先做别的。"); return; }
     if (!files.length && phase >= (scenarioId === "mapping-embodied" ? 4 : 3) && (scenarioId !== "client-xinglan" || phase === 3 && !Object.keys(explicitInputFields(text)).length) && /比较|核实|调研/.test(text)) {
       resultReply("要求已保留，本次没有启动真实调研或改写业务数据。此任务原型尚未模拟该自然语言意图；可以查看现有结果和缺口，候选人调研示例中可验收点名、比较及部分失败重试。"); return;
     }
     if (scenarioId === "client-xinglan" && phase === 2 && opportunityDecided && !files.length && !Object.keys(explicitInputFields(text)).length && text.trim() !== "重新核对") {
-      const confirmed = singleAssetDecision(text) === "confirm";
-      resultReply(confirmed ? "继续核实联系人，尚未对外联系。" : singleAssetDecision(text) === "decline" ? "暂不继续核实联系人，招聘机会或草稿已保留。" : "建议已保留，尚未开始核实，也未改写招聘机会。当前原型无法可靠解析新的核实范围；是否继续按已有公开来源核实联系人？");
+      const answer = singleAssetDecision(text, "research-contacts");
+      const confirmed = answer === "confirm";
+      resultReply(confirmed ? "继续核实联系人，尚未对外联系。" : answer !== "decline" && pendingReply(text, "research-contacts") ? pendingReply(text, "research-contacts") : answer === "decline" ? "暂不继续核实联系人，招聘机会或草稿已保留。" : "建议已保留，尚未开始核实，也未改写招聘机会。当前原型无法可靠解析新的核实范围；是否继续按已有公开来源核实联系人？");
       if (confirmed) setPhase(3);
       setComposer("");
       return;
@@ -900,6 +914,8 @@ export function BusinessWorkstreamWorkspace({ scenarioId }) {
                 opportunityDecided={opportunityDecided}
                 draftDeferred={lifecycleTask?.phase === "cancelled"}
                 savedContactNames={savedContactNames}
+                authMode={authMode}
+                onReply={(text, result) => setMessages(items => [...items, { text, result }])}
               />
             ) : null}
             {scenarioId === "mapping-embodied" ? (
@@ -923,12 +939,12 @@ export function BusinessWorkstreamWorkspace({ scenarioId }) {
             ) : null}
             {scenarioId === "mapping-embodied" && forcedState === "gaps" ? <TaskQuestion questionKey="mapping-gap-priorities" mode="multiple" title="下一轮先核实哪些内容？" description="可以选择多项，也可以补充要求。本次只明确核实范围，不保存地图或合并人物。"
               options={[
-                { value: "identity", label: "任职人身份", description: "先核实未知任职人与同名冲突。" },
-                { value: "tenure", label: "当前任职与起止时间", description: "区分历史任职和当前职责。" },
-                { value: "reporting", label: "团队与汇报关系", description: "关系缺口保留待核实。" },
-              ]} onAnswer={({ labels, text }) => {
+                { value: "identity", label: "任职人身份", description: "先核实未知任职人与同名冲突。", match: /身份|同名|是谁/ },
+                { value: "tenure", label: "当前任职与起止时间", description: "区分历史任职和当前职责。", match: /任职时间|起止|当前任职/ },
+                { value: "reporting", label: "团队与汇报关系", description: "关系缺口保留待核实。", match: /汇报|团队/ },
+              ]} onAnswer={({ labels, text, said }) => {
                 const scope = [...labels, text].filter(Boolean).join("、");
-                setMessages(items => [...items, { text: "下一轮优先核实：" + scope, result: "已明确下一轮核实重点：" + scope + "。\n\n已有结果和待核实项保留。这是本地原型，尚未启动真实调研，没有保存地图、合并人物或对外联系。" }]);
+                setMessages(items => [...items, { text: said || "下一轮优先核实：" + scope, result: "已明确下一轮核实重点：" + scope + "。\n\n已有结果和待核实项保留。这是本地原型，尚未启动真实调研，没有保存地图、合并人物或对外联系。" }]);
               }} /> : null}
             {mappingSaveError ? <div role="alert"><HunterReply markdown={"### 人才地图尚未保存\n\n" + mappingSaveError} /><Button icon="refresh" onClick={() => saveOrganizationResult()}>重试保存人才地图</Button></div> : null}
             {streamError ? (
