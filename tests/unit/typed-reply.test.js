@@ -3,7 +3,7 @@ import test from "node:test";
 import { readEmailReply } from "../../src/stage2/email-dialogue.js";
 import { executionApprovalCopy } from "../../src/stage2/execution-approval-copy.js";
 import { periodicSchedule } from "../../src/stage2/periodic-draft.js";
-import { adjustNames, approvalReply, choiceReply, pendingReply, skipsQuestion } from "../../src/stage2/typed-reply.js";
+import { adjustNames, approvalReply, choiceReply, nods, pendingReply, resumesDeclined, skipsQuestion } from "../../src/stage2/typed-reply.js";
 
 const reads = (kind, texts, action = "reserve") => {
   for (const text of texts) assert.equal(approvalReply(text, action), kind, `${action}: ${text}`);
@@ -84,4 +84,15 @@ test("周期时间可以用平常说法", () => {
   assert.equal(periodicSchedule("每天下午3点半跑一次"), "每天 15:30");
   assert.equal(periodicSchedule("执行周期：每周三 10:00"), "每周三 10:00");
   assert.equal(periodicSchedule("换成每周五", "09:00"), "每周五 09:00");
+});
+
+test("after declining, only a clear reply brings the content back", () => {
+  for (const text of ["好的", "嗯", "行", "可以", "没问题", "好的，谢谢", "ok"]) {
+    assert.equal(nods(text), true, text);
+    for (const action of Object.keys(executionApprovalCopy)) assert.equal(resumesDeclined(text, action), false, `${action} ${text}`);
+  }
+  for (const [action, copy] of Object.entries(executionApprovalCopy)) assert.equal(resumesDeclined(copy.approve, action), true, action);
+  for (const text of ["继续吧", "继续核实联系人", "是"]) assert.equal(resumesDeclined(text, "research-contacts"), true, text);
+  assert.equal(resumesDeclined("好的，入库吧", "opportunity"), true);
+  for (const text of ["不用", "谢谢", "帮我再找五个候选人"]) assert.equal(resumesDeclined(text, "opportunity"), false, text);
 });

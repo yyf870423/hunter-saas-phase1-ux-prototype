@@ -30,7 +30,7 @@ import { getOpportunitySnapshot, runOpportunityCommand, useOpportunityState } fr
 import { explicitInputFields, prepareLegacyOpportunityDiscovery, saveLegacyOpportunityReply } from "../stage4/opportunity-task-adapter";
 import { LegacyOpportunityResult } from "../stage4/OpportunityTaskWorkspace";
 import { singleAssetDecision } from "../stage4/single-asset-confirmation";
-import { adjustNames, approvalReply, pendingReply } from "../stage2/typed-reply";
+import { adjustNames, approvalReply, howToResume, nods, pendingReply, resumesDeclined } from "../stage2/typed-reply";
 import { organizationBatchId, organizationOutcome, organizationRemainingWork, organizationScope } from "./organization-mapping-data";
 import { publishOrganizationMap, useTopicGraphs } from "../stage4/topic-graph-store";
 
@@ -62,6 +62,14 @@ function readMappingMessages(storageKey, forcedState, completedPhase) {
     if (Array.isArray(messages) && messages.every((item) => item && typeof item.text === "string" && typeof item.result === "string") && (!forcedState || forcedState === "completed" && messages.some((item) => Object.values(mappingSaveOutcomes).some((outcome) => item.result.startsWith("## 人才地图已更新"))))) return messages;
   } catch { /* An invalid demonstration cache falls back to the selected state. */ }
   return [];
+}
+
+function readDeclinedContacts(storageKey) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(`${storageKey}-contacts-declined`));
+    const recorded = getOpportunitySnapshot().tasks.find((task) => task.id === "client-xinglan")?.opportunityId || "";
+    return saved?.opportunityId === recorded && saved.message?.text && saved.message?.result ? saved : null;
+  } catch { return null; }
 }
 
 function buildPlan(scenario, phase, paused, planAdjusted) {
@@ -199,7 +207,7 @@ function ClientTimeline({
   opportunityResult,
   opportunityDecided,
   draftDeferred,
-  savedContactNames, authMode, onReply = [],
+  savedContactNames, authMode, onReply, mailDeclined, onMailDeclined,
 }) {
   return (
     <>
@@ -252,7 +260,7 @@ ${createMarkdownTable(
       {phase >= 2 && phase < 6 && (!opportunityDecided || draftDeferred || phase <= 3) ? <>
         <HunterReply markdown={(phase >= 6 && opportunityDecided ? "## 补充本轮招聘机会" : opportunityDecided && !draftDeferred ? "## 招聘机会已记录" : "## 是否记录这条潜在招聘机会？\n\n公开招聘变化提供了跟进依据，实际 HC、预算、猎头合作意愿和完整 JD 仍待核实。记录入库不表示客户已确认合作。") + (forcedState === "no-contact" && !opportunityDecided ? "\n\n尚未找到可直接联系的负责人；可以先记录机会，联系人后续补充。" : "")} />
         {opportunityResult}
-        {opportunityDecided && phase === 2 ? <HunterReply markdown="是否继续核实联系人？可点击下方按钮，或在原对话提出建议。联系人核实与对外发送分别确认。" /> : null}
+        {opportunityDecided && phase === 2 ? <HunterReply markdown="是否继续核实联系人？联系人核实与对外发送分别确认。" /> : null}
       </> : null}
       {phase >= 3 && opportunityDecided && forcedState === "no-contact" ? (
         <HunterReply
@@ -316,7 +324,9 @@ ${savedContactNames.length ? `本版确认：${savedContactNames.join("、")}。
             initialBody={`陈雨，你好：\n\n我长期关注具身智能算法和机器人学习方向的人才。近期看到星澜机器人北京研发团队持续扩张，希望了解贵司 VLA 算法和机器人学习岗位是否考虑外部猎头合作。\n\n我可以先根据团队方向提供一份候选人市场分布和代表性人才概览，供你判断是否值得进一步沟通。\n\n于一凡`}
             authMode={authMode}
             onReply={onReply}
-            onCancel={() => notify("邮件草稿已保留，本次没有发送", "info")}
+            declined={mailDeclined}
+            onCancel={() => onMailDeclined(true)}
+            onReopen={() => onMailDeclined(false)}
             onSend={() => {
               setPhase(current => current >= 6 ? current : 5);
               notify("邮件已发送，回复会回到当前任务", "success");
@@ -562,7 +572,10 @@ export function BusinessWorkstreamWorkspace({ scenarioId }) {
   });
   const [composer, setComposer] = useState("");
   const [attachments, setAttachments] = useState([]);
-  const [messages, setMessages] = useState(() => scenarioId === "mapping-embodied" ? readMappingMessages(storageKey, forcedState, completedOnOpen.current) : []);
+  // What the user declined stays closed, also after leaving the page and coming back.
+  const [contactsDeclined, setContactsDeclined] = useState(() => scenarioId === "client-xinglan" && !forcedState && completedOnOpen.current !== null ? readDeclinedContacts(storageKey) : null);
+  const [mailDeclined, setMailDeclined] = useState(false);
+  const [messages, setMessages] = useState(() => scenarioId === "mapping-embodied" ? readMappingMessages(storageKey, forcedState, completedOnOpen.current) : contactsDeclined ? [contactsDeclined.message] : []);
   const [outputBusy, onOutputBusyChange] = useTaskPlaybackState(storageKey, phase, !forcedState, () => {
     if (scenarioId === "mapping-embodied") sessionStorage.setItem(`${storageKey}-messages`, JSON.stringify(messages));
   });
@@ -582,6 +595,7 @@ export function BusinessWorkstreamWorkspace({ scenarioId }) {
   const lifecycle = useOpportunityState();
   const lifecycleTask = lifecycle.tasks.find((task) => task.id === scenarioId);
   const opportunityDecided = Boolean(lifecycleTask?.opportunityId || lifecycleTask?.phase === "cancelled");
+  const contactsClosed = Boolean(contactsDeclined) && contactsDeclined.opportunityId === (lifecycleTask?.opportunityId || "");
   const [savingReply, setSavingReply] = useState(false);
 
   const saveOrganizationResult = (decisions = {}, confirmationText) => {
@@ -667,10 +681,11 @@ export function BusinessWorkstreamWorkspace({ scenarioId }) {
       if (scenarioId === "mapping-embodied" && step.id === "update") return { ...step, title: "审核并更新人才地图" };
       if (scenarioId !== "client-xinglan") return step;
       if (step.id === "record-opportunity" && opportunityDecided) return { ...step, status: "done" };
-      if (step.id === "contacts" && phase === 2 && opportunityDecided) return { ...step, status: "waiting-user", title: "继续核实联系人" };
+      if (step.id === "contacts" && phase === 2 && opportunityDecided) return { ...step, status: contactsClosed ? "pending" : "waiting-user", title: "继续核实联系人" };
+      if (phase === 4 && mailDeclined && step.status === "waiting-user") return { ...step, status: "pending", statusDetail: undefined };
       return step;
     }),
-    [paused, phase, planAdjusted, scenario, scenarioId, opportunityDecided],
+    [paused, phase, planAdjusted, scenario, scenarioId, opportunityDecided, contactsClosed, mailDeclined],
   );
   const planUpdate = planAdjusted
     ? {
@@ -691,7 +706,8 @@ export function BusinessWorkstreamWorkspace({ scenarioId }) {
   const status =
     scenarioId === "mapping-embodied" && phase >= 5 ? "本轮完成" :
     scenarioId === "client-xinglan" && phase >= 6 && ["collect", "review"].includes(lifecycleTask?.followupDraft?.stage) ? "等待用户" :
-    scenarioId === "client-xinglan" && !opportunityDecided && phase >= 2 ? "等待用户" : scenarioId === "client-xinglan" && phase >= 7 ? "可继续" : phase === 5 && scenarioId !== "mapping-embodied"
+    scenarioId === "client-xinglan" && !opportunityDecided && phase >= 2 ? "等待用户" :
+    scenarioId === "client-xinglan" && (phase === 2 && contactsClosed || phase === 4 && mailDeclined) ? "可继续" : scenarioId === "client-xinglan" && phase >= 7 ? "可继续" : phase === 5 && scenarioId !== "mapping-embodied"
       ? "等待外部"
       : phase >= scenario.autoStopPhase
         ? "等待用户"
@@ -716,6 +732,9 @@ export function BusinessWorkstreamWorkspace({ scenarioId }) {
     setAttachments([]);
     setMessages([]);
     if (scenarioId === "mapping-embodied") sessionStorage.removeItem(`${storageKey}-messages`);
+    sessionStorage.removeItem(`${storageKey}-contacts-declined`);
+    setContactsDeclined(null);
+    setMailDeclined(false);
     setResultDraft(null);
     setPlanAdjusted(false);
     setLatestRequirement("");
@@ -775,12 +794,31 @@ export function BusinessWorkstreamWorkspace({ scenarioId }) {
     if (!files.length && phase >= (scenarioId === "mapping-embodied" ? 4 : 3) && (scenarioId !== "client-xinglan" || phase === 3 && !Object.keys(explicitInputFields(text)).length) && /比较|核实|调研/.test(text)) {
       resultReply("要求已保留，本次没有启动真实调研或改写业务数据。此任务原型尚未模拟该自然语言意图；可以查看现有结果和缺口，候选人调研示例中可验收点名、比较及部分失败重试。"); return;
     }
-    if (scenarioId === "client-xinglan" && phase === 2 && opportunityDecided && !files.length && !Object.keys(explicitInputFields(text)).length && text.trim() !== "重新核对") {
+    // “入库吧” after the opportunity was declined is about the opportunity, not about the contacts.
+    const recordsOpportunity = lifecycleTask?.phase === "cancelled" && approvalReply(text, "research-contacts") !== "confirm" && resumesDeclined(text, "opportunity");
+    if (scenarioId === "client-xinglan" && phase === 2 && opportunityDecided && !recordsOpportunity && !files.length && !Object.keys(explicitInputFields(text)).length && text.trim() !== "重新核对") {
       const answer = singleAssetDecision(text, "research-contacts");
-      const confirmed = answer === "confirm";
-      resultReply(confirmed ? "继续核实联系人，尚未对外联系。" : answer !== "decline" && pendingReply(text, "research-contacts") ? pendingReply(text, "research-contacts") : answer === "decline" ? "暂不继续核实联系人，招聘机会或草稿已保留。" : "建议已保留，尚未开始核实，也未改写招聘机会。当前原型无法可靠解析新的核实范围；是否继续按已有公开来源核实联系人？");
-      if (confirmed) setPhase(3);
-      setComposer("");
+      const kept = lifecycleTask?.phase === "cancelled" ? "招聘机会草稿已保留" : "招聘机会已保留";
+      if (contactsClosed ? resumesDeclined(text, "research-contacts") : answer === "confirm") {
+        sessionStorage.removeItem(`${storageKey}-contacts-declined`);
+        setContactsDeclined(null);
+        resultReply("继续核实联系人，尚未对外联系。");
+        setPhase(3);
+        return;
+      }
+      if (answer === "decline" && !contactsClosed) {
+        const result = `好的，这次先不核实联系人，${kept}。${howToResume("research-contacts")}`;
+        const declined = { opportunityId: lifecycleTask?.opportunityId || "", message: { text: decisionEvent ? `已点击：${decisionEvent.label}` : text, result } };
+        if (!forcedState) sessionStorage.setItem(`${storageKey}-contacts-declined`, JSON.stringify(declined));
+        setContactsDeclined(declined);
+        resultReply(result);
+        return;
+      }
+      if (contactsClosed) {
+        resultReply(answer === "decline" || nods(text) ? `好的，联系人核实没有开始，${kept}。` : `这条要求已保留，联系人核实没有开始。${howToResume("research-contacts")}`);
+        return;
+      }
+      resultReply(pendingReply(text, "research-contacts") || "建议已保留，尚未开始核实，也未改写招聘机会。当前原型无法可靠解析新的核实范围；是否继续按已有公开来源核实联系人？");
       return;
     }
     if (scenarioId === "client-xinglan" && phase >= 2) {
@@ -916,6 +954,8 @@ export function BusinessWorkstreamWorkspace({ scenarioId }) {
                 savedContactNames={savedContactNames}
                 authMode={authMode}
                 onReply={(text, result) => setMessages(items => [...items, { text, result }])}
+                mailDeclined={mailDeclined}
+                onMailDeclined={setMailDeclined}
               />
             ) : null}
             {scenarioId === "mapping-embodied" ? (
@@ -997,7 +1037,7 @@ export function BusinessWorkstreamWorkspace({ scenarioId }) {
                 {scenarioId === "mapping-embodied" && phase >= 5 && message.result.startsWith("## 人才地图已更新") ? <HunterReply markdown={organizationRemainingWork(organizationCompanies)} /> : null}
               </div>
             ))}
-            {scenarioId === "client-xinglan" && phase === 2 && opportunityDecided && !terminated ? <TaskExecutionApproval
+            {scenarioId === "client-xinglan" && phase === 2 && opportunityDecided && !contactsClosed && !terminated ? <TaskExecutionApproval
               key={executionApprovalKey(scenarioId, ["research-contacts", lifecycleTask?.opportunityId])}
               requestKey={executionApprovalKey(scenarioId, ["research-contacts", lifecycleTask?.opportunityId])}
               action="research-contacts" scope={["通过已有公开来源核实招聘联系人及联系方式。"]}

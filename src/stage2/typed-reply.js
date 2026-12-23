@@ -46,6 +46,18 @@ export function approvalReply(text, action = "", { approveLabel, declineLabel } 
   return value.length <= 12 && (half || /^(?:确认|不对|不是|错了|有问题|好像不|不太对)/.test(value)) ? "unsure" : "other";
 }
 
+// “好的”“嗯” only acknowledge what was said last. “是”“确认”, or naming the operation, says more than that.
+const nod = (clause) => agree.test(bare(clause)) && !/^(?:是|是的|确认|执行)(?:吧|了|啦|呀)?$/.test(bare(clause));
+export const nods = (text) => {
+  const clauses = clean(text).split(/[，,；;。\n]/).map(clean).filter((clause) => clause && !/^(?:谢谢|辛苦了?|麻烦了?)$/.test(clause));
+  return clauses.length > 0 && clauses.every(nod);
+};
+
+// Declining closes the card. Afterwards only a clear reply brings the content back; “好的” never runs it.
+export const resumesDeclined = (text, action, labels) => approvalReply(text, action, labels) === "confirm" && !nods(text);
+// `review`: the content is shown again first instead of running right away.
+export const howToResume = (action, review = false) => `需要时回复“${executionApprovalCopy[action].approve}”${review ? "，会先重新打开给你核对" : "就可以"}。`;
+
 // What Hunter says when the reply neither decides nor changes the pending content. The content stays.
 export function pendingReply(text, action, labels) {
   const reply = approvalReply(text, action, labels);

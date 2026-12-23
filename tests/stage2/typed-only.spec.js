@@ -214,3 +214,126 @@ test("从洞察进来处理：更新资料的草稿不会因为追问而作废",
   await send(page, "可以，保存吧");
   await expect(page.locator(".s2-run-timeline")).toContainText("已写入，这条洞察已标记");
 });
+
+// Declining closes the card. “好的” afterwards only acknowledges it; naming the operation brings it back.
+const closed = async (page) => {
+  await expect(page.locator(".s2-execution-approval")).toHaveCount(0);
+  await expect(page.locator(".s2-timeline")).not.toContainText("等待你的确认");
+};
+
+test("说了不用：核实联系人的卡片收起，离开再回来也不出现", async ({ page }) => {
+  await open(page, "#/tasks/client-xinglan");
+  await send(page, "可以，入库吧");
+  await expect(card(page)).toContainText("是否继续核实招聘联系人");
+  await send(page, "不用");
+  await closed(page);
+  await expect(page.locator(".s2-timeline")).toContainText("好的，这次先不核实联系人，招聘机会已保留。");
+  await shot(page, "declined-contacts");
+  await send(page, "好的");
+  await closed(page);
+  await expect(page.getByRole("button", { name: "查看联系人结果", exact: true })).toHaveCount(0);
+  await page.reload();
+  for (let i = 0; i < 6; i++) await page.clock.runFor(4_000);
+  await expect(page.locator(".s2-timeline")).toContainText("好的，这次先不核实联系人");
+  await closed(page);
+  await send(page, "继续核实联系人");
+  await expect(page.getByRole("button", { name: "查看联系人结果", exact: true })).toBeVisible();
+});
+
+test("说了不用：邮件草稿只读保留，再要求发送时先重新核对", async ({ page }) => {
+  await open(page, "#/tasks/position-vla?state=review");
+  await send(page, "给这几位候选人发邮件");
+  await send(page, "主题改成“北京 VLA 负责人机会”");
+  await send(page, "先不发");
+  const draft = page.getByRole("region", { name: "邮件草稿", exact: true });
+  await expect(draft).toContainText("这次没有发送");
+  await expect(draft.getByRole("button")).toHaveCount(0);
+  await expect(draft.getByLabel("主题")).toHaveAttribute("readonly", "");
+  await shot(page, "declined-email");
+  await send(page, "好的");
+  await expect(draft).toBeVisible();
+  await send(page, "确认发送");
+  const mail = page.getByRole("region", { name: "邮件发送确认" });
+  await expect(mail.getByLabel("主题")).toHaveValue("北京 VLA 负责人机会");
+  await expect(page.locator(".s2-timeline")).toContainText("已重新打开这封邮件，还没有发出");
+  await mail.getByRole("button", { name: "暂不发送", exact: true }).click();
+  await expect(draft).toBeVisible();
+});
+
+test("说了不用：导入范围和选择题一起收起，不会重新弹出", async ({ page }) => {
+  await open(page, "#/tasks/position-vla?state=candidate-ingestion");
+  await send(page, "第二个");
+  await send(page, "不用");
+  await closed(page);
+  await expect(page.locator(".s2-task-question")).toHaveCount(0);
+  await expect(page.locator(".s2-agent-work.is-working")).toHaveCount(0);
+  await send(page, "好的");
+  await closed(page);
+  await send(page, "第一个");
+  await expect(card(page)).toContainText("仅写入候选人资产");
+});
+
+test("说了不用：周期计划收起，改时间或说创建时重新核对", async ({ page }) => {
+  await open(page, "#/new");
+  await send(page, "每周一检查机器人公司的公开招聘变化");
+  await send(page, "不用");
+  await closed(page);
+  await send(page, "好的");
+  await closed(page);
+  await send(page, "创建周期任务");
+  await expect(card(page)).toContainText("创建这个周期任务");
+  await expect(page).toHaveURL(/#\/new/);
+  await card(page).getByRole("button", { name: "暂不创建", exact: true }).click();
+  for (let i = 0; i < 6; i++) await page.clock.runFor(4_000);
+  await closed(page);
+  await send(page, "改成每周三上午10点");
+  await expect(card(page)).toContainText("每周三 10:00");
+});
+
+test("说了不用之后回一句“好的”，不会写入招聘机会", async ({ page }) => {
+  const count = () => page.evaluate(() => JSON.parse(localStorage.getItem("hunter-opportunity-lifecycle-v1")).opportunities.length);
+  await open(page, "#/tasks/client-xinglan");
+  await expect(card(page)).toContainText("招聘机会");
+  const before = await count();
+  await send(page, "先不入库");
+  await send(page, "不用");
+  await closed(page);
+  await send(page, "好的");
+  await closed(page);
+  await expect(page.getByRole("link", { name: "查看招聘机会", exact: true })).toHaveCount(0);
+  expect(await count()).toBe(before);
+  await send(page, "确认入库");
+  await expect(page.getByRole("link", { name: "查看招聘机会", exact: true })).toBeVisible();
+});
+
+test("邮件和入储备同时待确认：一句“好的”只确认后者，邮件不发出也不丢", async ({ page }) => {
+  await open(page, "#/tasks/position-vla?state=review");
+  await send(page, "给这几位候选人发邮件");
+  await send(page, "85分以上的都加入储备");
+  await expect(card(page)).toContainText("加入岗位储备");
+  await send(page, "好的");
+  const mail = page.getByRole("region", { name: "邮件发送确认" });
+  await expect(page.locator(".s2-timeline")).toContainText("已应用审核决定");
+  await expect(page.locator(".s2-execution-approval")).toHaveCount(0);
+  await expect(mail.getByRole("button", { name: "确认发送", exact: true })).toBeVisible();
+  await expect(page.locator(".s2-timeline")).not.toContainText("位候选人回复邮件");
+  await send(page, "不发了");
+  await expect(page.getByRole("region", { name: "邮件草稿", exact: true })).toBeVisible();
+});
+
+test("说了不用：首轮计划收起，不启动首轮", async ({ page }) => {
+  await open(page, "#/new");
+  await send(page, "每周一检查机器人公司的公开招聘变化");
+  await send(page, "是");
+  await expect(page).toHaveURL(/#\/tasks\/periodic\?selected=/);
+  await page.evaluate(() => { location.hash += "&context=initial-plan"; });
+  for (let i = 0; i < 6; i++) await page.clock.runFor(4_000);
+  await expect(card(page)).toContainText("确认执行这份计划");
+  await send(page, "不用");
+  await closed(page);
+  await send(page, "好的");
+  await closed(page);
+  await expect(page).toHaveURL(/context=initial-plan/);
+  await send(page, "确认执行");
+  await expect(page).toHaveURL(/view=runs/);
+});

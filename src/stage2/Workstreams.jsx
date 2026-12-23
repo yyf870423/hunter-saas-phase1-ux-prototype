@@ -25,7 +25,7 @@ import { taskInitialStepMs } from "./task-timing";
 import { clearTaskPlayback, readCompletedTaskPhase, useTaskPlaybackState } from "./task-playback";
 import { TaskResultReader, candidateReadingRows } from "./TaskResultReader";
 import { TaskAreaNav } from "./TaskAreaNav";
-import { adjustNames, approvalReply, choiceReply, pendingReply, skipsQuestion } from "./typed-reply";
+import { adjustNames, approvalReply, choiceReply, howToResume, nods, pendingReply, resumesDeclined, skipsQuestion } from "./typed-reply";
 import { useTaskPresentation } from "./task-presentation-store";
 import { TaskInputBadge, useTaskInputReminder } from "./TaskInputBadge";
 import { getOpportunityPermission, getOpportunitySnapshot, runOpportunityCommand, useOpportunityState } from "../stage4/opportunity-store";
@@ -240,6 +240,10 @@ export function AutomationWorkspace() {
   });
   const [ingestionDecision, setIngestionDecision] = useState("");
   const [ingestionDraft, setIngestionDraft] = useState(null);
+  // The range that was declined last; its card and the choice above it stay closed until the user asks again.
+  const [ingestionDeclined, setIngestionDeclined] = useState(null);
+  const [ingestionSkipped, setIngestionSkipped] = useState(false);
+  const ingestionClosed = !ingestionDraft && !ingestionDecision && (Boolean(ingestionDeclined) || ingestionSkipped);
   const [localError, setLocalError] = useState(forcedState === "error");
   const scrollRef = useRef(null);
   const initialScroll = useRef(null);
@@ -247,7 +251,7 @@ export function AutomationWorkspace() {
     sessionStorage.getItem("hunter-new-workstream-prompt") || defaultPrompt;
 
   // Messages after this position are about the email draft. `null` means there is no draft yet.
-  const [mailFrom, setMailFrom] = useState(() => (contactStage === "authorization" ? 0 : null));
+  const [mailFrom, setMailFrom] = useState(() => (["authorization", "declined"].includes(contactStage) ? 0 : null));
   const [mailCount, setMailCount] = useState(3);
   useEffect(() => {
     if (forcedState === "stream-error") {
@@ -373,7 +377,8 @@ export function AutomationWorkspace() {
     setPlanAdjusted(false);
     setLatestPlanRequirement("");
     setPaused(false);
-    setContactStage("scope");
+    // Confirming one thing must not drop an email that is still waiting, declined or already sent.
+    setContactStage((current) => ["authorization", "declined", "waiting"].includes(current) ? current : "scope");
   };
 
   const applyCandidateReview = (selected, text, summary, event) => {
@@ -499,18 +504,28 @@ export function AutomationWorkspace() {
         reply(text, "本版本地演示范围已确认，身份未明确的记录仍保留。真实写入、匹配与逐对象回执尚未接入。", event); return;
       }
       if (answer === "decline") {
+        setIngestionDeclined(ingestionDraft);
         setIngestionDraft(null);
-        reply(text, "好的，这批资料先不导入，原始文件和解析结果保留。需要时直接说明处理范围。", event); return;
+        reply(text, `好的，这批资料先不导入，原始文件和解析结果保留。${howToResume(action, true)}也可以换一个处理范围。`, event); return;
+      }
+      if (ingestionClosed) {
+        const last = ingestionDeclined === "write-only" ? "import" : "import-match";
+        if (nods(text) || approvalReply(text, last) === "decline") { reply(text, "好的，这批资料没有导入，原始文件和解析结果都保留着。"); return; }
+        if (ingestionDeclined && resumesDeclined(text, last)) {
+          setIngestionDraft(ingestionDeclined); setIngestionDeclined(null);
+          reply(text, "已重新打开刚才的处理范围，还没有导入。核对后回复“是”，或说明要改哪里。"); return;
+        }
       }
       const reading = choiceReply(text, ingestionOptions);
       const option = reading?.values[0];
       if (!option) {
+        if (!ingestionDraft && skipsQuestion(text)) setIngestionSkipped(true);
         reply(text, !ingestionDraft && skipsQuestion(text) ? "好的，这批资料先不处理，原始文件和解析结果都保留。需要时直接说明处理范围。" : pendingReply(text, action) || (ingestionDraft
           ? "好的，这条要求会单独处理。这批资料还没有导入，下面的范围仍在等你确认。"
           : "请说明本批仅写入，还是成功写入后匹配全部招聘中岗位或指定岗位。当前没有执行；本地演示不解析未声明的额外范围。"));
         return;
       }
-      setIngestionDraft(option);
+      setIngestionDraft(option); setIngestionDeclined(null); setIngestionSkipped(false);
       reply(text, `### 待确认的本批处理范围\n\n对象：12份简历中的9位新候选人与2位资料补充建议；身份有冲突的1位不提前写入或匹配。\n\n后续：${option === "write-only" ? "仅写入，不启动匹配" : option === "all" ? "成功写入后匹配全部8个招聘中岗位" : "成功写入后匹配当前具身智能VLA算法负责人岗位"}。本地模拟尚未真实写入；请确认或修改。${event?.extra || reading.extra ? "\n\n另外提到的要求已记下，先处理这批资料的导入范围。" : ""}`, event); return;
     }
     const attachmentText = files.length
@@ -579,7 +594,7 @@ export function AutomationWorkspace() {
             "已整理联系范围并生成邮件草稿。邮件不会自动发送，请先确认收件人、主题和正文。",
         },
       ]);
-      if (contactStage !== "authorization") setMailFrom(userDecisions.length + 1);
+      if (!["authorization", "declined"].includes(contactStage)) setMailFrom(userDecisions.length + 1);
       setContactStage("authorization");
     } else {
       setUserDecisions((items) => [
@@ -607,6 +622,8 @@ export function AutomationWorkspace() {
       status = index < 1 ? "done" : index === 1 ? "running" : "pending";
     else if (phase === 1) status = index === 0 ? "running" : "pending";
 
+    // Nothing runs after the user decided not to import.
+    if (ingestionClosed && status === "running") status = "pending";
     if (paused && status === "running") {
       status = planAdjusted ? "adjusted" : "paused";
     }
@@ -742,6 +759,8 @@ export function AutomationWorkspace() {
           status={
             contactStage === "waiting"
               ? "等待外部"
+              : (contactStage === "declined" || ingestionClosed) && !approvalDraft
+                ? "可继续"
               : forcedState === "candidate-ingestion" && !ingestionDecision
                 ? "等待用户"
                 : phase < 4
@@ -751,6 +770,8 @@ export function AutomationWorkspace() {
           statusTone={
             contactStage === "waiting"
               ? "neutral"
+              : (contactStage === "declined" || ingestionClosed) && !approvalDraft
+                ? "neutral"
               : forcedState === "candidate-ingestion" && !ingestionDecision
                 ? "warning"
                 : phase < 4
@@ -876,7 +897,7 @@ export function AutomationWorkspace() {
 本批资料将新建 9 位候选人、补充 2 位已有候选人，另有 1 位需要先完成人工身份确认。匹配只会在正式写入成功后启动；待确认记录不会进入匹配。`}
               >
                 <p>本批尚未写入。请在原对话说明仅写入、写入后匹配全部招聘中岗位，或指定要匹配的岗位；先核对本版范围，再确认。</p>
-                {!ingestionDraft ? <TaskQuestion questionKey="resume-batch-scope" title="这批简历接下来怎样处理？" description="先明确处理范围，提交回答不会直接导入。随后仍需核对并确认。" allowCustom={false}
+                {!ingestionDraft && !ingestionDeclined ? <TaskQuestion questionKey="resume-batch-scope" title="这批简历接下来怎样处理？" description="先明确处理范围，提交回答不会直接导入。随后仍需核对并确认。" allowCustom={false} onSkip={() => setIngestionSkipped(true)}
                   options={ingestionOptions}
                   onAnswer={({ values, text, said }) => send(ingestionOptions.find(option => option.value === values[0]).label, [], said ? { said, extra: Boolean(text) } : undefined)} /> : null}
               </HunterReply>
@@ -1023,7 +1044,7 @@ export function AutomationWorkspace() {
 审核结果和岗位储备关系已经保存。下一步可以直接告诉我需要给哪些候选人发邮件；发送前仍会逐项确认收件人、主题、正文和附件。`}
               />
             ) : null}
-            {contactStage === "authorization" ? (
+            {["authorization", "declined"].includes(contactStage) ? (
               <HunterReply>
                 <EmailDraftReview
                   sender="沈岚 <shenlan@hunter-mail.cn>"
@@ -1037,10 +1058,10 @@ export function AutomationWorkspace() {
                   ]}
                   authMode={authMode}
                   onReply={reply}
-                  onCancel={() => {
-                    setContactStage("idle");
-                    notify("邮件草稿已保留，本次没有发送", "info");
-                  }}
+                  declined={contactStage === "declined"}
+                  otherPending={Boolean(approvalDraft)}
+                  onCancel={() => setContactStage("declined")}
+                  onReopen={() => setContactStage("authorization")}
                   onSend={({ recipients }) => {
                     setMailCount(recipients.split(/[,，;；]/).filter((item) => item.trim()).length);
                     setContactStage("waiting");

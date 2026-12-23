@@ -9,7 +9,7 @@ import { TaskTimeline } from "./TaskConversation";
 import { executionApprovalKey, TaskExecutionApproval } from "./TaskExecutionApproval";
 import { TaskInputBadge, useTaskInputReminder } from "./TaskInputBadge";
 import { useTaskPresentation } from "./task-presentation-store";
-import { pendingReply } from "./typed-reply";
+import { nods, pendingReply, resumesDeclined } from "./typed-reply";
 import { TASK_DEMO_STAGE_MS } from "./task-timing";
 import { getOpportunityPermission, getOpportunitySnapshot, runOpportunityCommand, useOpportunityState } from "../stage4/opportunity-store";
 import {
@@ -155,12 +155,12 @@ function PositionUpdateConversation({ taskId, scene, onRestart }) {
   const decline = (text) => {
     const { draft: pending } = latest.current;
     if (pending.kind === "rematch") {
-      say(text, "好的，这次不重新匹配，已有的匹配结果保持不变。", { draft: null });
+      say(text, "好的，这次不重新匹配，已有的匹配结果保持不变。", { draft: null, declined: { kind: "rematch", version: pending.version } });
       return;
     }
     // What was declined stays available, so saying what was wrong continues from it instead of starting over.
     say(text, `好的，这次不保存，岗位资料保持不变。${latest.current.queued ? "重新匹配也不再进行，因为它依赖这次修改。" : ""}\n\n如果是内容不对，直接说改哪里，我会接着改。`, {
-      draft: null, declined: { version: pending.version, patch: pending.patch, queued: latest.current.queued }, queued: false, verification: "",
+      draft: null, declined: { kind: "update", version: pending.version, patch: pending.patch, queued: latest.current.queued }, queued: false, verification: "",
     });
   };
 
@@ -170,7 +170,18 @@ function PositionUpdateConversation({ taskId, scene, onRestart }) {
     const { draft: pending, verification: outcome } = latest.current;
     const shown = [text, ...files.map((file) => file.name)].filter(Boolean).join("\n");
     const { declined } = latest.current;
-    const revived = !pending && declined && !files.length
+    if (!pending && declined && !files.length) {
+      if (nods(text)) { say(shown, declined.kind === "rematch" ? "好的，没有重新匹配。" : "好的，岗位资料保持不变。"); return; }
+      if (resumesDeclined(text, declined.kind)) {
+        say(shown, `已重新打开刚才的内容，还没有${declined.kind === "rematch" ? "开始匹配" : "保存"}，请核对。`, {
+          draft: declined.kind === "rematch" ? { kind: "rematch", version: declined.version + 1 }
+            : { kind: "update", version: declined.version + 1, patch: declined.patch, before: pick(findPosition()), edited: [], conflict: false },
+          declined: null, queued: Boolean(declined.queued),
+        });
+        return;
+      }
+    }
+    const revived = !pending && declined && declined.kind !== "rematch" && !files.length
       ? replyToPositionDraft(text, { ...declined, kind: "update" }, pick(findPosition())) : null;
     if (revived?.action === "edit" && Object.keys(revived.patch).length) {
       say(shown, "已接着刚才的内容调整，还没有保存，请核对。", {

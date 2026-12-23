@@ -5,6 +5,7 @@ import { rehypeReplyStream } from "./task-streaming";
 import { useTaskReplyStream } from "./useTaskReplyStream";
 import { Icon } from "../components/Icon";
 import { readEmailReply } from "./email-dialogue";
+import { howToResume, nods } from "./typed-reply";
 import { TaskActivity, TaskQuestion, TaskTurnSummary, useTaskConversation, useTaskPresentationGate } from "./TaskConversation";
 import {
   Button,
@@ -282,7 +283,12 @@ export function EmailDraftReview({
   people,
   authMode,
   onSend,
+  // After “暂不发送” the draft stays readable but can no longer be sent from here, until the user asks for it again.
+  declined = false,
+  // Another confirmation is open below, so only a reply about the email belongs to this card.
+  otherPending = false,
   onCancel,
+  onReopen,
   onReply,
 }) {
   const conversation = useTaskConversation();
@@ -306,38 +312,53 @@ export function EmailDraftReview({
 
   // Typing in the input box does the same as the buttons and fields here.
   const answerTyped = useRef(null);
+  const justDeclined = useRef(false);
+  const decline = (said) => {
+    justDeclined.current = true;
+    onReply?.(said, `好的，这次不发送，邮件草稿已保留。${howToResume("email", true)}`);
+    onCancel();
+  };
   answerTyped.current = (said) => {
     if (!onReply || sending) return false;
+    const answersDecline = declined && justDeclined.current;
+    justDeclined.current = false;
+    if (answersDecline && !otherPending && nods(said)) return Boolean(conversation.run(said, [], () => onReply(said, "好的，邮件没有发出，草稿保留着。")));
+    if ((declined || otherPending) && !/邮件|主题|标题|正文|开头|结尾|落款|收件人|发(?:送|出|吧|了|给)/.test(said)) return false;
     const reading = readEmailReply(said, { subject, body, recipients, people });
     if (!reading) return false;
     return Boolean(conversation.run(said, [], () => {
+      if (declined && reading.action === "decline") return onReply(said, "邮件没有发出，草稿保留着。");
+      if (declined && reading.action === "confirm") {
+        onReply(said, "已重新打开这封邮件，还没有发出。核对后回复“确认发送”，或说明要改哪里。");
+        return onReopen();
+      }
       if (reading.action === "confirm") {
         if (readOnly) return onReply(said, "当前仅分析，邮件没有发出。切换为“执行前确认”后可以继续确认。");
         onReply(said, "已按上面的内容发送。");
         return onSend({ recipients, subject, body });
       }
-      if (reading.action === "decline") {
-        onReply(said, "好的，这次不发送，邮件草稿保留。");
-        return onCancel();
-      }
+      if (reading.action === "decline") return decline(said);
+      if (declined && reading.action === "edit") onReopen();
       if (reading.patch?.subject) setSubject(reading.patch.subject);
       if (reading.patch?.body) setBody(reading.patch.body);
       if (reading.patch?.recipients) setRecipients(reading.patch.recipients);
       return onReply(said, reading.message);
     }));
   };
-  useEffect(() => conversation?.registerWait(id, "等待你的确认，也可以直接回复"), [conversation?.registerWait, id]);
+  useEffect(() => {
+    if (!declined) return conversation?.registerWait(id, "等待你的确认，也可以直接回复");
+  }, [conversation?.registerWait, id, declined]);
   useEffect(() => conversation?.registerQuestion(id, (said) => answerTyped.current(said)), [conversation?.registerQuestion, id]);
 
   return (
-    <section className="s2-email-review" aria-label="邮件发送确认">
+    <section className="s2-email-review" aria-label={declined ? "邮件草稿" : "邮件发送确认"}>
       <header>
         <i>
           <Icon name="mail" />
         </i>
         <span>
-          <b>确认邮件内容</b>
-          <small>Hunter 已起草邮件，但不会自动发送。</small>
+          <b>{declined ? "邮件草稿已保留" : "确认邮件内容"}</b>
+          <small>{declined ? "这次没有发送。" : "Hunter 已起草邮件，但不会自动发送。"}</small>
         </span>
       </header>
       <div className="s2-email-fields">
@@ -349,6 +370,7 @@ export function EmailDraftReview({
           <span>收件人</span>
           <input
             value={recipients}
+            readOnly={declined}
             onChange={(event) => setRecipients(event.target.value)}
           />
         </label>
@@ -356,6 +378,7 @@ export function EmailDraftReview({
           <span>主题</span>
           <input
             value={subject}
+            readOnly={declined}
             onChange={(event) => setSubject(event.target.value)}
           />
         </label>
@@ -364,14 +387,15 @@ export function EmailDraftReview({
           <textarea
             rows={7}
             value={body}
+            readOnly={declined}
             onChange={(event) => setBody(event.target.value)}
           />
         </label>
       </div>
-      <footer>
+      {declined ? null : <footer>
         <small>{readOnly ? "当前仅分析，不会发送邮件。" : "如需附件，请先添加文件并逐项确认。本次邮件没有附件。"}</small>
         <div>
-          <Button tone="secondary" onClick={onCancel}>
+          <Button tone="secondary" disabled={sending || outputBusy} onClick={() => decline("已点击：暂不发送")}>
             暂不发送
           </Button>
           <Button
@@ -384,7 +408,7 @@ export function EmailDraftReview({
             确认发送
           </Button>
         </div>
-      </footer>
+      </footer>}
     </section>
   );
 }

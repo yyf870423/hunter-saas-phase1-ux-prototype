@@ -38,6 +38,12 @@ test("follow-up collects one missing field and does not mistake suggestions or n
   state = draft(state, id, "否");
   assert.equal(state.tasks.find((item) => item.id === id).followupDraft.stage, "declined");
   assert.equal(state.followups.length, 0);
+  // “好的” only acknowledges it; the card stays closed until the user clearly asks for it.
+  state = draft(state, id, "好的");
+  assert.equal(state.tasks.find((item) => item.id === id).followupDraft.stage, "declined");
+  state = draft(state, id, "保存跟进安排");
+  assert.equal(state.tasks.find((item) => item.id === id).followupDraft.stage, "review");
+  assert.equal(state.followups.length, 0);
 });
 
 test("follow-up schedule, update, completion and cancel share version and idempotency boundaries", () => {

@@ -5,7 +5,7 @@ import { getOpportunitySnapshot, runOpportunityCommand } from "./opportunity-sto
 import { checkFields, DIRECTION_FIELDS, opportunityContactIds } from "./opportunity-domain";
 import { storeOpportunityAttachment } from "./OpportunityFiles";
 import { draftFailureText, singleAssetDecision } from "./single-asset-confirmation";
-import { pendingReply } from "../stage2/typed-reply";
+import { howToResume, nods, pendingReply } from "../stage2/typed-reply";
 import { followupApproval, nextFollowupDraft } from "./task-followup";
 
 const fieldLabels = {
@@ -245,7 +245,9 @@ export function respondToSingleAssetDraft(taskId, text, decisionEvent) {
   }
   runOpportunityCommand("task.update", { id: taskId, patch: {}, message: { role: "user", content: decisionEvent ? `已点击：${decisionEvent.label}` : text, sourceKind: "decision", ...(decisionEvent ? { decisionEvent } : {}) } });
   if (!pending) return remember(task.phase === "result" ? "这份资料已经写入，没有新的待确认修改，不会重复入库。" : "资料仍在整理，尚未生成可确认的草稿。");
-  if (decision === "decline") return remember("暂不写入，草稿已保留。", { phase: "cancelled", status: "可继续" });
+  if (decision === "decline") return remember("暂不写入，草稿已保留。" + howToResume(action), { phase: "cancelled", status: "可继续" });
+  // “好的” after declining only acknowledges it; writing needs a clear reply.
+  if (task.phase === "cancelled" && nods(text)) return remember("好的，草稿保留着，没有写入。");
   const draft = task.draft;
   try {
     if (draft.invalidDirections) throw new Error("招聘方向结构无法读取，请补充有效的招聘方向 JSON 后重新确认。");

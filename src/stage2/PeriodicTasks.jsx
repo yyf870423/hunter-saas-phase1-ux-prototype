@@ -31,7 +31,7 @@ import { TaskReadingColumns } from "./TaskReadingWorkspace";
 import { TaskTimeline } from "./TaskConversation";
 import { executionApprovalKey, TaskExecutionApproval } from "./TaskExecutionApproval";
 import { InspectionPanel } from "./ReviewWorkspace";
-import { approvalReply, choiceReply, pendingReply } from "./typed-reply";
+import { approvalReply, choiceReply, nods, pendingReply } from "./typed-reply";
 import { signals as seedSignals } from "./data";
 import { pendingGroup, resolveUpdates, roundUpdates } from "../stage4/pending-updates";
 import {
@@ -484,6 +484,7 @@ const identityOptions = [
 // Finished rounds are read-only. A round stays open for replies when it waits for the user, when the user has just
 // answered in it, or when the user came from an insight (“处理”) to deal with what it found.
 const needsReply = (run, quote) => run.status !== "已停止" && (run.status === "等待用户" || Boolean(quote || run.decision || run.followUps?.length));
+const identityDeclinedNote = "好的，这次先不处理，两份资料保持原样。可以重新说明怎样处理。";
 const identityNote = (option) => `好的，这一轮按“${option.label}”处理。请核对下面的内容，回复“是”就执行。`;
 
 function buildRunPlan(run, resolved, followUpCount, stopped) {
@@ -623,8 +624,8 @@ function RunDetail({ run, runs, onBack, onUpdate }) {
     const normalized = text.trim();
     const last = followUps[followUps.length - 1];
     // Adds the user's words and Hunter's answer without touching what still waits for a decision.
-    const note = (content) => {
-      if (onUpdate(run.id, { followUps: [...followUps, { id: crypto.randomUUID(), text: normalized, files: [], note: content }] })) setComposer("");
+    const note = (content, extra = {}) => {
+      if (onUpdate(run.id, { followUps: [...followUps, { id: crypto.randomUUID(), text: normalized, files: [], note: content, ...extra }] })) setComposer("");
     };
     if (!files.length && run.status === "等待用户" && !run.decision) {
       if (identityChoice?.roundId === run.id) {
@@ -634,8 +635,9 @@ function RunDetail({ run, runs, onBack, onUpdate }) {
           if (applyIdentity(normalized)) setComposer("");
           return;
         }
-        if (answer === "decline") { setIdentityChoice(null); note("好的，这次先不处理，两份资料保持原样。可以重新说明怎样处理。"); return; }
+        if (answer === "decline") { setIdentityChoice(null); note(identityDeclinedNote, { declined: true }); return; }
       }
+      if (last?.declined && nods(normalized)) { note("好的，两份资料保持原样，没有处理。"); return; }
       const picked = choiceReply(normalized, identityOptions);
       if (picked) {
         const option = identityOptions.find((item) => item.value === picked.values[0]);
@@ -908,7 +910,10 @@ ${round.summary}
                   onApprove={() => {
                     if (!onUpdate(round.id, { decision: identityChoice.option.label, status: "正在运行", tone: "info", followUps: [...roundFollowUps, { id: crypto.randomUUID(), text: identityChoice.option.label, files: [], decision: true }] })) throw Error("本轮决定未能保存，请重试。");
                     setIdentityChoice(null);
-                  }} onDecline={() => setIdentityChoice(null)} /> : null}
+                  }} onDecline={(_, event) => {
+                    onUpdate(round.id, { followUps: [...roundFollowUps, { id: crypto.randomUUID(), text: `已点击：${event.label}`, files: [], note: identityDeclinedNote, declined: true }] });
+                    setIdentityChoice(null);
+                  }} /> : null}
                 {roundMail && !readOnly ? (
                   <TaskExecutionApproval action="email" requestKey={executionApprovalKey(round.id, roundMail)} authMode={authMode}
                     scope={["收件人：" + (mailSignal?.object || "当前联系人") + "（已有联系方式）。", "标题：关于近期的合作机会。", "正文：您好，注意到" + (mailSignal?.summary || "贵司近期的变化").replace(/。$/, "") + "，想约 15 分钟交流一下招聘方面的合作。", "附件：无。", ...(roundMail.edits || []).map((edit, index, all) => ({ text: "修改要求：" + edit, tag: index === all.length - 1 ? "刚调整" : "" }))]}

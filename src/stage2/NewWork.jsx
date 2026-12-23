@@ -17,7 +17,7 @@ import { PeriodicScheduleEditor } from "./PeriodicScheduleEditor";
 import { defaultScheduleRule, parseScheduleRule, scheduleRuleLabel } from "./schedule-rule";
 import { createOpportunityTask } from "../stage4/opportunity-task-adapter";
 import { singleAssetDecision } from "../stage4/single-asset-confirmation";
-import { approvalReply, pendingReply } from "./typed-reply";
+import { approvalReply, howToResume, nods, pendingReply, resumesDeclined } from "./typed-reply";
 import { markdownText } from "../stage4/opportunity-task-markdown";
 import { clockTime, periodicDraftKey, periodicGoal, periodicSchedule, readPeriodicDrafts } from "./periodic-draft";
 import { organizationScope } from "../stage3/organization-mapping-data";
@@ -62,7 +62,7 @@ function requestedLifecycleKind(prompt, params, editingPeriodic) {
   return ["opportunity", "position-create", "recruiting"].includes(kind) ? kind : "";
 }
 
-function OutcomeReply({ outcome, prompt, periodicPlan }) {
+function OutcomeReply({ outcome, prompt, periodicPlan, periodicDeclined }) {
   if (outcome === "clarify") return <HunterReply markdown="目前还不能确定你希望了解公司现状，还是持续寻找招聘机会。这两种目标需要的资料和后续处理不同，请先明确本轮目标；也可以直接在对话中补充。" />;
   if (outcome === "organization") return <HunterReply markdown={organizationTargets(prompt).length
     ? "本轮整理“" + organizationTargets(prompt).map((company) => company.name).join("、") + "”的组织、团队、关键岗位与任职人，交付人才地图。未知项保留待核实，不针对招聘岗位找人。\n\n正在创建公司组织梳理任务。"
@@ -117,7 +117,7 @@ ${details.map((item) => `- ${item}`).join("\n")}
 - **执行周期：** ${markdownText(periodicPlan?.schedule || "尚未设置")}。
 - **时区：** 中国标准时间（Asia/Shanghai）。
 
-确认后创建任务并开始首轮，后续按上述周期运行。`}
+${periodicDeclined ? "草稿已保留，这次没有执行。" : "确认后创建任务并开始首轮，后续按上述周期运行。"}`}
       />
     );
   }
@@ -240,7 +240,9 @@ function NewWorkConversation() {
       const goal = text.match(/^(?:任务目标|目标)[：:]\s*(.+)$/m)?.[1];
       let result = "";
       if (files.length) result = "尚未执行。周期计划的附件解析尚未接入，请在文字中明确任务目标或执行周期。";
-      else if (decision === "decline") { setPeriodicDeclined(true); result = "暂不执行，周期计划草稿已保留。"; }
+      else if (decision === "decline") { setPeriodicDeclined(true); result = `好的，这次先不${editingPeriodic ? "修改" : "创建"}，周期计划草稿已保留。${howToResume(approval, true)}`; }
+      else if (periodicDeclined && resumesDeclined(text, approval)) { setPeriodicDeclined(false); result = `已重新打开这份计划，还没有${editingPeriodic ? "保存" : "创建"}。核对后回复“是”，或继续说明要改哪里。`; }
+      else if (periodicDeclined && nods(text)) result = "好的，周期计划草稿保留着，没有执行。";
       else if (decision === "confirm") {
         if (authMode === "analysis") result = "当前任务仅分析，尚未创建或修改周期计划。";
         else {
@@ -363,11 +365,11 @@ function NewWorkConversation() {
                 {submittedPrompt ? <UserMessage time="刚刚">{submittedPrompt}</UserMessage> : null}
                 {status === "classifying" ? <TaskActivity plan={[{ title: "正在分析任务目标和资料范围…", status: "running" }]} /> : null}
                 {periodicReplies.map((reply, index) => <div key={index}><UserMessage>{reply.text}</UserMessage><HunterReply markdown={reply.result} /></div>)}
-                <OutcomeReply outcome={status === "stopped" ? stoppedOutcome : status} prompt={submittedPrompt} periodicPlan={periodicPlan} />
+                <OutcomeReply outcome={status === "stopped" ? stoppedOutcome : status} prompt={submittedPrompt} periodicPlan={periodicPlan} periodicDeclined={periodicDeclined} />
                 {status === "stopped" && !conversation.outputStopped ? <p role="status">本轮处理已停止，输入和已经显示的内容保留。</p> : null}
-                {status === "periodic" ? (
-                  <TaskExecutionApproval key={executionApprovalKey(editingPeriodic || "new-periodic", [periodicPlan, periodicDeclined])}
-                    requestKey={executionApprovalKey(editingPeriodic || "new-periodic", [periodicPlan, periodicDeclined])}
+                {status === "periodic" && !periodicDeclined ? (
+                  <TaskExecutionApproval key={executionApprovalKey(editingPeriodic || "new-periodic", periodicPlan)}
+                    requestKey={executionApprovalKey(editingPeriodic || "new-periodic", periodicPlan)}
                     action={editingPeriodic ? "periodic-update" : "periodic"}
                     scope={["任务目标：" + (periodicPlan.prompt || submittedPrompt), "执行周期：" + periodicPlan.schedule, "时间显示时区：中国标准时间（Asia/Shanghai）", "此计划将持续运行，可在周期任务中暂停或调整；下次运行时间以调度结果为准。"]}
                     boundary="【原型说明，正式实现不展示】本地演示仅保存计划，未接通实际调度；正式执行仍保留既有业务授权和对外发送确认。"

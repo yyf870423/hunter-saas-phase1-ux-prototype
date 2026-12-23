@@ -1,5 +1,5 @@
 import { singleAssetDecision } from "./single-asset-confirmation.js";
-import { pendingReply } from "../stage2/typed-reply.js";
+import { nods, pendingReply } from "../stage2/typed-reply.js";
 
 export const followupApproval = { schedule: "followup", record: "followup-record", cancel: "followup-cancel" };
 
@@ -33,6 +33,7 @@ export function nextFollowupDraft(task, state, text) {
     if (match && labels[match[1]]) fields[labels[match[1]]] = match[2].trim();
   }
   if (!pending && !action && !Object.keys(fields).length && (decision === "suggest" || previous?.stage === "applied")) return null;
+  if (previous?.stage === "declined" && !action && !Object.keys(fields).length && nods(trimmed)) return previous;
   // A question or an unclear reply leaves a ready draft as it is, so it can still be confirmed.
   if (previous?.stage === "review" && !action && !Object.keys(fields).length && decision === "suggest" && trimmed !== "重新核对")
     return { ...previous, feedback: pendingReply(text, approval).split("\n")[0] || "尚未修改，也还没有保存。要调整的话，请说明跟进事项、时间或内容；也可以直接确认。" };
