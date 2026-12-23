@@ -1713,7 +1713,7 @@ function CandidatePipeline({ position }) {
           </div>
         </div>
       ) : (
-        <PipelineList stages={stages} onOpen={setCandidateOpen} />
+        <PipelineList stages={stages} candidates={pipelineCandidateSeed} onOpen={setCandidateOpen} />
       )}
       <StageConfigModal
         open={stageModal}
@@ -1743,7 +1743,7 @@ function CandidatePipeline({ position }) {
   );
 }
 
-function PipelineList({ stages, onOpen }) {
+function PipelineList({ stages, candidates, onOpen }) {
   return (
     <div className="s4-compact-table">
       <header>
@@ -1755,7 +1755,7 @@ function PipelineList({ stages, onOpen }) {
       </header>
       {stages.flatMap((stage) =>
         stage.people.map((personId) => {
-          const person = pipelineCandidateSeed[personId];
+          const person = candidates[personId];
           return (
             <article key={personId}>
               <b>
