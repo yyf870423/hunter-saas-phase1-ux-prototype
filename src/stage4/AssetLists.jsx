@@ -743,18 +743,13 @@ export function AssetListPage({ type }) {
         count={favoriteTargetIds.length}
         tree={favoriteTree}
         close={() => setFavoriteTargetIds([])}
-        onConfirm={(folders) => {
-          setCandidateFolders((current) => {
-            const next = { ...current };
-            favoriteTargetIds.forEach((candidateId) => {
-              next[candidateId] = [
-                ...new Set([...(next[candidateId] || []), ...folders]),
-              ];
-            });
-            return next;
-          });
+        onConfirm={(folder) => {
+          setCandidateFolders((current) => ({
+            ...current,
+            ...Object.fromEntries(favoriteTargetIds.map((id) => [id, [folder]])),
+          }));
           notify(
-            `已将 ${favoriteTargetIds.length} 位候选人加入 ${folders.length} 个收藏夹`,
+            `已将 ${favoriteTargetIds.length} 位候选人加入 1 个收藏夹`,
           );
           controller.setSelected(new Set());
           setFavoriteTargetIds([]);

@@ -17,7 +17,7 @@ for (const width of [1440, 871, 390]) test(`${width}px 批量入口、文件区�
   await page.goto("#/candidates");
   const header = page.locator(".s4-page-actions");
   await expect(header.getByRole("button", { name: "新建候选人", exact: true })).toBeVisible();
-  await expect(header.getByRole("button")).toHaveCount(1);
+  await expect(header.getByRole("button")).toHaveText(["重复检查", "新建候选人"]);
   await header.getByRole("button", { name: "新建候选人", exact: true }).click();
   await page.getByRole("button", { name: "批量导入 多份简历或候选人表格", exact: true }).click();
   await expect(page.getByRole("heading", { name: "批量导入候选人", exact: true })).toBeVisible();
@@ -28,8 +28,9 @@ for (const width of [1440, 871, 390]) test(`${width}px 批量入口、文件区�
   await page.locator('input[type="file"]').setInputFiles([upload("简历甲.pdf"), upload("候选人表.xlsx")]);
   await expect(page.locator(".s4-uploaded-files > span")).toHaveCount(2);
   await page.getByRole("button", { name: "校验并继续", exact: true }).click();
-  const confirm = page.getByRole("dialog", { name: "确认导入任务", exact: true });
-  await expect(confirm.locator(".s4-import-summary dl")).toContainText("待处理文件2已处理0成功0失败0");
+  const confirm = page.getByRole("dialog", { name: "确认导入", exact: true });
+  await expect(confirm).toContainText("是否导入以下文件？");
+  await expect(confirm.locator(".s4-source-list b")).toHaveText(["简历甲.pdf", "候选人表.xlsx"]);
   await confirm.screenshot({ path: info.outputPath("confirmation.png") });
   await confirm.getByRole("button", { name: "返回", exact: true }).click();
   await expect(page.locator(".s4-uploaded-files > span")).toHaveCount(2);
@@ -84,7 +85,7 @@ test("可拖入文件、检查大文件并保留同名不同文件", async ({ pa
 
 test("匹配选项有门禁，取消确认不创建任务", async ({ page }) => {
   await page.goto(entry);
-  await page.locator('input[type="file"]').setInputFiles(upload("招聘资料.pdf"));
+  await page.locator('input[type="file"]').setInputFiles(upload("招聘资料.xlsx"));
   const option = page.locator(".s4-post-write-matching");
   await expect(option.getByRole("checkbox")).toBeChecked();
   await option.getByRole("radio", { name: /指定岗位/ }).click();
@@ -140,12 +141,12 @@ test("不选人岗匹配时，导入后不显示岗位匹配", async ({ page }) 
 
 test("继续导入清空文件并创建独立任务，不重复提交上批文件", async ({ page }) => {
   await page.goto(entry);
-  for (const name of ["第一批.pdf", "第二批.zip"]) {
+  for (const name of ["第一批.xlsx", "第二批.zip"]) {
     await page.locator('input[type="file"]').setInputFiles(upload(name));
     await page.getByRole("button", { name: "校验并继续" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "确认导入", exact: true }).click();
     await expect(page.getByText("导入任务已创建", { exact: true })).toBeVisible();
-    if (name === "第一批.pdf") {
+    if (name === "第一批.xlsx") {
       await page.getByRole("button", { name: "继续导入", exact: true }).click();
       await expect(page.locator(".s4-uploaded-files > span")).toHaveCount(0);
       await expect(page.getByRole("button", { name: "校验并继续" })).toBeDisabled();
@@ -180,7 +181,7 @@ test("批量图标区别于上传，下载示例与数据导入使用相同链�
   const link = page.getByRole("link", { name: "下载 候选人 导入示例", exact: true });
   await expect(link.locator("svg")).toHaveCount(0);
   const order = await link.evaluate(element => [...element.parentElement.children].map(child => child.className || child.tagName));
-  expect(order).toEqual(["s4-file-drop-wrap", "s4-post-write-matching is-enabled", "A"]);
+  expect(order).toEqual(["s4-file-drop-wrap", "s4-candidate-batch-example", "s4-post-write-matching is-enabled", "A"]);
   const appearance = element => {
     const style = getComputedStyle(element);
     return { tag: element.tagName, color: style.color, fontSize: style.fontSize, fontWeight: style.fontWeight, textDecoration: style.textDecorationLine, borderWidth: style.borderWidth };
@@ -201,4 +202,35 @@ test("批量图标区别于上传，下载示例与数据导入使用相同链�
   await dataLink.click();
   expect((await waiting).suggestedFilename()).toBe("候选人导入示例.xlsx");
   await page.getByRole("dialog").screenshot({ path: info.outputPath("data-import-example-link.png") });
+});
+
+test("上传中断后可放弃这一批，重新选择文件，已接收的留在导入记录", async ({ page }) => {
+  await page.goto(entry);
+  await page.getByRole("button", { name: "演示上传中断", exact: true }).click();
+  await page.getByRole("button", { name: "校验并继续", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "确认导入", exact: true }).click();
+  await expect(page.getByText("这一批还有文件没传上来", { exact: true })).toBeVisible();
+  await expect(page.getByText("等待上传", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "继续上传", exact: true })).toBeDisabled();
+  await expect(page.getByText("已处理 3 / 4 份")).toBeVisible({ timeout: 10000 });
+  await page.reload();
+  await page.getByRole("button", { name: "放弃这一批", exact: true }).click();
+  await expect(page.getByRole("button", { name: "校验并继续", exact: true })).toBeDisabled();
+  await expect(page.getByText("这一批还有文件没传上来", { exact: true })).toHaveCount(0);
+  await page.evaluate(() => { location.hash = "#/data/imports"; });
+  await page.locator(".s4-task-table > article").filter({ hasText: "候选人简历批量导入" }).filter({ hasText: "4 份简历" })
+    .getByRole("button", { name: "查看详情", exact: true }).click();
+  const detail = page.getByRole("dialog");
+  await expect(detail).toContainText("文件没有传上来，已放弃");
+  await expect(detail.getByRole("tab", { name: "成功 1" })).toBeVisible();
+  await expect(detail.getByRole("tab", { name: "待确认 2" })).toBeVisible();
+});
+
+test("正常上传的批次不出现放弃入口", async ({ page }) => {
+  await page.goto(entry);
+  await page.getByRole("button", { name: "使用演示文件", exact: true }).click();
+  await page.getByRole("button", { name: "校验并继续", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "确认导入", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "简历导入结果" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "放弃这一批", exact: true })).toHaveCount(0);
 });

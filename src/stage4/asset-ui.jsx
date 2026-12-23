@@ -1879,9 +1879,11 @@ export function SourceList({ items, onOpen }) {
               <p>{item.description}</p>
               <small>{item.meta}</small>
             </span>
-            <StatusBadge tone={item.tone || "success"}>
-              {item.status}
-            </StatusBadge>
+            {item.status ? (
+              <StatusBadge tone={item.tone || "success"}>
+                {item.status}
+              </StatusBadge>
+            ) : null}
             {href || open ? (
               <Icon
                 className="s4-source-open-icon"

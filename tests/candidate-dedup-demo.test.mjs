@@ -37,6 +37,22 @@ test("interrupted scanning keeps its progress and completes the same scope", () 
   assert.equal(state.groups.length, 4);
 });
 
+test("budget pause keeps progress and a single check leaves the full scan alone", () => {
+  let state = startDedupScan({ ...newDedupDemo(), groups: [], scenario: "核对额度用完" }, 0);
+  state = advanceDedupScan(state, 1500);
+  assert.equal(state.scan.status, "interrupted");
+  assert.equal(state.scan.budget, true);
+  const single = { id: "candidate-linhao", name: "林昊" };
+  state = startDedupScan({ ...state, scenario: "正常处理" }, 2000, single);
+  state = advanceDedupScan(state, 20000, single);
+  assert.equal(state.single.status, "complete");
+  assert.deepEqual(state.groups.map((group) => group.id), ["lin"]);
+  assert.equal(state.scan.status, "interrupted");
+  state = advanceDedupScan(resumeDedupScan(state, 20000), 40000);
+  assert.equal(state.scan.status, "complete");
+  assert.equal(state.scan.budget, false);
+});
+
 test("complete empty scan does not invent matches", () => {
   const state = advanceDedupScan(
     startDedupScan(

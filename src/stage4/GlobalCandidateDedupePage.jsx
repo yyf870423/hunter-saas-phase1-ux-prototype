@@ -18,11 +18,13 @@ import {
   applyDedupDecision,
   dedupScenarios,
   dedupStorageKey,
+  inSingleScan,
   newDedupDemo,
   readDedupDemo,
   resumeDedupScan,
   startDedupScan,
 } from "./candidate-dedup-demo";
+import { candidates } from "./data";
 import "./candidate-dedup.css";
 
 export function GlobalCandidateDedupePage() {
@@ -39,12 +41,23 @@ export function GlobalCandidateDedupePage() {
   }, [state.version, state.demoSeed]);
   const pageStart = useRef(null);
   const group = state.groups.find((item) => item.id === params.get("group"));
+  // 从候选人详情进来时只看这个人的检查，进度与全部扫描分开。
+  const person = candidates.find((item) => item.id === params.get("candidate"));
+  const single = person ? { id: person.id, name: person.name } : null;
+  const scan = single
+    ? state.single?.id === single.id
+      ? state.single
+      : { status: "idle" }
+    : state.scan;
+  const groups = single
+    ? state.groups.filter((item) => scan.checked >= 5 && inSingleScan(item, single.name))
+    : state.groups;
   const filter = params.get("status") === "resolved" ? "resolved" : "pending";
   const query = params.get("q") || "";
-  const pending = state.groups.filter(
+  const pending = groups.filter(
     (item) => item.status === "pending",
   ).length;
-  const resolved = state.groups.length - pending;
+  const resolved = groups.length - pending;
   const groupId = params.get("group");
   useEffect(() => {
     pageStart.current?.scrollIntoView({ block: "start" });
@@ -63,13 +76,13 @@ export function GlobalCandidateDedupePage() {
     }
   }, [state]);
   useEffect(() => {
-    if (state.scan.status !== "running") return undefined;
+    if (scan.status !== "running") return undefined;
     const tick = window.setInterval(
-      () => setState((current) => advanceDedupScan(current)),
+      () => setState((current) => advanceDedupScan(current, Date.now(), single)),
       220,
     );
     return () => window.clearInterval(tick);
-  }, [state.scan.status]);
+  }, [scan.status, single?.id]);
   useEffect(() => {
     const operation = state.operation;
     if (!operation || !["submitting", "reconcile"].includes(operation.status))
@@ -90,7 +103,11 @@ export function GlobalCandidateDedupePage() {
     return () => window.clearTimeout(timer);
   }, [state.operation]);
   const beginScan = () => {
-    setState((current) => startDedupScan(current));
+    setState((current) => startDedupScan(current, Date.now(), single));
+    setDialog("");
+  };
+  const continueScan = () => {
+    setState((current) => resumeDedupScan(current, Date.now(), single));
     setDialog("");
   };
   const backToGroups = () =>
@@ -99,7 +116,7 @@ export function GlobalCandidateDedupePage() {
       next.delete("group");
       return next;
     });
-  const visible = state.groups.filter(
+  const visible = groups.filter(
     (item) =>
       item.status === filter &&
       `${item.title} ${item.hint}`.toLowerCase().includes(query.toLowerCase()),
@@ -126,7 +143,7 @@ export function GlobalCandidateDedupePage() {
             size="sm"
             onClick={() => setDialog("reset")}
             disabled={
-              state.scan.status === "running" || Boolean(state.operation)
+              scan.status === "running" || Boolean(state.operation)
             }
           >
             重置演示
@@ -199,56 +216,67 @@ export function GlobalCandidateDedupePage() {
           </Button>
           <header className="s4-dedup-header">
             <div>
-              <h1>重复候选人</h1>
-              <p>扫描已有档案，集中核对哪些属于同一个人。</p>
+              <h1>{single ? "当前候选人的重复检查" : "重复候选人"}</h1>
+              <p>
+                {single
+                  ? "以当前候选人为起点，核对有权查看的档案中的重复线索。"
+                  : "扫描已有档案，集中核对哪些属于同一个人。"}
+              </p>
             </div>
             <Button
               tone="primary"
               icon="search"
               disabled={
-                state.scan.status === "running" || Boolean(state.operation)
+                scan.status === "running" || Boolean(state.operation)
               }
               onClick={() => setDialog("scan")}
             >
-              {state.scan.status === "idle"
-                ? "扫描全部候选人"
-                : "重新扫描全部候选人"}
+              {single
+                ? "重新检查当前候选人"
+                : scan.status === "idle"
+                  ? "扫描全部候选人"
+                  : "重新扫描全部候选人"}
             </Button>
           </header>
           <section className="s4-dedup-scan" aria-label="扫描状态">
             <div className="s4-dedup-scan-heading">
               <h2>
-                {state.scan.status === "running"
+                {scan.status === "running"
                   ? "正在检查候选人"
-                  : state.scan.status === "complete"
+                  : scan.status === "complete"
                     ? "本次扫描已完成"
-                    : state.scan.status === "interrupted"
+                    : scan.status === "interrupted"
                       ? "本次扫描尚未完成"
                       : "还没有扫描记录"}
               </h2>
-              <span>当前工作空间 · 本人可查看 {state.total} 份档案</span>
+              <span>
+                当前工作空间 ·{" "}
+                {single ? `${single.name}与有权档案` : `本人可查看 ${state.total} 份档案`}
+              </span>
             </div>
-            {state.scan.status !== "idle" && (
+            {scan.status !== "idle" && (
               <ProgressBar
                 value={Math.round(
-                  (state.scan.checked * 100) / state.scan.total,
+                  (scan.checked * 100) / scan.total,
                 )}
-                label={`已检查 ${state.scan.checked} / ${state.scan.total} 份`}
+                label={`已检查 ${scan.checked} / ${scan.total} 份`}
               />
             )}
             <p>
-              {state.scan.status === "idle"
+              {scan.status === "idle"
                 ? "仅检查有权查看的有效候选人，不跨工作空间。扫描只产生疑似重复建议，不自动合并。"
-                : state.scan.status === "running"
+                : scan.status === "running"
                   ? "可以离开此页，返回或刷新后继续查看同次扫描。已发现的组可以先核对。"
-                  : state.scan.status === "complete"
-                    ? `当前共有 ${state.groups.length} 组疑似重复；其中 ${pending} 组待处理。已判不同人的相同线索不再重复提醒。`
-                    : "连接中断，已检查的范围与已发现的组均已保留，不能据此判定其余档案没有重复。"}
+                  : scan.status === "complete"
+                    ? `当前共有 ${groups.length} 组疑似重复；其中 ${pending} 组待处理。已判不同人的相同线索不再重复提醒。`
+                    : scan.budget
+                      ? "本次未能完成全部检查，已检查的结果已保留。"
+                      : "连接中断，已检查的范围与已发现的组均已保留，不能据此判定其余档案没有重复。"}
             </p>
-            {state.scan.status === "interrupted" && (
+            {scan.status === "interrupted" && (
               <Button
                 icon="refresh"
-                onClick={() => setState((current) => resumeDedupScan(current))}
+                onClick={() => (scan.budget ? setDialog("budget") : continueScan())}
               >
                 继续本次扫描
               </Button>
@@ -325,7 +353,7 @@ export function GlobalCandidateDedupePage() {
                     ? "没有找到匹配的组"
                     : filter === "resolved"
                       ? "暂无已处理的组"
-                      : state.scan.status === "complete"
+                      : scan.status === "complete"
                         ? "当前没有待处理的疑似重复"
                         : "等待扫描结果"
                 }
@@ -334,7 +362,7 @@ export function GlobalCandidateDedupePage() {
                     ? "试试其他姓名或清空搜索。"
                     : filter === "resolved"
                       ? "保存的合并或分别保留决定会出现在这里。"
-                      : state.scan.status === "complete"
+                      : scan.status === "complete"
                         ? "本次扫描覆盖范围已检查完毕，没有需要你判断的组。"
                         : "完成扫描后，疑似重复的档案会按组出现在这里。"
                 }
@@ -345,17 +373,32 @@ export function GlobalCandidateDedupePage() {
       )}
       <DedupConfirm
         open={dialog === "scan"}
-        title="扫描全部候选人？"
+        title={single ? "重新检查当前候选人？" : "扫描全部候选人？"}
         onClose={() => setDialog("")}
         onConfirm={beginScan}
-        confirmLabel="开始扫描"
+        confirmLabel={single ? "开始检查" : "开始扫描"}
       >
         <p>
-          检查当前工作空间内你有权查看的全部 {state.total}{" "}
-          份有效档案。扫描只生成疑似重复组，不自动合并或修改资料。
+          {single
+            ? "以当前候选人为起点，与当前工作空间内有权查看的有效档案核对。"
+            : `检查当前工作空间内你有权查看的全部 ${state.total} 份有效档案。`}
+          扫描只生成疑似重复组，不自动合并或修改资料。
         </p>
         <p className="s4-dedup-muted">
           已保存的判断保留；相同线索不会重复提醒。扫描中可以离开此页。
+        </p>
+      </DedupConfirm>
+      <DedupConfirm
+        open={dialog === "budget"}
+        title="继续核对剩余档案？"
+        onClose={() => setDialog("")}
+        onConfirm={continueScan}
+        confirmLabel="继续核对"
+        cancelLabel="暂不继续"
+      >
+        <p>本次已用完模型核对额度，扫描尚未完成。已检查范围和已发现的疑似组会保留。</p>
+        <p className="s4-dedup-muted">
+          继续后最多增加40次模型核对，按实际调用计费；用完后再次暂停，不会自动追加。
         </p>
       </DedupConfirm>
       <DedupConfirm

@@ -27,6 +27,8 @@ export function importCounts(task) {
       counts.success++;
     else counts[item.status]++;
   }
+  counts.needsName = task.items.filter((item) => item.needsName).length;
+  counts.fieldPending = task.items.filter((item) => item.fieldPending?.length).length;
   counts.active = counts.queued + counts.processing;
   counts.handled = counts.all - counts.active;
   return counts;
@@ -231,6 +233,118 @@ function paperItems() {
   });
 }
 
+function rosterItems() {
+  const row = (line, item) => ({
+    id: `roster-row-${line}`,
+    source: `候选人名单 · 第 ${line} 行`,
+    stage: "处理结束",
+    updatedAt: "14:26:40",
+    ...item,
+  });
+  const saved = (person) => ({
+    name: person.name,
+    status: "created",
+    reason: "候选人已新建",
+    suggestion: "可打开资产查看导入结果。",
+    asset: { label: person.name, path: `/candidates/${person.id}` },
+  });
+  return [
+    row(2, saved(candidates[0])),
+    row(3, {
+      ...saved(candidates[1]),
+      reason: "候选人已新建，1 个字段待核",
+      suggestion: "核对原表后，在候选人资料中补充此字段。",
+      fieldPending: [
+        {
+          field: "工作年限",
+          raw: "2023 年起",
+          reason: "原表写的是起始年份，无法确定总工作年限。",
+          quote: "工作年限：2023 年起",
+          column: "F 列",
+        },
+      ],
+    }),
+    row(4, {
+      name: "未提供姓名",
+      status: "pending",
+      needsName: true,
+      reason: "待补姓名，尚未创建候选人。",
+      suggestion: "补充此条姓名后继续处理；其它资料均可缺失，其它条目不重复导入。",
+    }),
+    row(5, {
+      name: "未提供姓名",
+      status: "pending",
+      needsName: true,
+      reason: "待补姓名，尚未创建候选人。",
+      suggestion: "补充此条姓名后继续处理；其它资料均可缺失，其它条目不重复导入。",
+    }),
+    row(6, {
+      name: "梁书宁",
+      status: "failed",
+      reason: "本行内容无法读取，尚未写入",
+      suggestion: "修正原表格的这一行后，重新导入此条。",
+    }),
+  ];
+}
+
+const rosterImport = {
+  id: "import-roster",
+  name: "具身方向候选人名单导入",
+  type: "候选人",
+  file: "具身方向候选人名单.xlsx",
+  unit: "行记录",
+  time: "昨天 14:26",
+  createdAt: "昨天 14:25",
+  updatedAt: "昨天 14:26",
+};
+
+// 补齐姓名后只处理这一条，其它已导入条目不变。
+export function completeImportName(task, itemId, name) {
+  return importTaskSummary({
+    ...task,
+    updatedAt: "刚刚",
+    items: task.items.map((item) =>
+      item.id === itemId && item.needsName
+        ? {
+            ...item,
+            name: name.trim(),
+            needsName: false,
+            status: "created",
+            savedAt: Date.now(),
+            reason: "姓名已补充，候选人已新建",
+            suggestion: "本地样例结果，未写入业务库。",
+            updatedAt: "刚刚",
+          }
+        : item,
+    ),
+  });
+}
+
+// 放弃的批次留在导入记录里：已接收的继续保留，没传上来的不处理。
+export function abandonedBatchTask(batch) {
+  const states = { created: "created", merged: "updated", failed: "failed", pending: "pending" };
+  return importTaskSummary({
+    id: `import-${batch.id}`,
+    name: "候选人简历批量导入",
+    type: "候选人",
+    file: `${batch.items.length} 份简历`,
+    unit: "份文件",
+    time: "刚刚",
+    createdAt: "刚刚",
+    updatedAt: "刚刚",
+    items: batch.items.map((item) => ({
+      id: item.id,
+      name: ["awaiting", "failed"].includes(item.status) ? item.filename : item.incoming.name,
+      source: item.filename,
+      status: states[item.status] || "skipped",
+      stage: "处理结束",
+      reason: item.status === "awaiting" ? "文件没有传上来，已放弃" : item.reason,
+      suggestion: item.status === "awaiting" ? "需要时重新选择此文件导入。" : "已接收的文件保留，可稍后处理。",
+      updatedAt: "刚刚",
+    })),
+  });
+}
+
 export function createImportDetailSamples() {
   return importTasks.map((task) =>
     importTaskSummary({
@@ -259,7 +373,7 @@ export function createImportDetailSamples() {
           }
         : {}),
     }),
-  ).concat(screenImports.map(importTaskSummary));
+  ).concat([{ ...rosterImport, items: rosterItems() }, ...screenImports].map(importTaskSummary));
 }
 
 export function advanceImportSample(task) {

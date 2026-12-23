@@ -52,6 +52,15 @@ import {
   useToast,
   useStartAtTop,
 } from "./asset-ui";
+import { ManualRecordHistory, RecordAttachments } from "./ManualRecords";
+import { dedupStorageKey, readDedupDemo, startDedupScan } from "./candidate-dedup-demo";
+import {
+  addRecord,
+  candidateTimeline,
+  changeRecord,
+  deleteRecord,
+  useManualRecords,
+} from "./manual-record-store";
 import { pendingGroup, resolveUpdates } from "./pending-updates";
 import { addHandled } from "../stage2/signal-handling";
 import { useOpportunityState } from "./opportunity-store";
@@ -1512,20 +1521,26 @@ function FilesTab({ candidate }) {
 
 function TimelineTab({ candidate }) {
   const notify = useToast();
-  const [items, setItems] = useState(candidate.timeline);
-  const [noteOpen, setNoteOpen] = useState(false);
+  const items = candidateTimeline(useManualRecords(), candidate);
+  const [editor, setEditor] = useState(null);
   const [note, setNote] = useState("");
-  const [editingIndex, setEditingIndex] = useState(null);
-  const [deleteIndex, setDeleteIndex] = useState(null);
-  const openCreate = () => {
-    setEditingIndex(null);
-    setNote("");
-    setNoteOpen(true);
+  const [time, setTime] = useState("");
+  const [deleteId, setDeleteId] = useState(null);
+  const [history, setHistory] = useState(false);
+  const editing = items.find((item) => item.id === editor);
+  const deleting = items.find((item) => item.id === deleteId);
+  const source = `跟进记录 · ${candidate.name}`;
+  const open = (id) => {
+    const item = items.find((entry) => entry.id === id);
+    setEditor(id);
+    setNote(item?.content || "");
+    setTime(item?.time || "2026-08-21 14:30");
   };
-  const openEdit = (index) => {
-    setEditingIndex(index);
-    setNote(items[index][2]);
-    setNoteOpen(true);
+  const save = () => {
+    if (editing) changeRecord(candidate, editor, "编辑记录", { content: note, time });
+    else addRecord(candidate, { content: note, time });
+    setEditor(null);
+    notify(editing ? "跟进记录已更新" : "跟进记录已添加");
   };
   return (
     <div className="s4-detail-stack">
@@ -1533,63 +1548,46 @@ function TimelineTab({ candidate }) {
         title="跟进与沟通"
         description="真实消息只保存一次；岗位业务事件通过引用显示。"
         action={
-          <Button size="sm" icon="plus" onClick={openCreate}>
+          <Button size="sm" icon="plus" onClick={() => open("new")}>
             添加记录
           </Button>
         }
       >
-        <ActivityTimeline
-          items={items}
-          onEdit={openEdit}
-          onDelete={setDeleteIndex}
-        />
+        {items.length ? (
+          <ActivityTimeline
+            items={items}
+            onEdit={open}
+            onDelete={setDeleteId}
+            renderAttachments={(item) => <RecordAttachments files={item.attachments} source={source} />}
+          />
+        ) : (
+          <StateBanner title="暂无跟进记录" />
+        )}
       </FieldGroup>
       <Modal
-        open={noteOpen}
-        close={() => setNoteOpen(false)}
-        title={editingIndex === null ? "添加跟进记录" : "编辑跟进记录"}
+        open={editor !== null}
+        close={() => {
+          if (!history) setEditor(null);
+        }}
+        title={editing ? "编辑跟进记录" : "添加跟进记录"}
         description="记录猎头人工获得的沟通结果，不要求维护沟通渠道类型"
         footer={
           <>
-            <Button onClick={() => setNoteOpen(false)}>取消</Button>
-            <Button
-              tone="primary"
-              disabled={!note.trim()}
-              onClick={() => {
-                if (editingIndex === null) {
-                  setItems((current) => [
-                    ["刚刚", "人工备注", note.trim(), "沈岚"],
-                    ...current,
-                  ]);
-                } else {
-                  setItems((current) =>
-                    current.map((item, index) =>
-                      index === editingIndex
-                        ? [item[0], item[1], note.trim(), item[3]]
-                        : item,
-                    ),
-                  );
-                }
-                setNoteOpen(false);
-                setNote("");
-                notify(
-                  editingIndex === null ? "跟进记录已添加" : "跟进记录已更新",
-                );
-              }}
-            >
-              {editingIndex === null ? "保存记录" : "保存修改"}
+            {editing ? (
+              <Button className="s4-record-history-action" onClick={() => setHistory(true)}>
+                编辑历史
+              </Button>
+            ) : null}
+            <Button onClick={() => setEditor(null)}>取消</Button>
+            <Button tone="primary" disabled={!note.trim()} onClick={save}>
+              {editing ? "保存修改" : "保存记录"}
             </Button>
           </>
         }
       >
         <div className="s4-form-grid">
           <FormField label="发生时间">
-            <DatePicker
-              label="选择发生时间"
-              mode="datetime"
-              value="2026-08-21 14:30"
-              onChange={() => {}}
-            />
+            <DatePicker label="选择发生时间" mode="datetime" value={time} onChange={setTime} />
           </FormField>
           <FormField label="内容" required span={2}>
             <TextArea
@@ -1599,23 +1597,35 @@ function TimelineTab({ candidate }) {
               rows={6}
             />
           </FormField>
+          {editing ? (
+            <div className="s4-form-field s4-form-span-2" role="group" aria-label="附件">
+              <span>附件</span>
+              <RecordAttachments
+                files={editing.attachments}
+                source={source}
+                onAdd={(added) =>
+                  changeRecord(candidate, editor, "添加附件", {
+                    attachments: [...editing.attachments, ...added],
+                  })
+                }
+              />
+            </div>
+          ) : null}
         </div>
       </Modal>
       <Modal
-        open={deleteIndex !== null}
-        close={() => setDeleteIndex(null)}
+        open={Boolean(deleting)}
+        close={() => setDeleteId(null)}
         title="删除跟进记录"
-        description="记录删除后进入变更历史，当前时间线不再显示"
+        description="删除后移入回收站，30天内可恢复原记录、编辑历史和附件。"
         footer={
           <>
-            <Button onClick={() => setDeleteIndex(null)}>取消</Button>
+            <Button onClick={() => setDeleteId(null)}>取消</Button>
             <Button
               tone="danger"
               onClick={() => {
-                setItems((current) =>
-                  current.filter((_, index) => index !== deleteIndex),
-                );
-                setDeleteIndex(null);
+                deleteRecord(candidate, deleteId);
+                setDeleteId(null);
                 notify("跟进记录已删除");
               }}
             >
@@ -1627,11 +1637,15 @@ function TimelineTab({ candidate }) {
         <div className="s4-delete-impact">
           <Icon name="warning" />
           <span>
-            <b>{deleteIndex !== null ? items[deleteIndex]?.[1] : "跟进记录"}</b>
-            <p>{deleteIndex !== null ? items[deleteIndex]?.[2] : ""}</p>
+            <b>{deleting?.type}</b>
+            <p>{deleting?.content}</p>
           </span>
         </div>
       </Modal>
+      <ManualRecordHistory
+        record={history && editing ? { kind: "candidate", history: editing.history } : null}
+        close={() => setHistory(false)}
+      />
     </div>
   );
 }
@@ -2176,7 +2190,6 @@ export function CandidateDetailPage() {
   const [blockedStartOpen, setBlockedStartOpen] = useState(false);
   const [replaceStartOpen, setReplaceStartOpen] = useState(false);
   const favorites = useCandidateFavorites();
-  const [checkingDuplicates, setCheckingDuplicates] = useState(false);
   const updateQuery = (changes) => {
     setParams(current => {
       const next = new URLSearchParams(current);
@@ -2360,15 +2373,11 @@ export function CandidateDetailPage() {
         {/* 产品决策 2026-11-22：手动查重入口（另外两种触发：上传新简历时立即查一次、后台定时扫）。 */}
         <Button
           icon="search"
-          loading={checkingDuplicates}
           onClick={() => {
-            setCheckingDuplicates(true);
-            window.setTimeout(() => {
-              setCheckingDuplicates(false);
-              if (candidate.id === "candidate-linhao")
-                notify("发现 1 位疑似重复候选人，已列入“处理身份冲突”", "info");
-              else notify("没有发现疑似重复的候选人");
-            }, 900);
+            const single = { id: candidate.id, name: candidate.name };
+            const next = startDedupScan(readDedupDemo(window.sessionStorage), Date.now(), single);
+            window.sessionStorage.setItem(dedupStorageKey, JSON.stringify(next));
+            navigate(`/candidates/duplicates?candidate=${candidate.id}`);
           }}
         >
           检查疑似重复
@@ -2384,15 +2393,11 @@ export function CandidateDetailPage() {
         open={favoriteOpen}
         count={1}
         tree={favorites.tree}
-        existingFolders={favorites.folders[candidate.id] || []}
         close={() => setFavoriteOpen(false)}
-        onConfirm={(folders) => {
-          setCandidateFolders((current) => ({
-            ...current,
-            [candidate.id]: [...new Set([...(current[candidate.id] || []), ...folders])],
-          }));
+        onConfirm={(folder) => {
+          setCandidateFolders((current) => ({ ...current, [candidate.id]: [folder] }));
           setFavoriteOpen(false);
-          notify(`已将 ${candidate.name} 加入 ${folders.length} 个收藏夹`);
+          notify("已将 1 位候选人加入 1 个收藏夹");
         }}
       />
       {candidateAttentionCount || staleMatchCount ? <nav

@@ -11,11 +11,12 @@ import {
   useToast,
 } from "../asset-ui";
 import { runOpportunityCommand, getOpportunityPermission } from "../opportunity-store";
+import { draftReport, routeRows } from "./focus";
 import { describe, EditAnalysis, Report } from "./Report";
 import { fields, analysisSample, proposals, exampleWish } from "./samples";
 import { Progress, putRun, useRuns } from "./runs";
 
-function Setup({ position, jd, close, start }) {
+function Setup({ position, jd, close, start, pending, confirm }) {
   const [wish, setWish] = useState("");
   const [revise, setRevise] = useState(false);
   return (
@@ -42,6 +43,21 @@ function Setup({ position, jd, close, start }) {
         <small>
           {jd ? "提取招聘要求并生成招聘分析" : "仅更新招聘分析，不修改岗位 JD 和招聘要求"}，不会新增任务。
         </small>
+        {jd && pending.length > 0 && (
+          <div className="s4-form-field">
+            <span>待确认招聘要求</span>
+            <ul className="s4-ai-suggestion-list">
+              {pending.map((item) => (
+                <li key={item}>
+                  <span>{item}</span>
+                  <Button size="sm" icon="check" onClick={() => confirm(item)}>
+                    确认
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="pa-form">
           <small>【原型说明，正式实现不展示】选择示例可体验不同优化方向。</small>
           <div className="s4-command-actions">
@@ -61,36 +77,43 @@ function Setup({ position, jd, close, start }) {
   );
 }
 
-function Comparison({ field, previous, suggestion }) {
-  const added =
-    field === "targets" &&
-    suggestion.length > previous.length &&
-    JSON.stringify(suggestion.slice(suggestion.length - previous.length)) === JSON.stringify(previous);
-  return (
-    <>
-      <div className="pa-old">
-        <small>当前内容</small>
-        <p>{added ? previous.map((t) => t.name).join("、") || "暂无建议" : describe(field, previous)}</p>
-      </div>
-      <div className="pa-new">
-        <small>{added ? "优先新增" : "AI 建议"}</small>
-        <p>
-          {describe(field, added ? suggestion.slice(0, suggestion.length - previous.length) : suggestion)}
-        </p>
-      </div>
-    </>
-  );
+const strategyLabel = "寻访策略与关键词";
+// 核对时展示完整内容，含根据答复调整、看交付和寻访路线。
+function reviewText(report, key) {
+  const text = describe(key, report?.[key]);
+  const focus = report?.focus;
+  if (key === "question" && focus?.question) return text + "\n根据答复调整：" + focus.question.decision[1];
+  if (key === "goal" && focus?.goal) return text + "\n看交付：" + focus.goal.delivery.join(" → ");
+  const guide = focus?.keywords;
+  if (key !== "keywords" || !guide) return text;
+  return [
+    guide.scope[1],
+    ...routeRows(guide, report.keywords).map((route) =>
+      [route.condition + " · " + route.team + " · " + route.titles, route.detail, describe(key, route.rows)].join("\n"),
+    ),
+    "找目标公司：" + guide.companies[1],
+    ...guide.priority.map((row) => "优先联系：" + row.slice(1).join(" · ")),
+    ...guide.verify.map((row) => "先核实：" + row.slice(1).join(" · ")),
+    "电话追问：" + guide.call,
+    guide.followUp[1],
+  ].join("\n");
 }
 
 function Review({ run, before, leave, apply, discard }) {
   const [edit, setEdit] = useState("");
-  const changes = run.changes;
+  const { jd: rewrite, requirements = [], ...changes } = run.changes;
+  const keys = Object.keys(changes).filter((key) => key !== "counts");
   const selected = run.selected || [];
+  const chosen = run.chosen || [];
+  const report = draftReport(before || run.initial, changes);
   const update = (patch) => putRun(run.id, patch);
-  const old = { ...before, jd: run.source.jd, requirements: run.source.requirements };
+  const toggle = (list, item, on) => (on ? [...list, item] : list.filter((x) => x !== item));
+  const count = selected.length + chosen.length;
+  const total = keys.length + requirements.length + Number(rewrite != null);
+  const label = (key) => (key === "keywords" && report.focus?.keywords ? strategyLabel : fields[key]);
   return (
     <section className="pa-review" aria-label="审核岗位解析结果">
-      {Object.keys(changes).length > 0 && (
+      {total > 0 && (
         <FieldGroup
           title={run.initial ? "另选岗位资料变更" : "核对分析建议"}
           description={run.source.wish || "根据现有岗位资料重新分析"}
@@ -102,62 +125,109 @@ function Review({ run, before, leave, apply, discard }) {
             )
           }
         >
-          {Object.keys(changes).map((k) => (
+          {keys.map((k) => (
             <article key={k} className="pa-diff">
               <div className="pa-title">
                 <CustomCheckbox
-                  label={fields[k]}
-                  ariaLabel={"采纳" + fields[k]}
+                  label={label(k)}
+                  ariaLabel={"采纳" + label(k)}
                   checked={selected.includes(k)}
-                  onChange={(on) =>
-                    update({ selected: on ? [...selected, k] : selected.filter((x) => x !== k) })
-                  }
+                  onChange={(on) => update({ selected: toggle(selected, k, on) })}
                 />
                 <Button size="sm" icon="edit" onClick={() => setEdit(k)}>
                   修改建议
                 </Button>
               </div>
-              <Comparison field={k} previous={old[k]} suggestion={changes[k]} />
+              <div className="pa-old">
+                <small>当前内容</small>
+                <p>{reviewText(before, k)}</p>
+              </div>
+              <div className="pa-new">
+                <small>AI 建议</small>
+                <p>{reviewText(report, k)}</p>
+              </div>
               <div>
                 <small>调整依据</small>
                 <p>{run.reasons[k]}</p>
               </div>
             </article>
           ))}
+          {requirements.map((item) => (
+            <article key={item} className="pa-diff">
+              <div className="pa-title">
+                <CustomCheckbox
+                  label={"招聘要求建议 · " + item}
+                  checked={chosen.includes(item)}
+                  onChange={(on) => update({ chosen: toggle(chosen, item, on) })}
+                />
+              </div>
+              <small>采纳后仍需确认，不直接成为硬性要求。</small>
+            </article>
+          ))}
+          {rewrite != null && (
+            <article className="pa-diff">
+              <div className="pa-title">
+                <CustomCheckbox
+                  label="岗位 JD"
+                  ariaLabel="采纳岗位 JD"
+                  checked={selected.includes("jd")}
+                  onChange={(on) => update({ selected: toggle(selected, "jd", on) })}
+                />
+              </div>
+              <div className="pa-old">
+                <small>当前内容</small>
+                <p>{run.source.jd}</p>
+              </div>
+              <div className="pa-new">
+                <small>AI 建议</small>
+                {selected.includes("jd") ? (
+                  <TextArea
+                    rows={12}
+                    value={rewrite}
+                    onChange={(jd) => update({ changes: { ...run.changes, jd } })}
+                  />
+                ) : (
+                  <p>{rewrite}</p>
+                )}
+              </div>
+            </article>
+          )}
         </FieldGroup>
       )}
       <footer className="pa-tools">
-        <small>
-          {run.initial
-            ? "首次招聘分析"
-            : "已选 " + selected.length + " / " + Object.keys(changes).length + " 项"}
-        </small>
+        <small>{run.initial ? "首次招聘分析" : "已选 " + count + " / " + total + " 项"}</small>
         <div className="s4-command-actions">
           <Button onClick={discard}>放弃建议</Button>
           <Button
             tone="primary"
-            disabled={!run.initial && !selected.length}
-            onClick={() => apply(Object.fromEntries(selected.map((k) => [k, changes[k]])))}
+            disabled={!run.initial && !count}
+            onClick={() =>
+              apply({
+                ...Object.fromEntries(selected.map((k) => [k, run.changes[k]])),
+                ...(selected.includes("keywords") && run.changes.counts ? { counts: run.changes.counts } : {}),
+                requirements: chosen,
+              })
+            }
           >
             {run.initial
-              ? selected.length
-                ? "采纳分析及 " + selected.length + " 项变更"
+              ? count
+                ? "采纳分析及 " + count + " 项变更"
                 : "采纳招聘分析"
-              : selected.length
-                ? "采纳 " + selected.length + " 项"
+              : count
+                ? "采纳 " + count + " 项"
                 : "采纳所选"}
           </Button>
         </div>
       </footer>
       {edit && (
         <EditAnalysis
-          section={fields[edit]}
+          section={label(edit)}
           keys={[edit]}
-          value={changes}
+          value={report}
           close={() => setEdit("")}
           save={(patch) =>
             update({
-              changes: { ...changes, ...patch },
+              changes: { ...run.changes, ...patch },
               selected: [...new Set([...selected, edit])],
             })
           }
@@ -167,23 +237,29 @@ function Review({ run, before, leave, apply, discard }) {
   );
 }
 
+const pendingLines = (position) => (position.hiringAnalysis?.suggested || "").split("\n").filter(Boolean);
+const requirementLines = (text) =>
+  text
+    .split("\n")
+    .map((line) => line.replace(/^\s*\d+[.、]\s*/, "").trim())
+    .filter(Boolean);
+
 const suggestions = (role, before, wish, revise, jd) => {
-  const requirements = role.requirements || role.confirmedRequirements?.join("\n") || "";
+  const requirements = role.confirmedRequirements?.join("\n") || role.requirements || "";
   const source = { jd: role.jd, requirements, wish };
   const changes = proposals(role, before, wish, revise);
   if (jd) {
     const explicit = role.jd?.split("任职要求").at(1)?.split("加分项")[0].trim();
-    if (explicit && !requirements.includes(explicit) && explicit !== role.hiringAnalysis?.suggested)
-      changes.requirements = explicit;
+    const known = requirements + "\n" + (role.hiringAnalysis?.suggested || "");
+    const items = requirementLines(explicit || "").filter((item) => !known.includes(item));
+    if (items.length) changes.requirements = items;
   }
   const reasons = Object.fromEntries(
     Object.keys(changes).map((k) => [
       k,
       k === "jd"
         ? "依据你选择的 JD 修改选项，单独补充加分项。"
-        : k === "requirements"
-          ? "摘自本次岗位原文的任职要求，采纳后仍需单独确认。"
-          : k === "targets"
+        : k === "targets"
             ? "示例项目复盘显示该团队负责产线导入与节拍压测，具备相近的交付环境。"
             : k === "transfer"
               ? "汽车产线的节拍验证可迁移，但不等于已具备机器人策略研发经验。"
@@ -204,7 +280,7 @@ export function PositionAnalysis({ position, seeded = false }) {
   const current = existing?.value || (seeded ? analysisSample(position) : null);
   const source = existing?.source || {
     jd: position.jd,
-    requirements: position.requirements || position.confirmedRequirements?.join("\n"),
+    requirements: position.confirmedRequirements?.join("\n") || position.requirements,
   };
   const id = "analysis-" + position.id;
   const run = useRuns().find((r) => r.id === id);
@@ -214,14 +290,17 @@ export function PositionAnalysis({ position, seeded = false }) {
   const notify = useToast();
   const limited = getOpportunityPermission();
   const jd = params.get("launch") === "jd";
-  const close = () => {
+  // “AI 解析”从岗位信息打开：取消就回到岗位信息，开始解析才留在招聘分析。
+  const leave = (started) => {
     setSetup(false);
     if (jd) {
       const next = new URLSearchParams(params);
       next.delete("launch");
+      if (!started) next.delete("profile");
       setParams(next, { state, replace: true });
     }
   };
+  const close = () => leave(false);
   const start = (wish, revise) => {
     const next = suggestions(position, current, wish, revise, jd);
     if (!current) {
@@ -232,7 +311,7 @@ export function PositionAnalysis({ position, seeded = false }) {
       delete next.initial.requirements;
       delete next.initial.jd;
     }
-    close();
+    leave(true);
     putRun(id, {
       ...next,
       name: position.name,
@@ -242,6 +321,7 @@ export function PositionAnalysis({ position, seeded = false }) {
       version: position.version,
       expected: existing?.revision || 0,
       selected: [],
+      chosen: [],
     });
   };
   const finish = () => {
@@ -251,7 +331,7 @@ export function PositionAnalysis({ position, seeded = false }) {
     close();
   };
   const save = (updated, adopting = false) => {
-    const { jd: rewrite, requirements, ...value } = updated;
+    const { jd: rewrite, requirements = [], ...value } = updated;
     try {
       runOpportunityCommand("position.analysis", {
         id: position.id,
@@ -262,11 +342,19 @@ export function PositionAnalysis({ position, seeded = false }) {
           ...existing,
           value,
           source: adopting ? run.source : source,
-          suggested: requirements || existing?.suggested,
+          suggested: [...new Set([...pendingLines(position), ...requirements])].join("\n"),
         },
       });
       if (adopting) finish();
       notify(adopting ? "已采纳所选建议" : "招聘分析已保存");
+    } catch (error) {
+      notify(error.message, "error");
+    }
+  };
+  const confirmRequirement = (item) => {
+    try {
+      runOpportunityCommand("position.requirement.confirm", { id: position.id, item });
+      notify("已确认招聘要求");
     } catch (error) {
       notify(error.message, "error");
     }
@@ -290,7 +378,16 @@ export function PositionAnalysis({ position, seeded = false }) {
   return (
     <div className="pa-report">
       {limited && <StateBanner title="只读，无法修改招聘分析" />}
-      {(setup || jd) && !run && !limited && <Setup position={position} jd={jd} start={start} close={close} />}
+      {(setup || jd) && !run && !limited && (
+        <Setup
+          position={position}
+          jd={jd}
+          pending={pendingLines(position)}
+          confirm={confirmRequirement}
+          start={start}
+          close={close}
+        />
+      )}
       {run && !ready && <Progress compact run={run} back={run.status === "已停止" ? finish : null} />}
       {ready && !show && (
         <StateBanner
@@ -319,7 +416,7 @@ export function PositionAnalysis({ position, seeded = false }) {
             before={current}
             leave={() => setShow(false)}
             discard={() => setDiscard(true)}
-            apply={(patch) => save({ ...current, ...run.initial, ...patch }, true)}
+            apply={(patch) => save(draftReport(current || run.initial, patch), true)}
           />
         </>
       ) : (

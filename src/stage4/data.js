@@ -456,8 +456,17 @@ export const candidatePositionRelations = [
   ...gridRelations,
 ];
 
-// Members of the “重点候选人” folder in this sample (the folder holds 36 people in total).
-const keyCandidateIds = ["candidate-linhao", "candidate-zhaoxingyu", "candidate-chensong"];
+// 每位候选人只放在一个收藏夹里，人数与收藏夹目录一致（“重点候选人”共 36 人，这里只列出其中 3 位）。
+const folderMembers = {
+  重点候选人: ["linhao", "zhaoxingyu", "chensong"],
+  "重点岗位人才/VLA 算法负责人/优先联系": ["chenchuning", "yangfan", "tangwen"],
+  "重点岗位人才/VLA 算法负责人/论文作者": ["zhoumingyuan", "hewenting"],
+  "重点岗位人才/灵巧手结构工程师": ["qianmo", "dengxin"],
+  "客户项目/星澜机器人": ["hejing", "luzhen", "songyi"],
+  "客户项目/拓界机器人": ["gaoyuan", "liangchen"],
+  "长期观察/半年内可接触": ["wangyi", "jiangyifan", "sunran"],
+  "长期观察/暂不联系": ["fanyu"],
+};
 
 const candidateContactMethods = {
   "candidate-linhao": { phone: "138 **** 6217", email: "hao.lin@example.com" },
@@ -493,18 +502,9 @@ export const candidates = candidateSeed.map((item, index) => ({
   pipelineActive: candidatePositionRelations.some(
     (relation) => relation.candidateId === item[0] && relation.active,
   ),
-  folders: [
-    ...(keyCandidateIds.includes(item[0]) ? ["重点候选人"] : []),
-    ...(index < 3
-      ? ["重点岗位人才/VLA 算法负责人/优先联系", "客户项目/星澜机器人"]
-      : index < 5
-        ? ["重点岗位人才/VLA 算法负责人/论文作者"]
-        : index < 8
-          ? ["长期观察/半年内可接触"]
-          : index < 10
-            ? ["客户项目/拓界机器人"]
-            : []),
-  ],
+  folders: Object.keys(folderMembers).filter((folder) =>
+    folderMembers[folder].includes(item[0].replace("candidate-", "")),
+  ),
 }));
 
 export const candidateDetail = {

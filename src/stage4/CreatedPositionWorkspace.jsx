@@ -119,7 +119,6 @@ export function CreatedPositionWorkspace({ position }) {
           <Button size="sm" onClick={() => setVersions(true)}>版本历史</Button>
           <Button size="sm" icon="sparkles" disabled={getOpportunityPermission()} onClick={()=>setParams({tab,profile:"analysis",launch:"jd"},{state:origin})}>AI 解析</Button></div>}><div className="s4-jd-content">{position.jd.split("\n").map((line, index) => /^(岗位职责|任职要求)$/.test(line) ? <h3 key={index}>{line}</h3> : <p key={index}>{line || " "}</p>)}</div></FieldGroup>
         <FieldGroup title="已确认招聘要求" action={<Button size="sm" icon="edit" disabled={getOpportunityPermission()} onClick={() => setEdit("requirements")}>编辑要求</Button>}><p className="s4-long-copy">{position.requirements || "暂无单独确认的招聘要求"}</p></FieldGroup>
-        {position.hiringAnalysis?.suggested&&<FieldGroup title="招聘要求建议" description="未计入已确认招聘要求"><p className="s4-long-copy">{position.hiringAnalysis.suggested}</p></FieldGroup>}
         <FieldGroup title="用户备注"><p className="s4-long-copy">{position.note || "暂无备注"}</p></FieldGroup>
       </>}
     </div> : tab === "talent-map" ? <PositionTalentMap position={position} /> : tab === "pipeline" ? <PositionPipeline position={position} /> : tab === "matching" ? <MatchingResults key={position.id} created={position} /> : tab === "work" ? <AssetRelatedTasks assetType="position" assetId={position.id} /> : tab === "history" ? <div className="s4-detail-stack">

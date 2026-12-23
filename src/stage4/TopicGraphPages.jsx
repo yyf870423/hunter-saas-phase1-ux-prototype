@@ -49,6 +49,16 @@ import {
 
 import { AssetRelatedTasks } from "./AssetRelatedTasks";
 import {
+  HiddenRelationsPanel,
+  NodeGroupChip,
+  NodeGroupEditor,
+  hideDerivedRelation,
+  isDerivedRelation,
+  overriddenRelations,
+  renameDerivedRelation,
+  restoreDerivedRelation,
+} from "./graph-groups";
+import {
   GraphMetadataEditor,
   GraphMetadataFields,
   GraphTypeSelect,
@@ -1139,6 +1149,7 @@ function GraphDetailPanel({
   onDelete,
   onDeleteRelation,
   onRestoreRelation,
+  onDismissGroup,
   onClose,
   readOnly = false,
 }) {
@@ -1268,6 +1279,7 @@ function GraphDetailPanel({
                   : "分析展示层"}
           </small>
           <h3>{node.label}</h3>
+          <NodeGroupChip group={node.group} onDismiss={readOnly ? undefined : onDismissGroup} />
           <p>{node.subtitle}</p>
         </span>
         {node.status === "review" ? (
@@ -2156,6 +2168,7 @@ function GraphContent({
   const [pageDelete, setPageDelete] = useState(null);
   const [nodeDelete, setNodeDelete] = useState(null);
   const [relationDelete, setRelationDelete] = useState(null);
+  const [groupEditorOpen, setGroupEditorOpen] = useState(false);
   const [analysisState, setAnalysisState] = useState(
     params.get("state") === "analyzing"
       ? "running"
@@ -2416,6 +2429,14 @@ function GraphContent({
           <div className="graph-camera-controls"><GraphCameraControls zoom={zoom} onZoom={setZoom} onFit={() => canvasApi.current?.fit()} isFullscreen={isFullscreen} onFullscreen={toggleFullscreen} /><GraphHistoryControls history={history} /></div>
         ) : null}
         <div className="tg-toolbar-actions"><div ref={setCanvasToolbarTarget} />
+        <button
+          type="button"
+          className="tg-toolbar-button"
+          onClick={() => updateParams(params, setParams, { panel: "hidden-relations" })}
+        >
+          <Icon name="undo" />
+          隐藏的推导{overriddenRelations(page).length ? ` (${overriddenRelations(page).length})` : ""}
+        </button>
         <Button size="sm" icon="plus" onClick={() => setNodeEditor({})}>
           添加节点
         </Button>
@@ -2425,7 +2446,7 @@ function GraphContent({
         <div className="tg-batch-toolbar">
           <b>已选择 {selectedIds.length} 个节点</b>
           <span>拖动任一选中节点可批量移动</span>
-          <Button size="xs" onClick={() => notify("已将选中节点加入同一分组")}>
+          <Button size="xs" onClick={() => setGroupEditorOpen(true)}>
             建立分组
           </Button>
           <Button
@@ -2508,6 +2529,13 @@ function GraphContent({
             onHide={hideNode}
             onDelete={setNodeDelete}
             onDeleteRelation={setRelationDelete}
+            onDismissGroup={(group) => {
+              history.record("dismiss-group");
+              updateActiveNodes((nodes) =>
+                nodes.map((item) => (item.group?.id === group.id ? { ...item, group: undefined } : item)),
+              );
+              notify(`已解散分组「${group.name}」`);
+            }}
             onClose={() => setDetailOpen(false)}
             onRestoreRelation={(relation) => {
               updateActiveEdges((edges) =>
@@ -2687,7 +2715,11 @@ function GraphContent({
           updateActiveEdges((edges) =>
             payload.id
               ? edges.map((edge) =>
-                  edge.id === payload.id ? nextRelation : edge,
+                  edge.id !== payload.id
+                    ? edge
+                    : isDerivedRelation(edge)
+                      ? renameDerivedRelation(edge, payload.label)
+                      : nextRelation,
                 )
               : [...edges, nextRelation],
           );
@@ -2782,18 +2814,51 @@ function GraphContent({
           notify("节点及其下级内容已删除，并记录到图谱版本历史");
         }}
       />
+      <NodeGroupEditor
+        open={groupEditorOpen}
+        close={() => setGroupEditorOpen(false)}
+        onSave={(name, color) => {
+          history.record("create-group");
+          const group = { id: `group-${Date.now()}`, name, color };
+          updateActiveNodes((nodes) =>
+            nodes.map((node) => (selectedIds.includes(node.id) ? { ...node, group } : node)),
+          );
+          setGroupEditorOpen(false);
+          setSelectedIds([]);
+          notify(`已建立分组「${name}」`);
+        }}
+      />
+      {params.get("panel") === "hidden-relations" ? (
+        <HiddenRelationsPanel
+          page={page}
+          close={() => updateParams(params, setParams, { panel: null })}
+          onRestore={(relation, label) => {
+            history.record("restore-relation");
+            updateActiveEdges((edges) =>
+              edges.map((edge) => (edge.id === relation.id ? restoreDerivedRelation(edge) : edge)),
+            );
+            notify(`已恢复：${label}`);
+          }}
+        />
+      ) : null}
       <DeleteAssetModal
         open={Boolean(relationDelete)}
         close={() => setRelationDelete(null)}
         assetLabel="图谱关系"
         assetName={relationDelete?.label || ""}
-        description="只影响当前图谱，不删除关联的原始资料。"
+        description={
+          isDerivedRelation(relationDelete)
+            ? "这条关系由系统根据资料推导；删除会隐藏这条推导（不删除原始资料，两端节点不受影响）。"
+            : "只影响当前图谱，不删除关联的原始资料。"
+        }
         confirmLabel="删除"
         impact="只删除当前图页中的这条关系；关系来源、正式业务记录和两端节点不会删除，可通过版本历史恢复图谱。"
         onConfirm={() => {
           history.record("delete-relation");
           updateActiveEdges((edges) =>
-            edges.filter((edge) => edge.id !== relationDelete.id),
+            isDerivedRelation(relationDelete)
+              ? edges.map((edge) => (edge.id === relationDelete.id ? hideDerivedRelation(edge) : edge))
+              : edges.filter((edge) => edge.id !== relationDelete.id),
           );
           setSelectedEdgeId(null);
           setRelationDelete(null);

@@ -376,6 +376,7 @@ export function GraphCanvas({ pageKey, nodes, edges, selectedIds, setSelectedIds
                 sceneActions.current.setSelectedIds([item.id]);
                 if (!readingOnly) sceneActions.current.onContextMenu?.({ x: event.clientX, y: event.clientY, node: item });
             }}>
+        {item.group ? <span className={`tg-node-group-tag is-${item.group.color}`}>{item.group.name}</span> : null}
         <span className="tg-node-kind">
           <ProtoIcon name={nodeKindIcon[item.kind]}/>
         </span>

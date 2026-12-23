@@ -1,14 +1,17 @@
-import { Fragment, useEffect, useId, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { EmptyState, SearchField } from "../stage1/ui";
 import {
   Button,
+  FormField,
   Modal,
   Pagination,
   ProgressBar,
   StateBanner,
   StatusBadge,
   Tabs,
+  TextInput,
+  useToast,
 } from "./asset-ui";
 import {
   filterImportItems,
@@ -20,7 +23,98 @@ import { BatchMatchingSummary } from "./AutoMatching";
 import { importedPeople, importedPositions } from "./auto-matching-demo";
 import "./import-task-detail.css";
 
-function ItemDetail({ item }) {
+function NameCompletion({ item, close, save }) {
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const timer = useRef(null);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const submit = (event) => {
+    event?.preventDefault();
+    if (busy || !name.trim()) return;
+    setBusy(true);
+    setFailed(false);
+    timer.current = window.setTimeout(() => {
+      setBusy(false);
+      if (name.trim() === "保存失败") return setFailed(true);
+      save(name);
+    }, 450);
+  };
+  return (
+    <Modal
+      open
+      close={close}
+      closeDisabled={busy}
+      title={busy ? "正在处理" : "补充姓名"}
+      description="仅保存此条，其它已导入候选人不会重复创建。"
+      footer={
+        <>
+          <Button disabled={busy} onClick={close}>
+            取消
+          </Button>
+          <Button tone="primary" loading={busy} disabled={!name.trim()} onClick={submit}>
+            {failed ? "重试保存" : "保存候选人"}
+          </Button>
+        </>
+      }
+    >
+      <form className="s4-import-name-form" onSubmit={submit}>
+        {failed ? (
+          <StateBanner
+            tone="danger"
+            title="保存失败"
+            description="本次保存未成功，输入已保留，可以重试保存。"
+          />
+        ) : null}
+        <FormField label="姓名" required>
+          <TextInput
+            value={name}
+            onChange={setName}
+            ariaLabel="姓名"
+            disabled={busy}
+            placeholder="填写此条候选人的姓名"
+          />
+        </FormField>
+        <dl>
+          <dt>原始位置</dt>
+          <dd>{item.source}</dd>
+          <dt>已有内容</dt>
+          <dd>原始内容已保留，待姓名补齐后一并处理。其它资料均可缺失。</dd>
+        </dl>
+        <p className="s4-import-prototype-note">
+          【原型说明，正式实现不展示】姓名填“保存失败”可查看失败与重试。
+        </p>
+      </form>
+    </Modal>
+  );
+}
+
+function FieldPending({ item }) {
+  return (
+    <section className="s4-import-field-issue" aria-label="未写入字段待核">
+      <h3>字段待核（{item.fieldPending.length}）</h3>
+      {item.fieldPending.map((field) => (
+        <dl key={field.field}>
+          {[
+            ["字段", field.field],
+            ["原表值", field.raw],
+            ["状态", "此字段未写入，其他合法资料已保存。"],
+            ["待核原因", field.reason],
+            ["来源原文", field.quote],
+            ["来源", `${item.source} · ${field.column}`],
+          ].map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      ))}
+    </section>
+  );
+}
+
+function ItemDetail({ item, onCompleteName }) {
   return (
     <div className="s4-import-item-detail">
       <dl>
@@ -38,6 +132,16 @@ function ItemDetail({ item }) {
           </dt>
           <dd>{item.reason}</dd>
         </div>
+        {item.needsName || item.fieldPending ? (
+          <div>
+            <dt>已保存内容</dt>
+            <dd>
+              {item.needsName
+                ? "尚未创建候选人；已保留原始条目。"
+                : "其他合法资料已保存；未提供的资料留空，待核字段未写入。"}
+            </dd>
+          </div>
+        ) : null}
         <div>
           <dt>下一步</dt>
           <dd>{item.suggestion}</dd>
@@ -47,6 +151,14 @@ function ItemDetail({ item }) {
           <dd>{item.updatedAt}</dd>
         </div>
       </dl>
+      {item.fieldPending ? <FieldPending item={item} /> : null}
+      {item.needsName ? (
+        <div className="s4-import-item-actions">
+          <Button tone="primary" icon="edit" onClick={() => onCompleteName(item)}>
+            补充姓名
+          </Button>
+        </div>
+      ) : null}
       {item.asset ? (
         <a
           className="s4-import-asset-link"
@@ -70,6 +182,7 @@ export function ImportTaskDetail({
   onRetry,
   onOpenTask,
   onMatchingChange,
+  onCompleteName,
   view = "ready",
 }) {
   const [status, setStatus] = useState("all");
@@ -81,6 +194,8 @@ export function ImportTaskDetail({
   );
   const [retryConfirm, setRetryConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [naming, setNaming] = useState(null);
+  const notify = useToast();
   const regionId = useId();
   useEffect(() => {
     if (readState !== "loading") return undefined;
@@ -105,7 +220,7 @@ export function ImportTaskDetail({
     );
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `${task.id}-失败明细.csv`;
+    anchor.download = `${task.id}-失败报告.csv`;
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -211,7 +326,7 @@ export function ImportTaskDetail({
                   校验未通过，未进入逐项导入；总条目数尚未确认，没有可展示的逐项处理结果。
                 </p>
                 <Button icon="download" onClick={download}>
-                  下载错误报告
+                  下载失败报告
                 </Button>
               </>
             ) : (
@@ -229,6 +344,16 @@ export function ImportTaskDetail({
                     成功 {counts.success} · 失败 {counts.failed} · 待确认{" "}
                     {counts.pending} · 已跳过 {counts.skipped}
                   </p>
+                  {counts.fieldPending ? (
+                    <p>
+                      成功 {counts.success}，其中 {counts.fieldPending} 条含字段待核（已计入成功，不额外增加人数）。
+                    </p>
+                  ) : null}
+                  {counts.needsName ? (
+                    <p>
+                      {counts.success} 条已保存；{counts.needsName} 条待补姓名，尚未创建。其它资料均可缺失。
+                    </p>
+                  ) : null}
                 </section>
                 {summary || (task.matching ? (
                   <p className="s4-import-muted">这次导入没有选择人岗匹配，可以在候选人或岗位详情里单独匹配。</p>
@@ -250,7 +375,7 @@ export function ImportTaskDetail({
                     </Button>
                     {counts.failed ? (
                       <Button icon="download" size="sm" onClick={download}>
-                        下载失败明细
+                        下载失败报告
                       </Button>
                     ) : null}
                     {retryable && !task.retryTaskId ? (
@@ -364,8 +489,9 @@ export function ImportTaskDetail({
                                 <td data-label="原始位置">{item.source}</td>
                                 <td data-label="状态">
                                   <StatusBadge tone={state.tone}>
-                                    {state.label}
+                                    {item.needsName ? "待补姓名" : state.label}
                                   </StatusBadge>
+                                  {item.fieldPending ? <small>含字段待核</small> : null}
                                 </td>
                                 <td data-label="当前步骤 / 处理结果">
                                   <span>{item.reason}</span>
@@ -395,7 +521,7 @@ export function ImportTaskDetail({
                                       id={`${regionId}-${item.id}`}
                                       aria-label={`${item.name}的处理明细`}
                                     >
-                                      <ItemDetail item={item} />
+                                      <ItemDetail item={item} onCompleteName={setNaming} />
                                     </section>
                                   </td>
                                 </tr>
@@ -438,6 +564,17 @@ export function ImportTaskDetail({
           </>
         )}
       </div>
+      {naming ? (
+        <NameCompletion
+          item={naming}
+          close={() => setNaming(null)}
+          save={(name) => {
+            onCompleteName(task, naming.id, name);
+            setNaming(null);
+            notify("候选人已保存。");
+          }}
+        />
+      ) : null}
     </Modal>
   );
 }

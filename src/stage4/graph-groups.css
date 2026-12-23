@@ -1,0 +1,85 @@
+.tg-node-group-tag {
+  position: absolute;
+  top: -9px;
+  left: 8px;
+  max-width: calc(100% - 16px);
+  padding: 0 6px;
+  overflow: hidden;
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.tg-group-palette {
+  display: flex;
+  gap: 8px;
+}
+.tg-group-swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.tg-group-swatch.is-active {
+  border-color: var(--s1-ink);
+  outline: 2px solid var(--s1-line);
+}
+.tg-group-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  width: fit-content;
+  padding: 0 6px;
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  border-radius: 4px;
+}
+.tg-group-chip-dismiss {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 2px;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.tg-group-chip-dismiss svg {
+  width: 11px;
+  height: 11px;
+}
+.tg-node-group-tag.is-blue,
+.tg-group-swatch.is-blue,
+.tg-group-chip.is-blue {
+  background: #2563eb;
+}
+.tg-node-group-tag.is-green,
+.tg-group-swatch.is-green,
+.tg-group-chip.is-green {
+  background: #16a34a;
+}
+.tg-node-group-tag.is-amber,
+.tg-group-swatch.is-amber,
+.tg-group-chip.is-amber {
+  background: #d97706;
+}
+.tg-node-group-tag.is-violet,
+.tg-group-swatch.is-violet,
+.tg-group-chip.is-violet {
+  background: #7c3aed;
+}
+.tg-node-group-tag.is-rose,
+.tg-group-swatch.is-rose,
+.tg-group-chip.is-rose {
+  background: #e11d48;
+}
+.tg-node-group-tag.is-cyan,
+.tg-group-swatch.is-cyan,
+.tg-group-chip.is-cyan {
+  background: #0891b2;
+}

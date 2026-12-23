@@ -27,12 +27,23 @@ test("较长的交付说明不挤压上下游，难度标签不改变正文起�
     locator.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
   for (const width of [1559, 1030, 390]) {
     await page.setViewportSize({ width, height: 865 });
-    const [input, delivery, acceptance] = await rects(page.locator(".pa-chain p"));
-    expect(input.bottom).toBeLessThanOrEqual(delivery.top);
-    expect(delivery.bottom).toBeLessThanOrEqual(acceptance.top);
-    const [reason, appeal, path] = await rects(difficulty.locator(".s4-field-group-body p"));
+    // 宽屏三栏并排、窄屏上下排列，都不能互相压住，正文也不能超出自己的卡片。
+    const stages = await rects(page.locator(".pv-stage"));
+    const texts = await rects(page.locator(".pv-stage > p"));
+    expect(stages).toHaveLength(3);
+    for (const i of [0, 1])
+      expect(
+        stages[i].right <= stages[i + 1].left || stages[i].bottom <= stages[i + 1].top,
+      ).toBeTruthy();
+    stages.forEach((stage, i) => {
+      expect(texts[i].bottom).toBeLessThanOrEqual(stage.bottom);
+      expect(texts[i].right).toBeLessThanOrEqual(stage.right);
+    });
+    const [order, reason, appeal] = await rects(difficulty.locator(".s4-field-group-body h3"));
+    // 中等宽度时难点和吸引力并列在核实顺序右侧，其余宽度同列对齐。
     expect(reason.left).toBe(appeal.left);
-    expect(reason.left).toBe(path.left);
+    if (width === 1030) expect(order.right).toBeLessThanOrEqual(reason.left);
+    else expect(order.left).toBe(reason.left);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
   }
   // 旧版允许自由填写；用已保存的长值继续验证窄屏标签。
@@ -50,7 +61,7 @@ test("较长的交付说明不挤压上下游，难度标签不改变正文起�
 });
 test("招聘难度仅可单选，取消不变，保存后回显", async ({ page }) => {
   await page.goto("#/positions/position-vla?profile=analysis");
-  const section = page.locator(".pa-strategy");
+  const section = page.locator(".pv-strategy");
   const badge = section.locator(".s1-status");
   const dialog = page.getByRole("dialog");
   const select = button(dialog, "招聘难度");
@@ -88,11 +99,12 @@ test("每组用一个输入框，多个关键词用空格分开，保存和复�
   await page.goto("#/positions/position-vla?profile=analysis");
   const section = page
     .locator(".s4-field-group")
-    .filter({ has: page.getByRole("heading", { name: "寻访关键词", exact: true }) });
+    .filter({ has: page.getByRole("heading", { name: "寻访路线", exact: true }) });
   const dialog = page.getByRole("dialog");
   const terms = dialog.getByRole("textbox", { name: "关键词", exact: true });
-  await button(section, "编辑").click();
+  await button(section, "编辑关键词").click();
   await expect(terms).toHaveCount(3);
+  await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["先这样搜", "人选太少", "再扩一层"]);
   await expect(terms.first()).toHaveValue("VLA 真机部署");
   const purpose = dialog.getByRole("textbox", { name: "寻访目的" }).first();
   const original = await purpose.inputValue();
@@ -104,9 +116,9 @@ test("每组用一个输入框，多个关键词用空格分开，保存和复�
   await button(dialog, "保存修改").click();
   await page.reload();
   await expect(section.getByText(query, { exact: true })).toBeVisible();
-  await button(section, "复制").first().click();
+  await button(section, "复制：" + query).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(query);
-  await button(section, "编辑").click();
+  await button(section, "编辑关键词").click();
   await expect(terms.first()).toHaveValue(query);
   await expect(purpose).toHaveValue(original);
 });
@@ -117,7 +129,7 @@ test("只优化关键词，放弃后原结果保留", async ({ page }) => {
   await button(page, "开始分析").click();
   await button(page, "查看建议").click({ timeout: 12000 });
   await expect(page.getByRole("checkbox")).toHaveCount(1);
-  await expect(page.getByRole("checkbox", { name: "采纳寻访关键词" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "采纳寻访策略与关键词" })).toBeVisible();
   await button(page, "放弃建议").click();
   await button(page, "确认放弃").click();
   await page.reload();
@@ -210,6 +222,101 @@ for (const width of [1440, 390])
     await button(page, "采纳 1 项").click();
     await page.reload();
     await expect(page.getByText("禾序自动化", { exact: true })).toBeVisible();
-    await expect(page.getByText(/自动驾驶决策团队有闭环验证经验/)).toBeVisible();
+    await expect(page.getByText("闭环验证经验可迁移，仍要核实机械臂控制和真机部署。")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
   });
+
+test("默认精简，单独和全部展开收起，展开后能看到完整分析", async ({ page }) => {
+  await page.goto("#/positions/position-vla?profile=analysis");
+  const short = page.getByText("产品给出场景和节拍目标，硬件说明传感器与接口限制。", { exact: true });
+  const full = page.getByText("产品负责人给出任务场景和节拍目标，硬件团队明确传感器与控制接口的限制。");
+  const route = page.getByRole("heading", { name: "去哪里找，怎么搜", exact: true });
+  await expect(short).toBeVisible();
+  await expect(full).toHaveCount(0);
+  await button(page, "展开岗位解析全文").click();
+  await expect(full).toBeVisible();
+  await expect(route).toHaveCount(0);
+  await button(page, "展开全部").click();
+  await expect(route).toBeVisible();
+  await expect(page.locator('.pf-reveal[aria-expanded="false"]')).toHaveCount(0);
+  await expect(page.locator(".pf-reveal")).toHaveCount(6);
+  await button(page, "收起全部").click();
+  await expect(short).toBeVisible();
+  await expect(page.locator('.pf-reveal[aria-expanded="true"]')).toHaveCount(0);
+});
+test("关键词按寻访路线增减，保存后仍在原路线里", async ({ page }) => {
+  await page.goto("#/positions/position-vla?profile=analysis");
+  const dialog = page.getByRole("dialog");
+  const group = (name) =>
+    dialog.locator("section").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  await button(page, "编辑关键词").click();
+  const wider = group("人选太少");
+  await button(wider, "添加组合").click();
+  await wider.getByRole("textbox", { name: "关键词", exact: true }).last().fill("示教 遥操作");
+  await button(dialog, "保存修改").click();
+  await expect(dialog.getByText("请填写每组关键词的寻访目的。")).toBeVisible();
+  await wider.getByRole("textbox", { name: "寻访目的" }).last().fill("核实示教数据由谁采集。");
+  await button(dialog, "保存修改").click();
+  await page.reload();
+  const route = (team) => page.locator(".pf-route").filter({ hasText: team });
+  await expect(route("做过示教和真机验证的机械臂团队").locator(".pf-query")).toHaveCount(2);
+  await expect(route("做过示教和真机验证的机械臂团队")).toContainText("核实示教数据由谁采集。");
+  await expect(route("机器人厂商的操作策略团队").locator(".pf-query")).toHaveCount(1);
+  await expect(route("自动驾驶决策规划团队")).toContainText("决策规划 闭环验证");
+});
+test("公司缺项不能保存，依据里可以查看公司资料或发起梳理", async ({ page }) => {
+  await page.goto("#/positions/position-vla?profile=analysis");
+  const section = page
+    .locator(".s4-field-group")
+    .filter({ has: page.getByRole("heading", { name: "建议挖猎的公司", exact: true }) });
+  const dialog = page.getByRole("dialog");
+  await button(section, "编辑").click();
+  await dialog.getByRole("textbox", { name: "推荐理由" }).first().fill(" ");
+  await button(dialog, "保存修改").click();
+  await expect(dialog.getByText("请填全公司、目标团队和推荐理由，或移除空白公司。")).toBeVisible();
+  await button(dialog, "取消").click();
+  await button(section, "查看依据").first().click();
+  await expect(button(dialog, "查看公司资料")).toBeVisible();
+  await button(dialog, "发起梳理").click();
+  await expect(page.getByText("梳理灵跃科技的组织结构（部门 / 关键岗位 / 任职人）")).toBeVisible();
+  await page.goBack();
+  await expect(section).toBeVisible();
+  // 没有公司档案的，只看依据。
+  await button(section, "查看依据").nth(1).click();
+  await expect(dialog.getByText("建议核实")).toBeVisible();
+  await expect(button(dialog, "查看公司资料")).toHaveCount(0);
+});
+test("招聘要求建议逐条采纳，确认后才进入已确认招聘要求", async ({ page }) => {
+  const dialog = page.getByRole("dialog");
+  // 先保存一次分析，让示例状态落到本地，再换成带编号要求的 JD。
+  await page.goto("#/positions/position-vla?profile=analysis");
+  await button(page, "编辑解析").click();
+  await button(dialog, "保存修改").click();
+  await page.goto("#/positions/position-vla?tab=profile");
+  await expect(button(page, "编辑 JD")).toBeVisible();
+  await page.evaluate(() => {
+    const key = "hunter-opportunity-lifecycle-v1";
+    const state = JSON.parse(localStorage.getItem(key));
+    state.positions.find((item) => item.id === "position-vla").jd =
+      "岗位职责\n负责操作策略研发与真机部署。\n\n任职要求\n1. 做过真机抓取项目\n2. 能带队完成现场验收";
+    localStorage.setItem(key, JSON.stringify(state));
+  });
+  await page.reload();
+  await button(page, "AI 解析").click();
+  await button(dialog, "开始解析").click();
+  await button(page, "查看建议").click({ timeout: 12000 });
+  await expect(page.getByText("采纳后仍需确认，不直接成为硬性要求。")).toHaveCount(2);
+  await page.getByRole("checkbox", { name: "招聘要求建议 · 做过真机抓取项目" }).click();
+  await button(page, "采纳 1 项").click();
+  await tab(page, "岗位信息").click();
+  const confirmed = page.locator(".s4-confirmed-requirements");
+  await expect(confirmed.getByText("做过真机抓取项目", { exact: true })).toHaveCount(0);
+  await button(page, "AI 解析").click();
+  await expect(dialog.getByText("待确认招聘要求")).toBeVisible();
+  await expect(dialog.getByText("能带队完成现场验收", { exact: true })).toHaveCount(0);
+  await button(dialog, "确认").click();
+  await expect(dialog.getByText("待确认招聘要求")).toHaveCount(0);
+  await button(dialog, "取消").click();
+  await page.reload();
+  await expect(confirmed.getByText("做过真机抓取项目", { exact: true })).toBeVisible();
+});

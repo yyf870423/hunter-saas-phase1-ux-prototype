@@ -7,6 +7,7 @@ export const resumeBatchExamples = [
   "周遥_简历.pdf",
 ];
 export const resumeBatchStates = {
+  awaiting: { label: "等待上传", tone: "neutral" },
   queued: { label: "排队中", tone: "neutral" },
   processing: { label: "解析与查重", tone: "info" },
   pending: { label: "疑似重复", tone: "warning" },
@@ -101,7 +102,8 @@ const fixtures = [
   },
 ];
 
-export function createResumeBatch(files) {
+// interrupted：模拟上传中断，最后一份文件没有传上来。
+export function createResumeBatch(files, interrupted = false) {
   const id = crypto.randomUUID();
   return {
     id,
@@ -109,7 +111,7 @@ export function createResumeBatch(files) {
       id: `${id}-${index}`,
       filename: file.name,
       fixture_key: index % fixtures.length,
-      status: "queued",
+      status: interrupted && index === files.length - 1 ? "awaiting" : "queued",
       attempts: 0,
       ...structuredClone(fixtures[index % fixtures.length]),
     })),
@@ -216,6 +218,9 @@ export function readResumeBatch() {
   } catch {
     return null;
   }
+}
+export function clearResumeBatch() {
+  sessionStorage.removeItem(storageKey);
 }
 export function saveResumeBatch(value) {
   sessionStorage.setItem(storageKey, JSON.stringify(value));

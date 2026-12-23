@@ -323,3 +323,30 @@
     display: none;
   }
 }
+.s4-ai-suggestion-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.s4-ai-suggestion-list > li {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 20px;
+  border: 1px solid var(--s1-line);
+  border-radius: 8px;
+}
+.s4-ai-suggestion-list > li > span {
+  min-width: 0;
+}
+.s4-ai-suggestion-list small {
+  display: block;
+  color: var(--s1-muted);
+  font-size: 12px;
+}

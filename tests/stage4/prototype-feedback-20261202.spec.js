@@ -118,7 +118,7 @@ for (const width of [1440, 871]) {
     await noErrors();
   });
 
-  test(`${width}px 详情收藏与列表共用目录，新增归属不覆盖旧归属`, async ({
+  test(`${width}px 详情收藏与列表共用目录，每人只在一个收藏夹，新归属替换旧归属`, async ({
     page,
   }) => {
     const noErrors = trackConsoleErrors(page);
@@ -132,14 +132,15 @@ for (const width of [1440, 871]) {
     await expect(
       picker.getByRole("button", { name: "确认加入", exact: true }),
     ).toBeDisabled();
-    const before = await picker.getByLabel("已有收藏夹").innerText();
-    await picker.getByRole("checkbox", { name: /客户项目/ }).click();
+    await expect(picker).toContainText("每位候选人只能放在一个收藏夹里。");
+    await expect(picker).toContainText("原有收藏夹归属会被替换");
+    await picker.getByRole("radio", { name: /长期观察/ }).click();
+    await picker.getByRole("radio", { name: /客户项目/ }).click();
+    await expect(picker.locator('[role="radio"][aria-checked="true"]')).toHaveCount(1);
     await picker.getByRole("button", { name: "确认加入", exact: true }).click();
     await expect(picker).toHaveCount(0);
+    await expect(page.getByText("已将 1 位候选人加入 1 个收藏夹")).toBeVisible();
     await page.getByRole("button", { name: "加入收藏夹", exact: true }).click();
-    await expect(picker.getByLabel("已有收藏夹")).toContainText("客户项目");
-    for (const line of before.split("\n").filter((line) => line.trim()))
-      await expect(picker.getByLabel("已有收藏夹")).toContainText(line);
     await page.screenshot({ path: `${out}/detail-favorite-${width}.png`, animations: "disabled" });
     await picker.getByRole("button", { name: "取消", exact: true }).click();
     await page.getByRole("button", { name: "返回列表", exact: true }).click();
@@ -148,21 +149,21 @@ for (const width of [1440, 871]) {
     ).toBeVisible();
     await page.locator(".s4-candidate-filter-toggle").click();
     await page.getByRole("button", { name: "收藏夹", exact: true }).click();
-    await page
-      .locator(".s4-favorite-panel")
-      .getByRole("checkbox", { name: /客户项目/ })
-      .click();
+    // 原来在“重点候选人”，换到“客户项目”后就不再属于前者。
+    const folders = page.locator(".s4-favorite-panel");
+    await folders.getByRole("checkbox", { name: /重点候选人/ }).click();
+    await expect(page.locator("tbody tr").filter({ hasText: "赵星羽" })).toHaveCount(1);
+    await expect(page.locator("tbody tr").filter({ hasText: "林昊" })).toHaveCount(0);
+    await folders.getByRole("checkbox", { name: /重点候选人/ }).click();
+    await folders.getByRole("checkbox", { name: /客户项目/ }).click();
     await page.keyboard.press("Escape");
     await expect(
       page.locator("tbody tr").filter({ hasText: "林昊" }),
     ).toHaveCount(1);
     await page.getByRole("button", { name: "将林昊加入收藏夹", exact: true }).click();
-    await picker.getByRole("checkbox", { name: /长期观察/ }).click();
+    await picker.getByRole("radio", { name: /长期观察/ }).click();
     await picker.getByRole("button", { name: "确认加入", exact: true }).click();
-    await page.locator("tbody tr").filter({ hasText: "林昊" }).getByRole("button", { name: "林昊", exact: true }).click();
-    await page.getByRole("button", { name: "加入收藏夹", exact: true }).click();
-    await expect(picker.getByLabel("已有收藏夹")).toContainText("客户项目");
-    await expect(picker.getByLabel("已有收藏夹")).toContainText("长期观察");
+    await expect(page.locator("tbody tr").filter({ hasText: "林昊" })).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
     await noErrors();
   });

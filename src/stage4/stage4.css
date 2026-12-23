@@ -5370,17 +5370,6 @@
   border: 1px solid var(--s1-line);
   border-radius: 8px;
 }
-.s4-favorite-existing {
-  display: grid;
-  gap: 8px;
-  padding: 12px;
-  border-bottom: 1px solid var(--s1-line);
-}
-.s4-favorite-existing > p {
-  margin: 0;
-  color: var(--s1-muted);
-  font-size: 12px;
-}
 .s4-favorite-picker .s4-folder-tree {
   min-height: 250px;
   max-height: 390px;

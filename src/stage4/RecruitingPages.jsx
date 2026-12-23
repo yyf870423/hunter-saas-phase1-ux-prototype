@@ -475,7 +475,6 @@ function PositionProfile({
               ))}
             </ol>
           </FieldGroup>
-          {detail.hiringAnalysis?.suggested&&<FieldGroup title="招聘要求建议" description="未计入已确认招聘要求"><p className="s4-long-copy">{detail.hiringAnalysis.suggested}</p></FieldGroup>}
         </>
       ) : (
         <PositionAnalysis position={detail} seeded={detail.id==="position-vla"}/>
@@ -2812,7 +2811,7 @@ function LegacyPositionDetailPage() {
   const jdNumber=(item.id==="position-vla"?3:1)+(item.versions?.length||0);
   const detail = { ...positionDetail, ...item, ...item.legacyCounts, sourceOpportunity: item.origin?.label || "用户创建",
     versions:item.versions||[],jdNumber,jdVersion:item.id==="position-vla"&&jdNumber===3?positionDetail.jdVersion:"v"+jdNumber,
-    confirmedRequirements:item.id==="position-vla"?positionDetail.confirmedRequirements:[] };
+    confirmedRequirements:[...(item.id==="position-vla"?positionDetail.confirmedRequirements:[]),...(item.requirements||"").split("\n").filter(Boolean)] };
   const aiRecord = buildPositionAiRecord(
     ["running", "review", "failed"].includes(aiState) ? aiState : "complete",
   );

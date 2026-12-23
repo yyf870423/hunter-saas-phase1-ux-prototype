@@ -666,6 +666,14 @@ export function applyOpportunityCommand(current, command, context = {}) {
     }
     position.hiringAnalysis = {...data.analysis, revision: data.expected + 1};
     result.positionId = position.id;
+  } else if (command.type === "position.requirement.confirm") {
+    checkWriteAuthorization(state, command, "position");
+    const position = getPosition(state, data.id);
+    const pending = (position.hiringAnalysis?.suggested || "").split("\n").filter(Boolean);
+    if (!pending.includes(data.item)) fail("这条要求已处理，请核对最新资料。", "CONFLICT");
+    position.requirements = [position.requirements, data.item].filter(Boolean).join("\n");
+    position.hiringAnalysis = {...position.hiringAnalysis, suggested: pending.filter((item) => item !== data.item).join("\n")};
+    result.positionId = position.id;
   } else if (command.type === "position.update") {
     checkWriteAuthorization(state, command, "position");
     validateSource(data.source);

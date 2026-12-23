@@ -165,10 +165,9 @@ test("候选人列表支持搜索、筛选、列设置和详情跳转", async ({
   await favoriteModal
     .getByRole("button", { name: "展开VLA 算法负责人" })
     .click();
-  await favoriteModal.getByRole("checkbox", { name: /优先联系/ }).click();
-  await favoriteModal.getByRole("checkbox", { name: /星澜机器人/ }).click();
+  await favoriteModal.getByRole("radio", { name: /优先联系/ }).click();
   await favoriteModal.getByRole("button", { name: "确认加入" }).click();
-  await expect(page.getByText(/已将 1 位候选人加入 2 个收藏夹/)).toBeVisible();
+  await expect(page.getByText(/已将 1 位候选人加入 1 个收藏夹/)).toBeVisible();
 
   await page.getByRole("button", { name: /林昊/ }).first().click();
   await expect(page).toHaveURL(/#\/candidates\/candidate-linhao$/);
@@ -219,7 +218,7 @@ test("候选人收藏夹支持单人加入和多层目录管理", async ({ page 
   await page.getByRole("button", { name: "将林昊加入收藏夹" }).click();
   const picker = page.getByRole("dialog", { name: "加入收藏夹" });
   await expect(picker).toContainText("已选择 1 位候选人");
-  await picker.getByRole("checkbox", { name: /客户项目/ }).click();
+  await picker.getByRole("radio", { name: /客户项目/ }).click();
   await picker.getByRole("button", { name: "确认加入" }).click();
   await expect(page.getByText(/已将 1 位候选人加入 1 个收藏夹/)).toBeVisible();
 

@@ -24,8 +24,8 @@ import { compactReport, compactRoutes, shortGuide } from "./focus-example";
 import { EditAnalysis, ItemsEditor } from "./Report";
 import { fields } from "./samples";
 import { focus, jd, rationale, sensorReport, sourcing } from "./sensor-example";
+import "./recruiting-focus.css";
 import "./visual-preview.css";
-import "./focus-view.css";
 
 function Emphasis({ text, phrase }) {
   const at = phrase ? text.indexOf(phrase) : -1;
@@ -472,7 +472,7 @@ export function VisualPreview({ allowFocus }) {
   return (
     <div
       className={
-        "s4-detail-page pv-preview" + (allowFocus ? " pf-interactive" : "")
+        "s4-detail-page pv-report pv-preview" + (allowFocus ? " pf-interactive" : "")
       }
     >
       <DetailHeader
