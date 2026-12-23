@@ -605,6 +605,72 @@ test("图谱关系可编辑且来源证据可查看", async ({ page }) => {
   assertNoConsoleErrors();
 });
 
+test("多选节点可建立分组并解散", async ({ page }) => {
+  const assertNoConsoleErrors = trackConsoleErrors(page);
+  await page.goto("#/mappings/mapping-embodied?tab=content");
+  const nodes = page.locator(".tg-node");
+  const names = [await nodes.nth(0).getAttribute("data-node-id"), await nodes.nth(1).getAttribute("data-node-id")];
+  const node = (id) => page.locator(`.tg-node[data-node-id="${id}"]`);
+  await node(names[0]).click();
+  await node(names[1]).click({ modifiers: ["Shift"] });
+  await page.getByRole("button", { name: "建立分组", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "建立分组" });
+  await expect(dialog.getByRole("button", { name: "建立", exact: true })).toBeDisabled();
+  await dialog.getByLabel("分组名称").fill("算法侧");
+  await dialog.getByRole("radio", { name: "绿", exact: true }).click();
+  await dialog.getByRole("button", { name: "建立", exact: true }).click();
+  await expect(page.getByText("已建立分组「算法侧」")).toBeVisible();
+  await expect(page.locator(".tg-node-group-tag.is-green")).toHaveCount(2);
+
+  await page.getByRole("button", { name: "层级表格", exact: true }).click();
+  await page.locator(".tg-table-node").first().click();
+  await page.getByRole("button", { name: "解散分组 算法侧" }).click();
+  await expect(page.getByText("已解散分组「算法侧」")).toBeVisible();
+  await expect(page.locator(".tg-group-chip")).toHaveCount(0);
+  await page.getByRole("button", { name: "画布", exact: true }).click();
+  await expect(page.locator(".tg-node-group-tag")).toHaveCount(0);
+  assertNoConsoleErrors();
+});
+
+test("系统推导的关系删除后只是隐藏，可从“隐藏的推导”恢复", async ({ page }) => {
+  await page.goto("#/mappings/mapping-candidate-relations?tab=content");
+  const relation = page.locator('.tg-edge.is-derived');
+  const total = await relation.count();
+  expect(total).toBeGreaterThan(1);
+  const open = page.getByRole("button", { name: /^隐藏的推导/ });
+  await open.click();
+  const panel = page.getByRole("complementary", { name: "隐藏与改名过的推导" });
+  await expect(panel).toContainText("没有隐藏或改名过的推导关系");
+  await panel.getByRole("button", { name: "关闭隐藏内容" }).click();
+
+  const ids = await relation.locator(".tg-edge-hit").evaluateAll((lines) => lines.map((line) => line.dataset.edgeId));
+  // 悬停会调整连线的绘制顺序，按编号定位。
+  const select = async (id) => {
+    const point = await hoverRelation(page, page.locator(`.tg-edge-hit[data-edge-id="${id}"]`));
+    await page.mouse.click(point.x, point.y);
+  };
+  await select(ids[0]);
+  await page.getByRole("button", { name: "编辑关系", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "编辑关系" });
+  await editor.getByPlaceholder("例如：汇报给、前同事、合作").fill("曾共事");
+  await editor.getByRole("button", { name: "保存关系" }).click();
+  await expect(open).toContainText("(1)");
+  await select(ids[1]);
+  await page.getByRole("button", { name: "删除关系", exact: true }).click();
+  const confirm = page.getByRole("dialog");
+  await expect(confirm).toContainText("删除会隐藏这条推导");
+  await confirm.getByRole("button", { name: "删除", exact: true }).click();
+  await expect(relation).toHaveCount(total - 1);
+  await expect(open).toContainText("(2)");
+  await open.click();
+  await expect(panel).toContainText("的推导显示为此名称");
+  await expect(panel).toContainText("这条系统推导当前被隐藏");
+  await panel.getByRole("button", { name: "恢复", exact: true }).first().click();
+  await panel.getByRole("button", { name: "恢复", exact: true }).first().click();
+  await expect(panel).toContainText("没有隐藏或改名过的推导关系");
+  await expect(relation).toHaveCount(total);
+});
+
 test("图谱支持先连线、后命名并调整节点层级", async ({ page }) => {
   const assertNoConsoleErrors = trackConsoleErrors(page);
   await page.goto("#/mappings/mapping-embodied?tab=content");

@@ -1,6 +1,7 @@
 import { candidates } from "./data.js";
 import { normalizeEducation, normalizeEducationMode } from "./education-policy.js";
 import { matchingCatalog } from "./matching-catalog.js";
+import { gridPositions, gridResults, matchGridExample } from "./match-grid-demo.js";
 import { batchPersonMatch, batchPosition, batchPositions, screenPerson } from "./prescreen-demo.js";
 
 // 自动匹配的虚构演示数据：岗位页、候选人页、导入详情都从这里取，同一个人在同一个岗位上分数、结论、理由一致。
@@ -15,6 +16,7 @@ export const openPositions = [
   { id: "demo-position-test", name: "整机测试负责人", company: "穹顶智能", minYears: 8 },
   { id: "demo-position-sales", name: "大客户销售总监", company: "灵跃科技" },
   { id: "demo-position-battery", name: "电池研发工程师", company: "沐风科技" },
+  ...gridPositions.filter(position => gridResults[position.id]),
 ];
 export const openPositionLabel = (position) => `${position.name} · ${position.company}`;
 export const hasPositionPage = (position) => position.id.startsWith("position-");
@@ -44,6 +46,7 @@ export const demoNewCandidate = {
 };
 
 const RESULTS = {
+  ...gridResults,
   "position-vla": {
     "candidate-xiaoran": [88, "匹配", "具身智能研究与真机实验经历和岗位方向一致，带过小型研究团队。"],
     "candidate-qianmo": [83, "匹配", "多模态大模型经验可以迁移到 VLA 训练，缺少真机部署经历。"],
@@ -144,7 +147,8 @@ export function createdPositionMatches(position) {
 }
 
 // 用户在岗位页标记过“不合适”的人：以用户的判断为准，不再算作合适。
-export const exclusionKey = (positionId) => `hunter-prototype-match-exclusions:${positionId}`;
+const samplePrefix = matchGridExample ? "match-grid:" : "";
+export const exclusionKey = (positionId) => `${samplePrefix}hunter-prototype-match-exclusions:${positionId}`;
 export function excludedIds(positionId) {
   const sample = [matchingCatalog[17].id];
   try { return JSON.parse(localStorage.getItem(exclusionKey(positionId)) || "null") || sample; } catch { return sample; }
@@ -244,7 +248,7 @@ export function resumeBatchPeople(batch) {
 }
 
 // 单个候选人的匹配记录。
-const runKey = (id) => `hunter-prototype-candidate-match:${id}`;
+const runKey = (id) => `${samplePrefix}hunter-prototype-candidate-match:${id}`;
 const personStoreKey = "hunter-prototype-created-candidates";
 const readJson = (key, fallback) => {
   try { return JSON.parse(sessionStorage.getItem(key) || "null") ?? fallback; } catch { return fallback; }

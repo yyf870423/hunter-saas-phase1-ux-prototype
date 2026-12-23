@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useResearchNotices } from "../stage4/company-research/researchRuns";
 import { loadNotificationPreview, notificationPreviewKey, recordNotificationReads, visibleNotificationPreview } from "./notification-preview-state";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Icon } from "../components/Icon";
@@ -9,7 +10,7 @@ import boseekMark from "../assets/brand/boseek-mark.svg";
 import boseekMarkDark from "../assets/brand/boseek-mark-dark.svg";
 import { TooltipText } from "../stage4/asset-ui";
 import { StateBanner } from "../stage4/asset-ui";
-import { getOpportunityNotificationError, runOpportunityCommand, useOpportunityState } from "../stage4/opportunity-store";
+import { getOpportunityNotificationError, loadStandaloneExamples, runOpportunityCommand, useOpportunityState } from "../stage4/opportunity-store";
 import { displayDateTime } from "../stage4/OpportunityComponents";
 import {
   AssetTypeNavigation,
@@ -413,6 +414,7 @@ export function Stage1Shell() {
     (item) => !visibleAssetIds.includes(item.id),
   );
   const isAssetActive = (item) =>
+    (item.id === "companies" && /^\/opportunities(?:\/|$)/.test(location.pathname)) ||
     location.pathname === `/${item.id}` ||
     location.pathname.startsWith(`/${item.id}/`);
   const assetTriggerRef = useRef(null);
@@ -420,7 +422,12 @@ export function Stage1Shell() {
     useState(initialNotifications);
   const [notificationReads, setNotificationReads] = useState(loadNotificationPreview);
   const lifecycle = useOpportunityState();
-  const notificationItems = visibleNotificationPreview([...lifecycle.notifications.map((notice) => ({ ...notice, lifecycle: true, unread: !notice.read,
+  useEffect(() => {
+    if (!/^\/(companies|opportunities|positions)(\/|$)/.test(location.pathname) ||
+        new URLSearchParams(location.search).get("sample") !== "links") return;
+    try { loadStandaloneExamples(); } catch (error) { notify(error.message, "error"); }
+  }, [location.pathname, location.search]);
+  const notificationItems = visibleNotificationPreview([...useResearchNotices(), ...lifecycle.notifications.map((notice) => ({ ...notice, lifecycle: true, unread: !notice.read,
     type: notice.kind === "asset-write" ? "任务写入结果" : "招聘机会跟进", title: notice.resolved ? "跟进事项已处理或取消" : notice.title, source: notice.content, time: displayDateTime(notice.at),
     route: notice.kind === "asset-write" ? "/tasks/" + notice.taskId : notice.taskId ? "/tasks/" + notice.taskId + "?followup=" + notice.followupId : "/opportunities/" + notice.opportunityId + "?tab=profile&followup=" + notice.followupId })), ...legacyNotifications], notificationReads);
   const setNotificationItems = (update) => {
@@ -430,7 +437,7 @@ export function Stage1Shell() {
       localStorage.setItem(notificationPreviewKey, JSON.stringify(readState));
       setNotificationReads(readState);
       for (const item of next) if (item.lifecycle && !item.unread && lifecycle.notifications.find((notice) => notice.id === item.id && !notice.read)) runOpportunityCommand("notification.read", { id: item.id });
-      setLegacyNotifications(next.filter((item) => !item.lifecycle));
+      setLegacyNotifications(next.filter((item) => !item.lifecycle && !item.research));
     } catch (error) { notify(error.message, "error"); }
   };
   const unread = notificationItems.filter((item) => item.unread).length;

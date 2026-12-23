@@ -1,0 +1,352 @@
+.pa-report,
+.pa-progress,
+.pa-review,
+.pa-form,
+.pa-records,
+.pa-inbox,
+.pa-draft {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.pa-report,
+.pa-form,
+.pa-progress,
+.pa-draft,
+.pa-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.pa-report p,
+.pa-progress p,
+.pa-record p,
+.pa-review p,
+.pa-form p {
+  margin: 0;
+  white-space: pre-line;
+}
+.pa-inbox,
+.pa-record,
+.pa-title,
+.pa-tools,
+.pa-entry,
+.pa-subline,
+.pa-pair {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.pa-inbox,
+.pa-title,
+.pa-tools,
+.pa-subline {
+  flex-wrap: wrap;
+}
+.pa-title,
+.pa-tools {
+  justify-content: space-between;
+}
+.pa-inbox {
+  padding: 10px 14px;
+  background: var(--s1-surface);
+  border: 1px solid var(--s1-line);
+  border-radius: 8px;
+}
+.pa-inbox .s1-button {
+  margin-left: auto;
+}
+.pa-record,
+.pa-entry {
+  padding: 13px 0;
+  border-top: 1px solid var(--s1-line);
+}
+.pa-entry:first-child,
+.pa-record:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.pa-entry:last-child,
+.pa-record:last-child {
+  padding-bottom: 0;
+}
+.pa-record > div:first-child,
+.pa-entry > div {
+  min-width: 0;
+  flex: 1;
+}
+.pa-record p,
+.pa-entry p,
+.pa-form small,
+.pa-review small,
+.pa-progress p,
+.pa-tools small,
+.pa-report small {
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--s1-muted);
+}
+.pa-record p,
+.pa-entry p {
+  margin-top: 4px;
+}
+.pa-report .s4-field-group-body {
+  padding: 16px 18px;
+}
+.pa-report .s4-field-group > header {
+  min-height: 52px;
+  padding-block: 10px;
+  flex-wrap: wrap;
+}
+.pa-lead {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pa-lead .pa-title b {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.pa-subline {
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: nowrap;
+}
+.pa-subline > span {
+  flex: none;
+  font-size: 12px;
+  color: var(--s1-muted);
+  min-width: 72px;
+}
+.pa-chain h3 {
+  font-size: 13px;
+  line-height: 21px;
+  margin: 0 0 10px;
+}
+.pa-report .s4-analysis-list article {
+  grid-template-columns: 108px minmax(0, 1fr);
+  padding: 10px 0;
+  gap: 12px;
+}
+.pa-report .s4-analysis-list article:first-child {
+  padding-top: 0;
+}
+.pa-report .s4-analysis-list article:last-child {
+  padding-bottom: 0;
+}
+.pa-report .s4-analysis-list p {
+  color: inherit;
+}
+.pa-chain {
+  border-bottom: 1px solid var(--s1-line);
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+}
+.pa-chain .s4-analysis-list article {
+  border: none;
+  padding-block: 4px;
+}
+.pa-chain .s4-analysis-list b {
+  color: var(--s1-muted);
+}
+.pa-chain article:nth-child(2) b {
+  color: var(--s1-accent);
+}
+.pa-report .pa-strategy > header {
+  align-items: center;
+}
+.pa-strategy > header > span {
+  flex: 1;
+}
+.pa-strategy h2 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pa-strategy .s1-status {
+  max-width: 100%;
+}
+.pa-strategy .s1-status > span {
+  flex-shrink: 1;
+  min-width: 0;
+  white-space: normal;
+}
+.pa-number {
+  color: var(--s1-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.pa-entry .s1-button {
+  flex: none;
+}
+.pa-entry .s4-inline-link {
+  font-size: 13px;
+}
+.pa-entry :is(a, b) + small {
+  margin-left: 10px;
+}
+.pa-tools {
+  padding: 12px 0;
+  position: sticky;
+  bottom: 0;
+  background: var(--s1-canvas);
+  z-index: 3;
+  border-top: 1px solid var(--s1-line);
+}
+.pa-draft > .s4-detail-tabs {
+  margin: 0;
+}
+.pa-pair > .s4-form-field {
+  flex: 1;
+  min-width: 0;
+}
+.pa-form .s4-textarea {
+  min-height: 64px;
+}
+.pa-progress {
+  padding: 6px 0;
+  gap: 18px;
+}
+.pa-progress .s4-step-progress {
+  margin: 0;
+}
+.pa-diff {
+  display: grid;
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--s1-line);
+}
+.pa-diff:first-child {
+  padding-top: 0;
+  border: none;
+}
+.pa-diff:last-child {
+  padding-bottom: 0;
+}
+.pa-diff > div:not(.pa-title) {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 10px;
+}
+.pa-diff .pa-old {
+  color: var(--s1-muted);
+}
+.pa-diff .pa-new small {
+  color: var(--s1-accent);
+}
+.pa-review .s4-checkbox {
+  font-size: 13px;
+  font-weight: 600;
+}
+.pa-review .s4-checkbox i {
+  flex: none;
+}
+.pa-draft .s4-create-workspace {
+  padding: 0;
+}
+.pa-tools .s4-post-write-matching {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  flex: 1;
+  min-width: 0;
+}
+.pa-tools .s4-post-write-matching-switch {
+  padding: 0;
+}
+.pa-tools .s4-post-write-matching-summary {
+  display: none;
+}
+.pa-inbox {
+  margin-bottom: 12px;
+}
+@media (max-width: 760px) {
+  .pa-report .s4-analysis-list article,
+  .pa-diff > div:not(.pa-title) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .pa-record,
+  .pa-entry {
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .pa-record > div:first-child {
+    flex-basis: 65%;
+  }
+  .pa-record .s4-command-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .pa-entry :is(a, b) + small {
+    display: block;
+    margin-left: 0;
+  }
+  .pa-report .s4-field-group-body {
+    padding: 14px;
+  }
+  .pa-subline {
+    display: grid;
+    gap: 2px;
+  }
+  .pa-report .pa-title {
+    gap: 8px;
+  }
+  .pa-title b {
+    min-width: 0;
+  }
+  .pa-progress .s4-step-progress {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .pa-progress .s4-step-progress li {
+    display: flex;
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .pa-progress .s4-step-progress li + li::before {
+    display: none;
+  }
+  .pa-tools {
+    gap: 8px;
+    bottom: 66px;
+  }
+  .pa-tools .s4-post-write-matching.is-enabled p {
+    display: none;
+  }
+}
+.s4-ai-suggestion-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.s4-ai-suggestion-list > li {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 20px;
+  border: 1px solid var(--s1-line);
+  border-radius: 8px;
+}
+.s4-ai-suggestion-list > li > span {
+  min-width: 0;
+}
+.s4-ai-suggestion-list small {
+  display: block;
+  color: var(--s1-muted);
+  font-size: 12px;
+}

@@ -1,13 +1,14 @@
 import { useSyncExternalStore } from "react";
 import { candidates } from "./data.js";
+import { matchGridExample } from "./match-grid-demo.js";
 import { sourcingCandidates } from "../stage2/recruiting-review-data.js";
 import { getCompanyContactSnapshot } from "./company-contact-store.js";
 import { CREATED_MATCH_MS, createdPositionMatches } from "./auto-matching-demo.js";
 import { applyOpportunityCommand, OpportunityError, opportunityNow } from "./opportunity-domain.js";
-import { createOpportunitySeed } from "./opportunity-seed.js";
+import { createOpportunitySeed, withStandaloneExamples } from "./opportunity-seed.js";
 import { hasSeededPipeline, seedPipeline } from "./pipeline-relations.js";
 
-const key = "hunter-opportunity-lifecycle-v1";
+const key = matchGridExample ? "hunter-opportunity-match-grid-v1" : "hunter-opportunity-lifecycle-v1";
 const listeners = new Set();
 let state = createOpportunitySeed();
 let loadError = "";
@@ -51,6 +52,10 @@ function commit(next) {
   scheduleMatching();
 }
 export const getOpportunitySnapshot = () => state;
+export function loadStandaloneExamples() {
+  if (!matchGridExample && !loadError && !permissionLimited && !state.standaloneExamples)
+    commit(withStandaloneExamples(state));
+}
 export const getOpportunityStoreError = () => loadError;
 export const getOpportunityNotificationError = () => notificationError;
 export const getOpportunityPermission = () => permissionLimited || Boolean(loadError);

@@ -18,39 +18,24 @@ test("岗位 AI 解析依附岗位运行，不创建任务", async ({ page }) =>
 
   await page.getByRole("button", { name: "AI 解析", exact: true }).click();
   const setup = page.getByRole("dialog", { name: "AI 解析当前岗位" });
-  await expect(setup).toBeVisible();
   await expect(setup).toContainText("不会新增任务");
   await expect(setup).toContainText("具身智能 VLA 算法负责人");
-  await page.waitForTimeout(220);
   await page.screenshot({
     path: `${output}/setup-desktop.png`,
     fullPage: true,
+    animations: "disabled",
   });
 
   await setup.getByRole("button", { name: "开始解析" }).click();
-  await expect(page).toHaveURL(/ai=running/);
-  await expect(page.getByLabel("岗位 AI 解析，运行中")).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: /岗位 AI 解析.*运行中/ }),
-  ).toHaveCount(0);
-  await page.waitForTimeout(220);
+  await expect(page).toHaveURL(/positions\/position-vla\?.*profile=analysis/);
+  await expect(page.getByLabel("岗位分析进度")).toBeVisible();
+  await expect(page.getByText("关联任务", { exact: true })).toHaveCount(0);
   await page.screenshot({
     path: `${output}/running-desktop.png`,
     fullPage: true,
+    animations: "disabled",
   });
-
-  await page.getByRole("button", { name: "查看处理详情" }).click();
-  const detail = page.getByRole("dialog", { name: "AI 处理详情" });
-  await expect(detail).toContainText("处理对象");
-  await expect(detail.getByText("关联任务", { exact: true })).toHaveCount(0);
-  await expect(detail).toContainText("执行计划");
-  await expect(detail).toContainText("运行记录");
-  await page.waitForTimeout(220);
-  await page.screenshot({
-    path: `${output}/running-detail.png`,
-    fullPage: true,
-  });
-
+  await expect(page.getByRole("button", { name: "查看建议", exact: true })).toBeVisible({ timeout: 12000 });
   await assertNoConsoleErrors();
 });
 
@@ -210,12 +195,8 @@ test("已有公司调研留在公司详情并共享同一套审核交互", async
   await page.goto("#/companies/company-xinglan?tab=profile");
 
   await page.getByRole("button", { name: "更新调研" }).click();
-  const setup = page.getByRole("dialog", { name: "更新当前公司调研" });
-  await expect(setup).toContainText("不会新增任务");
-  await expect(setup).toContainText("星澜机器人");
-  await setup.getByRole("button", { name: "开始调研" }).click();
-  await expect(page).toHaveURL(/ai=running/);
-  await expect(page.getByLabel("公司调研更新，运行中")).toBeVisible();
+  await expect(page).toHaveURL(/companies\/company-xinglan\?.*research=new/);
+  await expect(page.getByRole("button", { name: "开始调研", exact: true })).toBeVisible();
 
   await page.goto(
     "#/companies/company-xinglan?tab=profile&ai=review&panel=review",
@@ -234,8 +215,8 @@ test("已有公司调研留在公司详情并共享同一套审核交互", async
   await page.goto("#/companies/company-xinglan?tab=history&ai=review");
   await expect(
     page.getByRole("heading", { name: "AI 处理记录" }),
-  ).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: "公司资料", exact: true })).toHaveAttribute("aria-selected", "true");
+  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: "调研与记录", exact: true })).toHaveAttribute("aria-selected", "true");
   await assertNoConsoleErrors();
 });
 

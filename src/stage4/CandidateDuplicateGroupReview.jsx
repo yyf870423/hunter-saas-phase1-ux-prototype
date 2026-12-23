@@ -29,6 +29,7 @@ export function DedupConfirm({
   onClose,
   onConfirm,
   confirmLabel,
+  cancelLabel = "取消",
   busy = false,
 }) {
   const content = useRef(null);
@@ -45,7 +46,7 @@ export function DedupConfirm({
       footer={
         <>
           <Button onClick={onClose} disabled={busy}>
-            取消
+            {cancelLabel}
           </Button>
           <Button tone="primary" loading={busy} onClick={onConfirm}>
             {confirmLabel}

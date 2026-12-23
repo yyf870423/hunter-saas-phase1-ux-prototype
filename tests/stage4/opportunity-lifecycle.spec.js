@@ -31,13 +31,17 @@ async function createOpportunity(page, companyId, title) {
   return page.url().split("/opportunities/")[1].split("?")[0];
 }
 async function addDirection(page, name) {
-  await page.getByRole("tab", { name: /^招聘方向/ }).click();
-  await button(page, "添加方向").click();
-  await field(page, "方向名称").fill(name);
+  await page.getByRole("tab", { name: /^招聘需求/ }).click();
+  await button(page, "添加需求").click();
+  await field(page, "需求名称").fill(name);
   await field(page, "需求摘要").fill("客户确认本方向需要独立招聘。");
   await field(page, "已取得的岗位 JD").fill(jd);
-  await button(page, "保存方向").click();
+  await button(page, "保存需求").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+async function demandMenu(page, name, item) {
+  await page.getByRole("button", { name: "更多操作：" + name, exact: true }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
 }
 async function futureTime(page, label) {
   await page.locator(".s4-form-field").filter({ has: page.locator("span", { hasText: label }) }).locator(".s4-date-picker > button").click();
@@ -102,7 +106,7 @@ for (const company of ["澄岳机器人", "临川自动化"]) {
     expect(first.pipeline).toEqual([]);
     expect(first.processing).toHaveLength(1);
     expect(firstState.tasks).toEqual([]);
-    await button(page, "返回招聘方向").click();
+    await button(page, "返回招聘需求").click();
     await page.locator(".s4-direction-list article").filter({ hasText: "视觉平台工程师" }).getByRole("button", { name: "形成岗位", exact: true }).click();
     await button(page, "AI 整理岗位").click();
     await expect(heading(page, "待确认的岗位")).toBeVisible();
@@ -216,21 +220,21 @@ test("关联已有岗位、解除关系、方向拆分和回收恢复不删除�
   await button(page, "独立创建的算法岗位 · 招聘中").click();
   await expect(page.getByText(jd, { exact: true })).toBeVisible();
   await button(page, "确认关联岗位").click();
-  await expect(heading(page, "岗位已形成")).toBeVisible();
+  await expect(heading(page, "岗位已关联")).toBeVisible();
   expect((await snapshot(page)).positions).toHaveLength(6);
-  await button(page, "返回招聘方向").click();
-  await button(page, "管理关联").click();
-  await page.getByRole("dialog").getByRole("button", { name: "确认", exact: true }).click();
+  await button(page, "返回招聘需求").click();
+  await demandMenu(page, "算法方向", "解除关联");
+  await button(page, "确认解除").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect((await snapshot(page)).positions.find((item) => item.id === positionId).origin.opportunityId).toBe("");
-  await button(page, "拆分").click();
-  await field(page, "方向 1").fill("算法研究");
-  await field(page, "方向 2").fill("算法部署");
+  await demandMenu(page, "算法方向", "拆分需求");
+  await field(page, "需求 1").fill("算法研究");
+  await field(page, "需求 2").fill("算法部署");
   await button(page, "确认拆分").click();
   await expect(page.locator(".s4-direction-list article")).toHaveCount(2);
-  await page.locator(".s4-direction-list article").filter({ hasText: "算法部署" }).getByRole("button", { name: "不再推进", exact: true }).click();
+  await demandMenu(page, "算法部署", "不再推进");
   await field(page, "不再推进原因").fill("客户决定该方向暂缓招聘");
-  await page.getByRole("dialog").getByRole("button", { name: "确认", exact: true }).click();
+  await button(page, "确认不再推进").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await button(page, "完成机会").click();
   await page.getByRole("dialog").getByRole("button", { name: "确认", exact: true }).click();
@@ -251,11 +255,11 @@ test("关联已有岗位、解除关系、方向拆分和回收恢复不删除�
   await page.getByRole("button", { name: "选择已有岗位*", exact: true }).click();
   await button(page, "独立创建的算法岗位 · 招聘中").click();
   await button(page, "确认关联岗位").click();
-  await button(page, "返回招聘方向").click();
+  await button(page, "返回招聘需求").click();
   await addDirection(page, "新平台方向");
   await page.locator(".s4-direction-list article").filter({ hasText: "新平台方向" }).getByRole("button", { name: "形成岗位", exact: true }).click();
   await button(page, "确认创建并关联").click();
-  await button(page, "返回招聘方向").click();
+  await button(page, "返回招聘需求").click();
   await button(page, "完成机会").click();
   await page.getByRole("dialog").getByRole("button", { name: "确认", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -591,10 +595,11 @@ test("机会新增查重、字段编辑、版本冲突以及刷新不丢失", as
   await button(page, "更新所选机会").click();
   await expect(heading(page, title)).toBeVisible();
   expect((await snapshot(page)).opportunities).toHaveLength(5);
+  await page.getByRole("tab", { name: "机会资料", exact: true }).click();
   await button(page, "编辑资料").click();
   await field(page, "预计人数").fill("2-3 人");
   const other = await context.newPage();
-  await other.goto(page.url().split("?")[0]);
+  await other.goto(page.url());
   await button(other, "编辑资料").click();
   await field(other, "机会名称").fill("其他页面已确认的新名称");
   await button(other, "保存修改").click();

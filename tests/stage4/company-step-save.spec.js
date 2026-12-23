@@ -1,0 +1,131 @@
+import { test, expect } from "@playwright/test";
+
+const start = "#/companies/new?mode=research&research=preview-jobs";
+async function withoutAdditions(page,label,action) {
+  const next=button(page,action);
+  await expect(next).toBeDisabled();
+  await page.getByRole("checkbox",{name:"本次不添加"+label,exact:true}).click();
+  await next.click();
+}
+const button = (page,name) => page.getByRole("button",{name,exact:true}).first();
+const step = page => page.locator('.s4-step-progress [aria-current="step"]');
+const shot = async (page,name) => {
+  await page.evaluate(()=>document.fonts.ready);
+  await page.waitForTimeout(160);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1)).toBe(true);
+  if (process.env.HB_FLOW_SHOTS) await page.screenshot({animations:"disabled",path:process.env.HB_FLOW_SHOTS + "/"+name+"-"+page.viewportSize().width+".png"});
+};
+
+for (const width of [1559, 820, 390]) test("公司、招聘需求、联系人分步保存，分批补选并恢复进度 "+width,async({page})=>{
+  await page.setViewportSize({width,height:width===390?844:866});
+  const click = name => button(page,name).click();
+  const errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  await page.goto(start);
+  await expect(step(page)).toContainText("公司资料");
+  await expect(page.locator(".cr-bar").getByRole("button")).toHaveCount(1);
+  await expect(page.locator(".s4-step-progress button, .s4-step-progress a")).toHaveCount(0);
+  const peopleEntry=page.getByRole("button",{name:"库内任职人才"});
+  await expect(peopleEntry).toHaveCount(0);
+  await shot(page,"step-company");
+  await click("保存公司并继续");
+  await expect(step(page)).toContainText("招聘需求");
+  await expect(page.locator(".cr-summary")).toContainText("已保存 0 条");
+  await page.getByRole("checkbox",{name:/选择VLA/}).click();
+  await expect(peopleEntry).toHaveCount(0);
+  await shot(page,"step-jobs");
+  await click("保存所选需求");
+  const dialog=page.getByRole("dialog");
+  await expect(dialog).toContainText("1 条需求 · 1 条机会");
+  await expect(dialog).not.toContainText("联系人");
+  await shot(page,"step-confirm");
+  await click("保存并留在本步");
+  await expect(page.locator(".cr-summary")).toContainText("已保存 1 条");
+  await page.reload();
+  await expect(page.getByRole("checkbox",{name:/选择VLA/})).toHaveCount(0);
+  await page.getByRole("checkbox",{name:/选择强化学习/}).click();
+  await click("保存所选需求");
+  await expect(dialog).toContainText("补入：算法与数据研发");
+  await click("保存并继续");
+  await expect(step(page)).toContainText("招聘联系人");
+  await expect(peopleEntry).toHaveCount(0);
+  await shot(page,"step-contacts");
+  await click("稍后继续");
+  await page.reload();
+  await click("继续处理");
+  await expect(step(page)).toContainText("招聘联系人");
+  await page.getByRole("checkbox").first().click();
+  await click("保存联系人并完成");
+  await expect(page).toHaveURL(/tab=recruiting/);
+  await page.getByRole("tab",{name:"任职人才"}).click();
+  await expect(page.getByText("任职人才 · 2",{exact:true})).toBeVisible();
+  await expect(page.getByText("现任",{exact:true})).toHaveCount(1);
+  await expect(page.getByText("曾任",{exact:true})).toHaveCount(1);
+  await shot(page,"company-people");
+  await page.getByRole("tab",{name:"调研与记录"}).click();
+  await expect(page.locator(".cr-history")).toContainText("20 条招聘需求，已采纳 2 条");
+  await expect(page.locator(".cr-history")).toContainText("3 位招聘联系人，已采纳 1 位");
+  expect(errors).toEqual([]);
+});
+
+test("未保存的勾选可以续办，但不会提前创建机会",async({page})=>{
+  await page.goto(start);
+  await button(page,"保存公司并继续").click();
+  const firstJob = page.getByRole("checkbox",{name:/选择VLA/});
+  await firstJob.click();
+  await button(page,"稍后继续").click();
+  await page.reload();
+  await button(page,"继续处理").click();
+  await expect(step(page)).toContainText("招聘需求");
+  await expect(firstJob).toBeChecked();
+  await expect(page.locator(".cr-summary")).toContainText("已保存 0 条");
+  await button(page,"上一步").click();
+  await button(page,"继续编辑").click();
+  await expect(firstJob).toBeChecked();
+  await button(page,"上一步").click();
+  await button(page,"放弃本步并返回").click();
+  await expect(step(page)).toContainText("公司资料");
+  await button(page,"确认资料并继续").click();
+  await expect(firstJob).not.toBeChecked();
+  await withoutAdditions(page,"招聘需求","确认并继续");
+  await withoutAdditions(page,"联系人","确认并完成");
+  await page.getByRole("tab",{name:"调研与记录"}).click();
+  await expect(page.locator(".cr-history")).toContainText("已采纳 0 条");
+});
+
+test("只保存公司不代选任何条目，之后仍可补选",async({page})=>{
+  await page.goto(start);
+  await expect(button(page,"保存公司并继续")).toBeVisible();
+  await expect(button(page,"只保存公司")).toHaveCount(0);
+  await button(page,"保存公司并继续").click();
+  await withoutAdditions(page,"招聘需求","确认并继续");
+  await withoutAdditions(page,"联系人","确认并完成");
+  await expect(page).toHaveURL(/tab=profile/);
+  await page.getByRole("tab",{name:"调研与记录"}).click();
+  await expect(page.locator(".cr-history")).toContainText("已采纳 0 条");
+  await expect(page.locator(".cr-history")).toContainText("已采纳 0 位");
+  await button(page,"查看调研结果").click();
+  await page.getByRole("tab",{name:"招聘需求"}).click();
+  await expect(page.locator(".cr-job-row")).toHaveCount(12);
+});
+
+test("进度条不能跳步，刷新或修改链接不能越过尚未完成的步骤",async({page})=>{
+  await page.goto(start+"&section=contacts");
+  await expect(step(page)).toContainText("公司资料");
+  await page.getByText("招聘需求",{exact:true}).click();
+  await expect(step(page)).toContainText("公司资料");
+  await button(page,"保存公司并继续").click();
+  await expect(step(page)).toContainText("招聘需求");
+  await page.goto(page.url().replace("section=jobs","section=contacts"));
+  await page.reload();
+  await expect(step(page)).toContainText("招聘需求");
+  await expect(button(page,"跳过此步")).toHaveCount(0);
+  await expect(button(page,"确认并继续")).toBeDisabled();
+  const empty=page.getByRole("checkbox",{name:"本次不添加招聘需求"});
+  await empty.click();
+  await page.getByRole("checkbox",{name:/选择VLA/}).click();
+  await expect(button(page,"保存所选需求")).toBeVisible();
+  await expect(empty).toHaveCount(0);
+  await page.getByRole("checkbox",{name:/选择VLA/}).click();
+  await expect(button(page,"确认并继续")).toBeDisabled();
+});

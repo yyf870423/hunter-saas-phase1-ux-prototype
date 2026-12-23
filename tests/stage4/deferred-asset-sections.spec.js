@@ -38,9 +38,10 @@ for (const [name, route, tab] of assetRoutes) test(`${name}隐藏任务与处理
   await expectNoHorizontalOverflow(page); await check();
 });
 
-test("保留机会活动记录与候选人跟进沟通，不扩大隐藏范围", async ({ page }) => {
+test("机会活动记录已隐藏并回落到招聘需求，候选人跟进沟通保留", async ({ page }) => {
   await page.goto("#/opportunities/opportunity-xinglan?tab=history");
-  await expect(page.getByRole("tab", { name: "活动记录", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "活动记录", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /^招聘需求/ })).toHaveAttribute("aria-selected", "true");
   await page.goto("#/candidates/candidate-linhao?tab=timeline");
   await expect(page.getByRole("tab", { name: "跟进与沟通", exact: true })).toHaveAttribute("aria-selected", "true");
 });

@@ -1,9 +1,14 @@
+import { ResearchInbox,ResearchProgress } from "./company-research/ResearchProgress";
+import { PositionCompanyAction, resemblesCompany } from "./company-research/PositionCompanyLink";
+import { displayDateTime } from "./OpportunityComponents";
 import { Fragment, useEffect, useRef, useState } from "react";
 export { OpportunityCreatePage, OpportunityDetailPage } from "./OpportunityPages";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { RelationshipCanvas } from "../stage3/RelationshipCanvas";
-import { Composer } from "../stage2/automation-ui";
+import { CompanyResearch, ResearchHistory } from "./company-research/CompanyResearch";
+import { companyScope, ResearchPeople, RelatedCompanies } from "./company-research/ResearchPeople";
+import { employees, samples } from "./company-research/samples";
 import {
   ActivityTimeline,
   AssetListState,
@@ -18,7 +23,6 @@ import {
   EntityLink,
   EntitySelect,
   FieldGroup,
-  FileDrop,
   FilterBar,
   Pagination,
   FormField,
@@ -71,7 +75,7 @@ import { pendingGroup } from "./pending-updates";
 const companyProfileData = (item) => ({
   ...(item?.id === "company-xinglan" ? companyDetail : {
     website: "", aliases: [], industries: [], location: "", talents: 0,
-    intro: "", financing: "", advantages: "", benefits: "", interview: "", bases: "", requirements: "", note: "",
+    intro: "", valueChain: "", financing: "", advantages: "", benefits: "", interview: "", bases: "", requirements: "", note: "",
   }), ...item,
 });
 
@@ -135,11 +139,13 @@ function CompactRelationTable({ type, rows, onOpen }) {
 
 const companyCopySections = [
   ["intro", "公司简介"],
+  ["valueChain", "产业链定位"],
   ["financing", "融资、上市与市值"],
   ["advantages", "公司优势与人才吸引点"],
   ["benefits", "一般薪资与福利"],
   ["interview", "一般面试流程"],
   ["bases", "Base 地点与业务"],
+  ["assessment", "付费潜力与合作风险"],
   ["requirements", "其他招聘要求"],
   ["note", "用户备注"],
 ];
@@ -302,6 +308,29 @@ function buildCompanyAiRecord(state = "complete") {
   };
 }
 
+function CompanyAssessmentContent({ data }) {
+  const assessment = companyAssessment(data);
+  return (
+    <div className="s4-company-assessment" id="assessment">
+      {[["付费潜力", assessment.payment], ["合作风险", assessment.risk]].map(([label, item]) => (
+        <div key={label}>
+          <span>
+            <b>{label}</b>
+            <StatusBadge tone={assessmentTone[item.level]}>{item.level}</StatusBadge>
+          </span>
+          <p>{item.basis}</p>
+          <small>
+            {item.source ? `来源：${item.source} · ` : ""}更新于 {item.updatedAt}
+          </small>
+        </div>
+      ))}
+      <p className="s4-company-assessment-note">
+        结论只分三档，不打分。来自公司调研和客户开发任务的研判，确认后才写入；公开查不到、只有你知道的（如已有独家猎头、账期）标“待确认”，可以手改或在对话里补。
+      </p>
+    </div>
+  );
+}
+
 function CompanyProfile({
   data,
   onEditSection,
@@ -351,32 +380,7 @@ function CompanyProfile({
           ]}
         />
       </FieldGroup>
-      <FieldGroup
-        title="付费潜力与合作风险"
-        action={
-          <Button size="sm" icon="edit" onClick={() => onEditSection("assessment")}>
-            编辑
-          </Button>
-        }
-      >
-        <div className="s4-company-assessment" id="assessment">
-          {[["付费潜力", companyAssessment(data).payment], ["合作风险", companyAssessment(data).risk]].map(([label, item]) => (
-            <div key={label}>
-              <span>
-                <b>{label}</b>
-                <StatusBadge tone={assessmentTone[item.level]}>{item.level}</StatusBadge>
-              </span>
-              <p>{item.basis}</p>
-              <small>
-                {item.source ? `来源：${item.source} · ` : ""}更新于 {item.updatedAt}
-              </small>
-            </div>
-          ))}
-          <p className="s4-company-assessment-note">
-            结论只分三档，不打分。来自公司调研和客户开发任务的研判，确认后才写入；公开查不到、只有你知道的（如已有独家猎头、账期）标“待确认”，可以手改或在对话里补。
-          </p>
-        </div>
-      </FieldGroup>
+
       {companyCopySections.map(([key, title]) => (
         <FieldGroup
           key={key}
@@ -387,24 +391,33 @@ function CompanyProfile({
             </Button>
           }
         >
-          <div className="s4-rich-company-copy">
-            {(data[key] || "—").split("\n").map((line, index) => (
-              <p key={`${key}-${index}`}>{line}</p>
-            ))}
-          </div>
+          {key === "assessment" ? (
+            <CompanyAssessmentContent data={data} />
+          ) : (
+            <div className="s4-rich-company-copy">
+              {(data[key] || "—").split("\n").map((line, index) => (
+                <p key={`${key}-${index}`}>{line}</p>
+              ))}
+            </div>
+          )}
         </FieldGroup>
       ))}
     </div>
   );
 }
 
-function CompanyRecruiting({ company }) {
+function CompanyRecruiting({ company, scope }) {
+  const inScope = row=>scope.some(c=>c.id===row.companyId);
+  const prefix = row=>scope.length>1||row.companyId!==company.id?scope.find(c=>c.id===row.companyId)?.name+" · ":"";
   const navigate = useNavigate();
+  const [companyParams]=useSearchParams();
   const state = useOpportunityState();
   const context = useCompanyContacts();
-  const companyOpportunities = state.opportunities.filter((item) => !item.deletedAt && item.companyId === company.id)
+  const companyOpportunities = state.opportunities.filter((item) => !item.deletedAt && inScope(item))
     .map((item) => summarizeOpportunity(item, state, context));
-  const companyPositions = state.positions.filter((item) => !item.deletedAt && item.companyId === company.id).map(summarizePosition);
+  const companyPositions = state.positions.filter((item) => !item.deletedAt && inScope(item)).map(summarizePosition);
+  const suggestions = scope.length === 1 ?
+    state.positions.filter(p => !p.deletedAt && resemblesCompany(p, scope[0])).length : 0;
   const progressingCandidates = companyPositions.reduce(
     (total, position) => total + position.progress,
     0,
@@ -415,7 +428,7 @@ function CompanyRecruiting({ company }) {
   );
   return (
     <div className="s4-detail-stack">
-      <div className="s4-metric-grid">
+      <div className="s4-metric-grid cr-overview-counts">
         {[
           [
             "招聘机会",
@@ -437,7 +450,7 @@ function CompanyRecruiting({ company }) {
           </article>
         ))}
       </div>
-      <FieldGroup title="招聘机会" action={<Button icon="plus" size="sm" onClick={() => navigate("/opportunities/new?companyId=" + company.id)}>新建招聘机会</Button>}>
+      <FieldGroup title="招聘机会" action={<Button icon="plus" size="sm" onClick={() => navigate("/opportunities/new?companyId=" + (scope.length===1?scope[0].id:company.id))}>新建招聘机会</Button>}>
         {!companyOpportunities.length ? <StateBanner title="暂无招聘机会" /> : null}
         <div className="s4-entity-grid">
           {companyOpportunities.map((item) => (
@@ -445,27 +458,25 @@ function CompanyRecruiting({ company }) {
               key={item.id}
               icon="target"
               title={item.title}
-              meta={`${item.status} · ${item.positions} 个岗位`}
-              onClick={() => navigate(`/opportunities/${item.id}`)}
+              meta={`${prefix(item)}${item.status} · ${item.directions} 条需求 · ${item.positions} 个岗位`}
+              onClick={() => navigate(`/opportunities/${item.id}`,{state:{fromCompany:"/companies/"+company.id+"?"+companyParams.toString()}})}
             />
           ))}
         </div>
       </FieldGroup>
-      <FieldGroup
-        title="关联岗位"
-        description="岗位公司关系是唯一事实来源；此处不单独编辑。"
-      >
-        <CompactRelationTable
+      <FieldGroup title="关联岗位" description={suggestions ? suggestions + " 个岗位的公司名相近，尚未关联" : ""}
+        action={<PositionCompanyAction scope={scope}/>}>
+        {companyPositions.length?<CompactRelationTable
           type="positions"
-          rows={companyPositions}
-          onOpen={(item) => navigate(`/positions/${item.id}`)}
-        />
+          rows={companyPositions.map(row=>({...row,location:prefix(row)+(row.location||""),updatedAt:displayDateTime(row.updatedAt)}))}
+          onOpen={(item) => navigate(`/positions/${item.id}`, { state: { fromCompany: "/companies/"+company.id+"?"+companyParams.toString() } })}
+        />:<StateBanner title="暂无关联岗位"/>}
       </FieldGroup>
     </div>
   );
 }
 
-function CompanyContacts({ company }) {
+function CompanyContacts({ company, scope }) {
   const navigate = useNavigate();
   const { contacts: records } = useCompanyContacts();
   const [query, setQuery] = useState("");
@@ -474,7 +485,7 @@ function CompanyContacts({ company }) {
   const state = params.get("state") || "normal";
   const rows = records.filter(
     (item) =>
-      item.companyId === company.id &&
+      scope.some(c=>c.id===item.companyId) &&
       !item.deletedAt &&
       `${item.name} ${item.role} ${item.phone} ${item.email}`
         .toLowerCase()
@@ -532,25 +543,6 @@ function CompanyContacts({ company }) {
             />
           ) : null}
         </AssetListState>
-      </FieldGroup>
-    </div>
-  );
-}
-
-function CompanyTalents({ company }) {
-  const navigate = useNavigate();
-  return (
-    <div className="s4-detail-stack">
-      <StateBanner
-        title="任职人才来自候选人工作经历"
-        description="这里是反向视图；纠错时会修改对应候选人的具体工作经历，不创建公司侧手动关联。"
-      />
-      <FieldGroup title="当前与历史任职人才">
-        <CompactRelationTable
-          type="candidates"
-          rows={candidates.filter((item) => item.company === company.name)}
-          onOpen={(item) => navigate(`/candidates/${item.id}`)}
-        />
       </FieldGroup>
     </div>
   );
@@ -814,6 +806,7 @@ function CompanyHistory({ processingRecords, onOpenProcessing }) {
         />
       </FieldGroup>
       <FieldGroup
+        className="cr-process-history"
         title="AI 处理记录"
         description="当前公司的调研、资料整理和核验记录，不创建独立任务。"
       >
@@ -896,9 +889,7 @@ function CompanySectionEditor({ section, data, close, onSave }) {
   const sectionTitle =
     section === "basic"
       ? "公司基本资料"
-      : section === "assessment"
-        ? "付费潜力与合作风险"
-        : companyCopySections.find(([key]) => key === section)?.[1] || "公司资料";
+      : companyCopySections.find(([key]) => key === section)?.[1] || "公司资料";
 
   useEffect(() => {
     setName(data.name);
@@ -1012,7 +1003,7 @@ function CompanySectionEditor({ section, data, close, onSave }) {
           ))}
         </div>
       ) : (
-        <FormField label={sectionTitle} required={section !== "note"}>
+        <FormField label={sectionTitle} required={section !== "note" && section !== "valueChain"}>
           <TextArea value={copy} onChange={setCopy} rows={9} />
         </FormField>
       )}
@@ -1023,13 +1014,15 @@ function CompanySectionEditor({ section, data, close, onSave }) {
 
 export function CompanyDetailPage() {
   const { companyId } = useParams();
+  const { state: origin } = useLocation();
+  const fromList = origin?.fromList;
   // Data changes found by tasks wait in the company's own review (design review topic 14).
   const pendingCompany = pendingGroup(companyId);
   const navigate = useNavigate();
   const notify = useToast();
   const [params, setParams] = useSearchParams();
   const requestedTab = params.get("tab");
-  const tab = isAssetDetailTabVisible(requestedTab) ? requestedTab || "profile" : "profile";
+  const tab = requestedTab && requestedTab !== "overview" && isAssetDetailTabVisible(requestedTab,true) ? requestedTab : "profile";
   const isDraft = params.get("state") === "draft";
   const aiState = params.get("ai") || "idle";
   const aiPanel = params.get("panel") || "";
@@ -1054,7 +1047,7 @@ export function CompanyDetailPage() {
         next.delete(key);
       else next.set(key, value);
     });
-    setParams(next);
+    setParams(next, { state: origin });
   };
   const setAiState = (nextState) =>
     updateQuery({
@@ -1099,22 +1092,38 @@ export function CompanyDetailPage() {
   }, [aiState]);
   if (!item)
     return <NotFoundState label="公司" onBack={() => navigate("/companies")} />;
-  const detail = companyProfileData(item);
+  const research=params.get("research");
+  const openReport=r=>updateQuery({research:r.id,focus:null,view:"history",section:null,job:null});
+  const closeResearch=()=>updateQuery({research:null,focus:null,section:null,view:null,job:null});
+  if (research==="new") return <CompanyResearch company={companyProfileData(item)} close={closeResearch}/>;
+  if (research) return <ResearchProgress id={research} company={companyProfileData(item)} close={closeResearch}/>;
+  const {units,parents}=companyScope(item,{companies:companyRecords,deletedCompanies});
+  const group=item.name===samples.group.name || units.length>0;
+  const relationReport=item.researchHistory?.find(r=>r.relations.length);
+  const suggested=relationReport?.relations.filter(r=>!units.some(c=>c.id===r.id||c.name===r.name))||[];
+  const selected=units.find(c=>c.id===params.get("scope"));
+  const expanded=params.get("scope")==="related" && units.length>0;
+  const scope=expanded?[item,...units]:selected?[selected]:[item];
+  const rangeName=expanded?"合计 ":selected?selected.name+" ":units.length?"本公司 ":"";
+  const opportunityCount=lifecycle.opportunities.filter(o=>!o.deletedAt&&scope.some(c=>c.id===o.companyId)).length;
+  const companyNames=scope.flatMap(c=>[c.name,...(c.aliases || [])]);
   const detailTabs = [
+
     { value: "profile", label: "公司资料" },
     { value: "recruiting", label: "招聘业务" },
     {
       value: "contacts",
       label: "联系人",
       count: companyContactRecords.filter(
-        (contact) => contact.companyId === companyId && !contact.deletedAt,
+        (contact) => scope.some(c=>c.id===contact.companyId) && !contact.deletedAt,
       ).length,
     },
-    { value: "talents", label: "任职人才", count: detail.talents },
-    { value: "mappings", label: "公司关系" },
+    { value: "talents", label: "任职人才", count: employees(candidates,companyNames).length },
+    ...(group||parents.length||relationReport?[{value:"units",label:"关联企业",count:units.length+parents.length}]:[]),
+    { value: "mappings", label: "人才流动与关系" },
     { value: "work", label: "关联任务" },
-    { value: "history", label: "处理与记录" },
-  ].filter(entry => isAssetDetailTabVisible(entry.value));
+    { value: "history", label: "调研与记录" },
+  ].filter(entry => isAssetDetailTabVisible(entry.value,true));
   const aiRecord = buildCompanyAiRecord(
     ["running", "review", "failed"].includes(aiState) ? aiState : "complete",
   );
@@ -1138,11 +1147,13 @@ export function CompanyDetailPage() {
                 { label: "尚未写入", tone: "neutral" },
               ]
             : [
+                ...(group?[{label:"集团企业",tone:"info"}]:parents.length?[{label:"所属集团："+parents[0].name,tone:"info"}]:[]),
                 { label: "资料已确认", tone: "success" },
-                { label: lifecycle.opportunities.filter((opportunity) => !opportunity.deletedAt && opportunity.companyId === companyId).length + " 个招聘机会", tone: "info" },
+                { label: rangeName + opportunityCount + " 个招聘机会", tone: "info" },
               ]
         }
-        onBack={() => navigate("/companies")}
+        backLabel={fromList?.startsWith("/opportunities") ? "返回招聘机会列表" : fromList?.startsWith("/positions") ? "返回岗位列表" : "返回列表"}
+        onBack={() => navigate(fromList || "/companies")}
         onDelete={isDraft ? undefined : () => setDeleteOpen(true)}
       >
         {isDraft ? (
@@ -1156,11 +1167,11 @@ export function CompanyDetailPage() {
           >
             确认创建公司
           </Button>
-        ) : tab === "profile" && companyId === "company-xinglan" ? (
-          <Button icon="sparkles" onClick={() => setAiState("setup")}>
+        ) : (
+          <Button icon="sparkles" onClick={() => updateQuery({research:"new"})}>
             更新调研
           </Button>
-        ) : null}
+        )}
       </DetailHeader>
       {isDraft ? (
         <StateBanner
@@ -1232,6 +1243,10 @@ export function CompanyDetailPage() {
           }
         />
       ) : null}
+      {tab === "profile" && !isDraft && aiState==="idle" && <>
+        <ResearchInbox companyId={companyId}/>
+        {parents.map(c=><div className="cr-line cr-scope" key={c.id}>所属集团：{c.name}<Button size="sm" onClick={()=>navigate("/companies/"+c.id)}>查看集团</Button></div>)}
+      </>}
       {tab === "profile" && !(aiState === "review" && aiPanel === "review") ? (
         <CompanyProfile
           data={profileData}
@@ -1250,16 +1265,36 @@ export function CompanyDetailPage() {
           onRetryAi={startAiProcessing}
         />
       ) : null}
-      {tab === "recruiting" ? <CompanyRecruiting company={item} /> : null}
+
+      {tab==="units" && <><RelatedCompanies company={item}/>
+        {!!suggested.length&&<FieldGroup className="cr-suggested" title="调研发现 · 待确认" action={<Button onClick={()=>openReport(relationReport)}>查看原调研</Button>}>
+          {suggested.map(r=><div className="cr-row" key={r.name}>
+            <div className="cr-copy"><strong>{r.name}</strong><small>{r.kind} · 尚未计入集团数据</small></div>
+            <Button size="sm" onClick={()=>updateQuery({research:relationReport.id,section:"units",view:"history",job:null})}>核对关联</Button>
+          </div>)}</FieldGroup>}
+      </>}
+      {tab==="recruiting" && group && <div className="cr-line cr-group-info">
+        <strong>集团企业</strong>
+        <small>{units.length} 家已关联 · {suggested.length} 家待确认</small>
+        <Button size="sm" onClick={()=>updateQuery({tab:"units"})}>查看关联企业</Button>
+      </div>}
+      {units.length>0 && ["recruiting","contacts","talents"].includes(tab) &&
+        <div className="cr-line cr-scope"><strong>统计范围</strong><EntitySelect label="公司范围"
+          options={[{value:"self",label:"仅本公司"},{value:"related",label:"包含关联企业"},...units.map(c=>({value:c.id,label:c.name}))]}
+          value={expanded?"related":selected?.id||"self"} onChange={v=>updateQuery({scope:v==="self"?null:v})}/>
+          <small>{expanded?"合计：":""}{scope.map(c=>c.name).join("、")}</small></div>}
+      {tab==="recruiting" && <CompanyRecruiting company={item} scope={scope} />}
       {tab === "contacts" ? (
-        <CompanyContacts key={companyId} company={item} />
+        <CompanyContacts key={companyId+scope.map(c=>c.id).join()} company={item} scope={scope} />
       ) : null}
-      {tab === "talents" ? <CompanyTalents company={item} /> : null}
+      {tab === "talents" ? <ResearchPeople names={companyNames}/> : null}
       {tab === "mappings" ? companyId === "company-xinglan" ? <CompanyMappings /> : <StateBanner title="暂无公司关系" /> : null}
       {tab === "work" ? (
         <AssetRelatedTasks assetType="company" assetId={companyId} />
       ) : null}
-      {tab === "history" ? companyId !== "company-xinglan" ? <FieldGroup title="处理与记录"><StateBanner title="暂无 AI 处理记录" /><ActivityTimeline items={[[item.updatedAt, "公司资料", "用户创建或更新公司资料", "用户"]]} /></FieldGroup> : (
+      {tab==="history" && <ResearchInbox companyId={companyId} runningOnly/>}
+      {tab === "history" && <ResearchHistory company={item} open={openReport}/>}
+      {tab === "history" ? companyId !== "company-xinglan" ? <FieldGroup title="处理与记录">{!item.researchHistory?.length && <StateBanner title="暂无 AI 处理记录" />}<ActivityTimeline items={[[item.updatedAt, "公司资料", "用户创建或更新公司资料", "用户"]]} /></FieldGroup> : (
         <CompanyHistory
           processingRecords={processingRecords}
           onOpenProcessing={(record) =>
@@ -2320,19 +2355,23 @@ export function ContactCreatePage() {
 }
 
 export function CompanyCreatePage() {
+  const [params] = useSearchParams();
+  const navigate=useNavigate();
+  if(params.has("research"))return <ResearchProgress id={params.get("research")} close={(report)=>navigate("/companies/new?mode=research&"+new URLSearchParams({name:report?.name||"",focus:report?.focus||""}))}/>;
+  return <CompanyCreation key={params.toString()} params={params} />;
+}
+
+function CompanyCreation({ params }) {
   const navigate = useNavigate();
   const notify = useToast();
-  const [mode, setMode] = useState("manual");
-  const [files, setFiles] = useState([]);
-  const [params] = useSearchParams();
+  const [mode, setMode] = useState(params.get("mode")==="research"?"research":"manual");
+  const [draft, setDraft] = useState(samples[params.get("sample")] || {name:params.get("name")||""});
   const [name, setName] = useState(params.get("name") || "");
   const [intro, setIntro] = useState("");
   const [industries, setIndustries] = useState([]);
-  const [copyFields, setCopyFields] = useState({ financing: "", advantages: "", benefits: "", interview: "", bases: "", requirements: "", note: "" });
+  const [copyFields, setCopyFields] = useState({ valueChain: "", financing: "", advantages: "", benefits: "", interview: "", bases: "", requirements: "", note: "" });
   const [error, setError] = useState("");
-  const [agentPrompt, setAgentPrompt] = useState("");
-  const [agentAuthMode, setAgentAuthMode] = useState("confirm");
-  const [agentAttachments, setAgentAttachments] = useState([]);
+
   const create = () => {
     if (!name.trim()) {
       notify("请输入公司名称", "error");
@@ -2349,15 +2388,13 @@ export function CompanyCreatePage() {
       <AssetPageHeader
         eyebrow="公司"
         title="新建公司"
-        description="支持手动填写、文件解析和公开网络调研，写入前都需要确认。"
         actions={<Button onClick={() => navigate("/companies")}>取消</Button>}
       />
       <div className="s4-create-layout">
         <aside className="s4-create-modes">
           {[
             ["manual", "edit", "手动新建", "填写公司资料"],
-            ["file", "upload", "文件解析", "PDF 或 DOCX"],
-            ["agent", "sparkles", "公司调研", "只输入公司名"],
+            ["research", "sparkles", "AI 调研", "从公开资料整理"],
           ].map(([id, icon, label, meta]) => (
             <button
               type="button"
@@ -2373,7 +2410,7 @@ export function CompanyCreatePage() {
             </button>
           ))}
         </aside>
-        <section className="s4-create-workspace">
+        <section className="s4-create-workspace cr-entry">
           {mode === "manual" ? (
             <>
               <header>
@@ -2396,6 +2433,9 @@ export function CompanyCreatePage() {
                 </FormField>
                 <FormField label="公司简介" span={2}>
                   <TextArea value={intro} onChange={setIntro} rows={4} />
+                </FormField>
+                <FormField label="产业链定位" span={2}>
+                  <TextArea value={copyFields.valueChain} onChange={(valueChain) => setCopyFields({ ...copyFields, valueChain })} rows={3} />
                 </FormField>
                 <FormField label="融资、上市与市值" span={2}>
                   <TextArea value={copyFields.financing} onChange={(financing) => setCopyFields({ ...copyFields, financing })} rows={3} />
@@ -2426,65 +2466,8 @@ export function CompanyCreatePage() {
                 </Button>
               </footer>
             </>
-          ) : mode === "file" ? (
-            <>
-              <header>
-                <h2>从文件解析公司资料</h2>
-                <p>解析后进入可编辑草稿，确认前不会写入公司资产。</p>
-              </header>
-              <FileDrop
-                files={files}
-                onFiles={setFiles}
-                accept="PDF、DOCX"
-                multiple={false}
-              />
-              <footer>
-                <Button
-                  tone="primary"
-                  disabled={!files.length}
-                  onClick={() => {
-                    notify("文件已上传并进入解析", "info");
-                    navigate("/companies/company-xinglan?state=draft");
-                  }}
-                >
-                  开始解析
-                </Button>
-              </footer>
-            </>
           ) : (
-            <div className="s4-agent-create-entry">
-              <i>
-                <Icon name="sparkles" />
-              </i>
-              <h2>调研并创建公司</h2>
-              <p>
-                输入公司名称和必要背景，Hunter
-                将使用公开网络资料形成完整公司草稿。
-              </p>
-              <div className="s4-agent-composer-shell">
-                <Composer
-                  value={agentPrompt}
-                  onChange={setAgentPrompt}
-                  onSend={(text, attachedFiles) => {
-                    const fileNames = attachedFiles
-                      .map((file) => file.name)
-                      .join("、");
-                    const prompt =
-                      text || `根据附件 ${fileNames} 调研并创建公司资料`;
-                    navigate(`/new?prompt=${encodeURIComponent(prompt)}`);
-                  }}
-                  authMode={agentAuthMode}
-                  onAuthChange={setAgentAuthMode}
-                  attachments={agentAttachments}
-                  onAttachmentsChange={setAgentAttachments}
-                  placeholder="例如：调研星澜机器人，重点了解业务、融资、核心团队、岗位吸引力和招聘流程"
-                />
-              </div>
-              <small className="s4-agent-create-hint">
-                可直接粘贴链接，或添加文件与截图；Hunter
-                会先形成草稿，再由你确认写入。
-              </small>
-            </div>
+            <CompanyResearch draft={draft} setDraft={setDraft}/>
           )}
         </section>
       </div>

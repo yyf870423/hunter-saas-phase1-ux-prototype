@@ -5,6 +5,7 @@ export const dedupScenarios = [
   "正常处理",
   "无新增疑似",
   "扫描中断",
+  "核对额度用完",
   "保存冲突",
   "回执待确认",
   "无查看权限",
@@ -356,30 +357,37 @@ export function readDedupDemo(storage) {
   return newDedupDemo();
 }
 
-export function startDedupScan(state, now = Date.now()) {
+// single：从候选人详情发起的单人检查，与全部扫描的进度分开保存。
+const scanKey = (single) => (single ? "single" : "scan");
+export const inSingleScan = (group, name) => group.title.includes(name);
+
+export function startDedupScan(state, now = Date.now(), single = null) {
   return {
     ...state,
-    scan: {
+    [scanKey(single)]: {
+      ...(single || {}),
       status: "running",
       checked: 0,
       total: state.total,
       startedAt: now,
       empty: state.scenario === "无新增疑似",
-      interrupt: state.scenario === "扫描中断",
+      interrupt: ["扫描中断", "核对额度用完"].includes(state.scenario),
+      budget: state.scenario === "核对额度用完",
     },
   };
 }
 
-export function advanceDedupScan(state, now = Date.now()) {
-  if (state.scan.status !== "running") return state;
-  const total = state.scan.total;
+export function advanceDedupScan(state, now = Date.now(), single = null) {
+  const scan = state[scanKey(single)];
+  if (scan?.status !== "running") return state;
+  const total = scan.total;
   const checked = Math.min(
     total,
-    Math.floor((now - state.scan.startedAt) / scanStepMs),
+    Math.floor((now - scan.startedAt) / scanStepMs),
   );
-  const interrupted = state.scan.interrupt && checked >= 8;
+  const interrupted = scan.interrupt && checked >= 8;
   const actual = interrupted ? 8 : checked;
-  const available = state.scan.empty
+  const available = scan.empty
     ? []
     : groupSeeds.slice(
         0,
@@ -390,7 +398,7 @@ export function advanceDedupScan(state, now = Date.now()) {
             : actual >= 5
               ? 1
               : 0,
-      );
+      ).filter((seed) => !single || inSingleScan(seed, single.name));
   const groups = [...state.groups];
   available.forEach((seed) => {
     if (!groups.some((group) => group.id === seed.id))
@@ -399,8 +407,8 @@ export function advanceDedupScan(state, now = Date.now()) {
   return {
     ...state,
     groups,
-    scan: {
-      ...state.scan,
+    [scanKey(single)]: {
+      ...scan,
       checked: actual,
       status: interrupted
         ? "interrupted"
@@ -411,14 +419,16 @@ export function advanceDedupScan(state, now = Date.now()) {
   };
 }
 
-export function resumeDedupScan(state, now = Date.now()) {
+export function resumeDedupScan(state, now = Date.now(), single = null) {
+  const scan = state[scanKey(single)];
   return {
     ...state,
-    scan: {
-      ...state.scan,
+    [scanKey(single)]: {
+      ...scan,
       status: "running",
       interrupt: false,
-      startedAt: now - state.scan.checked * scanStepMs,
+      budget: false,
+      startedAt: now - scan.checked * scanStepMs,
     },
   };
 }

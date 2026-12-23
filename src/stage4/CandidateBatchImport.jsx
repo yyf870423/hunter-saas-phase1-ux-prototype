@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Button, FileDrop, Modal, PostWriteMatchingNotice, PostWriteMatchingOptions, StateBanner, StatusBadge } from "./asset-ui";
+import { Button, FileDrop, Modal, PostWriteMatchingNotice, PostWriteMatchingOptions, SourceList, StateBanner } from "./asset-ui";
 import { candidateBatchFileErrors, candidateBatchFileLimit } from "./candidate-batch-import";
 import { CandidateImportExampleLink } from "./CandidateImportExampleLink";
 import { BatchMatchingSummary } from "./AutoMatching";
 import { importedPeople } from "./auto-matching-demo";
-import { advanceImportSample, createUploadedImportSample, importCounts } from "./import-task-details";
+import { abandonedBatchTask, advanceImportSample, createUploadedImportSample, importCounts } from "./import-task-details";
 import { addImportTask, useImportTasks } from "./import-task-store";
 import "./candidate-batch-import.css";
 import { ResumeBatchWorkflow } from "./ResumeBatchWorkflow";
 import { usePostWriteMatching } from "./usePostWriteMatching";
-import { createResumeBatch, readResumeBatch, resumeBatchExamples, saveResumeBatch } from "./resume-batch-demo";
+import { clearResumeBatch, createResumeBatch, readResumeBatch, resumeBatchExamples, saveResumeBatch } from "./resume-batch-demo";
 
 export function CandidateBatchImport() {
   const navigate = useNavigate();
@@ -26,6 +26,7 @@ export function CandidateBatchImport() {
   const updateCreated = change => setTasks(current => current.map(task => task.id === createdId ? change(task) : task));
   const [resumeBatch, setResumeBatch] = useState(readResumeBatch);
   const [showResumeIntake, setShowResumeIntake] = useState(false);
+  const [interrupted, setInterrupted] = useState(false);
   const timer = useRef(null);
   const submitting = useRef(false);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -44,7 +45,7 @@ export function CandidateBatchImport() {
     if (submitting.current) return;
     if (files.every(file => /\.(pdf|docx)$/i.test(file.name))) {
       submitting.current = true;
-      const added = createResumeBatch(files);
+      const added = createResumeBatch(files, interrupted);
       const next = resumeBatch ? { ...resumeBatch, items: [...resumeBatch.items, ...added.items] } : added;
       next.matching = matching.value;
       saveResumeBatch(next);
@@ -68,7 +69,12 @@ export function CandidateBatchImport() {
     }, 450);
   };
 
-  if (resumeBatch && !showResumeIntake) return <ResumeBatchWorkflow key={resumeBatch.id} initialBatch={resumeBatch} onBatchChange={setResumeBatch} onContinue={() => { setShowResumeIntake(true); setFiles([]); submitting.current = false; }} />;
+  const chooseFiles = next => { setFiles(next); setInterrupted(false); };
+  const chooseExamples = cut => { chooseFiles(resumeBatchExamples.map(name => new File(["fictional prototype fixture"], name, { type: name.endsWith(".pdf") ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }))); setInterrupted(cut); };
+  const reselect = () => { setShowResumeIntake(true); setFiles([]); submitting.current = false; };
+  const abandon = batch => { addImportTask(abandonedBatchTask(batch)); clearResumeBatch(); setResumeBatch(null); reselect(); };
+
+  if (resumeBatch && !showResumeIntake) return <ResumeBatchWorkflow key={resumeBatch.id} initialBatch={resumeBatch} onBatchChange={setResumeBatch} onContinue={reselect} onAbandon={abandon} />;
 
   return <>
     <header><h2>批量导入候选人</h2><p>导入多份简历、简历压缩包或候选人表格，统一查看每一项的处理结果。</p></header>
@@ -85,22 +91,20 @@ export function CandidateBatchImport() {
     </div> : <>
       <div className="s4-import-step s4-candidate-batch-import">
         {resumeBatch ? <StateBanner title="已保留前面的导入结果" action={<Button icon="arrowLeft" onClick={() => setShowResumeIntake(false)}>返回导入结果</Button>} /> : null}
-        <FileDrop files={files} onFiles={setFiles} accept="PDF、DOCX、ZIP、XLSX" maxFiles={candidateBatchFileLimit} sizeLabel="20 MB" error={errors.join("\n")} />
-        <div className="s4-candidate-batch-example"><p className="s4-import-prototype-note">【原型说明，正式实现不展示】可使用四份虚构演示文件查看新增、疑似重复、不同人及单文件失败的完整流程。</p><Button icon="file" onClick={() => setFiles(resumeBatchExamples.map(name => new File(["fictional prototype fixture"], name, { type: name.endsWith(".pdf") ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document" })))}>使用演示文件</Button></div>
+        <FileDrop files={files} onFiles={chooseFiles} accept="PDF、DOCX、ZIP、XLSX" maxFiles={candidateBatchFileLimit} sizeLabel="20 MB" error={errors.join("\n")} />
+        <div className="s4-candidate-batch-example"><p className="s4-import-prototype-note">【原型说明，正式实现不展示】可使用四份虚构演示文件查看新增、疑似重复、不同人及单文件失败的完整流程。</p><Button icon="file" onClick={() => chooseExamples(false)}>使用演示文件</Button><Button icon="file" onClick={() => chooseExamples(true)}>演示上传中断</Button></div>
         <PostWriteMatchingOptions {...matching.optionProps} />
         <CandidateImportExampleLink />
       </div>
       <footer><Button tone="primary" disabled={!files.length || errors.length > 0} onClick={inspect}>校验并继续</Button></footer>
     </>}
-    <Modal open={confirmOpen} close={() => setConfirmOpen(false)} closeDisabled={busy} size="xl" title="确认导入任务" description="确认文件和导入设置；开始后可在任务详情查看处理结果" footer={<>
+    <Modal open={confirmOpen} close={() => setConfirmOpen(false)} closeDisabled={busy} size="xl" title="确认导入" description="是否导入以下文件？" footer={<>
       <Button disabled={busy} onClick={() => setConfirmOpen(false)}>返回</Button>
       <Button tone="primary" loading={busy} onClick={finish}>确认导入</Button>
     </>}>
       <div className="s4-import-summary s4-candidate-batch-import">
-        <dl>{[["待处理文件", files.length], ["已处理", 0], ["成功", 0], ["失败", 0]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-        <StateBanner title="确认后开始导入" description="当前只检查文件类型、数量和大小。正文、表格行与压缩包内容在处理后解析，不提前计入成功；疑似重复或身份不明确的条目需审核后写入。" />
         {matching.enabled ? <PostWriteMatchingNotice entityType="candidate" matching={matching.value} /> : null}
-        <div className="s4-import-result-list">{files.map((file, index) => <article key={`${file.name}-${index}`}><StatusBadge tone="neutral">待处理</StatusBadge><span><b>{file.name}</b><small>候选人 · 确认后进入解析、查重与写入审核</small></span></article>)}</div>
+        <SourceList items={files.map((file, index) => ({ id: String(index), icon: "file", title: file.name }))} />
       </div>
     </Modal>
   </>;

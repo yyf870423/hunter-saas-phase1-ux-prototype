@@ -17,35 +17,20 @@ test("岗位资料显示招聘难度和有顺序的找人建议", async ({ page 
   await page.goto("#/positions/position-vla?tab=profile&profile=analysis");
 
   await expect(
-    page.getByRole("heading", { name: "招聘难度与找人建议" }),
+    page.getByRole("heading", { name: /^招聘难度与找人建议/ }),
   ).toBeVisible();
-  await expect(page.getByText("高难度", { exact: true })).toBeVisible();
-  await expect(page.getByText("8.4 / 10")).toBeVisible();
-  await expect(page.getByText("先匹配 Hunter 已有候选人")).toBeVisible();
-  await expect(page.getByText("由猎头在招聘网站定向筛选")).toBeVisible();
-  await expect(page.getByText("摸排目标公司与关键人才")).toBeVisible();
-  await expect(page.getByRole("button", { name: "编辑建议" })).toHaveCount(0);
-  await expect(
-    page.getByRole("heading", { name: "建议挖猎的公司" }),
-  ).toBeVisible();
-  await expect(page.getByText("灵跃科技", { exact: true })).toBeVisible();
-  await expect(page.getByText("矩阵动力", { exact: true })).toBeVisible();
-  await expect(page.getByText("股权解禁", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "经历核实顺序" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "重新分析", exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.screenshot({
     path: `${output}/position-recruitment-strategy-desktop.png`,
     fullPage: true,
   });
 
-  await page.getByRole("button", { name: "重新分析" }).first().click();
-  const setup = page.getByRole("dialog", { name: "AI 解析当前岗位" });
-  await expect(setup).toContainText("招聘难度、找人步骤、建议挖猎公司");
+  await page.getByRole("button", { name: "重新分析", exact: true }).click();
+  const setup = page.getByRole("dialog", { name: "分析招聘需求" });
+  await expect(setup).toContainText("仅更新招聘分析，不修改岗位 JD 和招聘要求");
   await setup.getByRole("button", { name: "取消" }).click();
-  await page.getByText("灵跃科技", { exact: true }).click();
-  const evidence = page.getByRole("dialog", { name: "建议挖猎依据" });
-  await expect(evidence).toContainText("机器人算法中台");
-  await expect(evidence).toContainText("公司组织架构更新");
-  await evidence.getByRole("button", { name: "关闭" }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await expectNoHorizontalOverflow(page);
   await page.screenshot({
@@ -173,7 +158,7 @@ test("联系人联系路径提供可直接验收的运行中和失败恢复状�
 test("招聘机会先进入联系人详情，联系路径在联系人资产处理", async ({ page }) => {
   const assertNoConsoleErrors = trackConsoleErrors(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("#/opportunities/opportunity-xinglan");
+  await page.goto("#/opportunities/opportunity-xinglan?tab=contacts");
 
   await expect(page.getByRole("heading", { name: "相关联系人" })).toBeVisible();
   await expect(page.getByText("陈雨 · 招聘负责人")).toBeVisible();

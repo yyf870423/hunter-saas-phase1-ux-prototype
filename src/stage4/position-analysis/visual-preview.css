@@ -1,0 +1,19 @@
+/* 传感器岗样例页独有的补充，其余沿用 recruiting-focus.css。 */
+.pv-preview .s4-detail-header {
+  margin-bottom: 18px;
+}
+.pv-preview .pv-condition {
+  display: flex;
+  gap: 13px;
+  padding-left: 4px;
+  color: var(--s1-muted);
+}
+.pv-preview .pv-condition svg {
+  flex: none;
+  margin-top: 4px;
+}
+.pv-evidence section + section {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--s1-line);
+}

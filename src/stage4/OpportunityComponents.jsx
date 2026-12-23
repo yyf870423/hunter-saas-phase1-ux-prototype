@@ -128,7 +128,7 @@ export function PositionFields({ value, onChange, fixedCompany = false, disabled
   const errorOf = (key) => (showAllErrors || touched[key] ? local[key] : typing[key] || errors?.[key]);
   return <fieldset className="s4-opportunity-fields" disabled={disabled}><div className="s4-form-grid">
     <FormField label="岗位名称" required error={errorOf("name")} onBlur={() => touch("name")}><TextInput value={value.name} onChange={(next) => set("name", next)} /></FormField>
-    <FormField label="招聘公司" required error={errorOf("companyId")} help={!fixedCompany && !value.companyId && value.company && !companyName(value.company) ? "系统里没有这家公司，只保存公司名称" : ""}>{fixedCompany ? <TextInput value={value.company} disabled /> :
+    <FormField label="招聘公司" required error={errorOf("companyId")} help={!fixedCompany && !value.companyId && value.company && !companyName(value.company) ? "仅保存名称，暂不关联公司档案" : ""}>{fixedCompany ? <TextInput value={value.company} disabled /> :
       <EntitySelect label="选择或输入公司" searchPlaceholder="搜索公司，或输入新的公司名称" createNote="新公司，只保存名称" value={value.companyId} options={companies.filter((item) => !deletedCompanies.includes(item.id)).map((item) => ({ value: item.id, label: item.name }))}
         onChange={(companyId) => { touch("companyId"); onChange({ ...value, companyId, company: companies.find((item) => item.id === companyId)?.name || "" }); }}
         customValue={value.company} onCustom={(company) => { touch("companyId"); onChange({ ...value, companyId: "", company }); }} searchable />}</FormField>
@@ -154,7 +154,7 @@ export function positionFieldErrors(value, context, fixedCompany = false) {
 
 export function OpportunityDirectionFields({ value, onChange }) {
   return <div className="s4-form-grid">
-    <FormField label="方向名称" required span={2}><TextInput value={value.name} onChange={(name) => onChange({ ...value, name })} /></FormField>
+    <FormField label="需求名称" required span={2}><TextInput value={value.name} onChange={(name) => onChange({ ...value, name })} /></FormField>
     <FormField label="需求摘要" span={2}><TextArea value={value.requirement} onChange={(requirement) => onChange({ ...value, requirement })} rows={3} /></FormField>
     <FormField label="待确认事项" span={2}><TextArea value={value.missing} onChange={(missing) => onChange({ ...value, missing })} rows={3} /></FormField>
     <FormField label="已取得的岗位 JD" span={2}><TextArea value={value.jd} onChange={(jd) => onChange({ ...value, jd })} rows={8} /></FormField>

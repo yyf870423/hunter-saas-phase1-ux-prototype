@@ -86,7 +86,7 @@ for (const [device, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 
     expect(geometry.offset).toBeCloseTo(geometry.padding, 0);
     await expect.poll(() => modal.evaluate((element) => {
       const tabs = element.querySelector(".s4-inset-tabs").getBoundingClientRect();
-      const ai = element.querySelector(".s4-direction-convert-workspace .s4-command-actions button").getBoundingClientRect();
+      const ai = element.querySelector(".s4-direction-convert-workspace > .s4-detail-stack").getBoundingClientRect();
       return Math.round(ai.top - tabs.bottom);
     })).toBe(18);
     await shot(page, `after-${device}-conversion`);
@@ -98,9 +98,9 @@ for (const [device, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 
     await modal.getByRole("tab", { name: "创建新岗位", exact: true }).click();
     await expect(field(page, "岗位名称").locator("input")).toHaveValue("机器人学习负责人");
     await button(modal, "取消").click();
-    await button(page, "管理关联").first().click();
+    await page.getByRole("button", { name: /^更多操作：VLA 算法负责人/ }).click();
+    await page.getByRole("menuitem", { name: "解除关联", exact: true }).click();
     const copy = page.getByRole("dialog", { name: "解除岗位关联" });
-    await expect(copy.locator(".s4-long-copy")).toHaveCSS("font-size", "13px");
     await expect(copy.locator(".s1-modal-copy")).toHaveCSS("font-size", "13px");
     await expect(copy.locator(".s1-modal-copy")).toHaveCSS("line-height", "22px");
     await expect(copy.locator("p").first()).toHaveCSS("margin", "0px");
@@ -135,14 +135,14 @@ for (const [device, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 
 }
 
 test("系统历史只读；手工记录可纠错并软删除，保留操作历史", async ({ page }) => {
-  await page.goto("#/opportunities/opportunity-xinglan?tab=history");
+  await page.goto("#/opportunities/opportunity-xinglan?followup=1");
   await page.locator(".s4-detail-actions").getByRole("button", { name: "删除", exact: true }).click();
   await expect(page.getByRole("dialog").locator(".s1-modal-copy")).toHaveCSS("font-size", "13px");
   await expect(page.getByRole("dialog").locator(".s1-modal-copy")).toHaveCSS("line-height", "22px");
   await shot(page, "quick-delete-opportunity-modal");
   await button(page.getByRole("dialog"), "取消").click();
   await expect(page.locator(".s4-timeline-actions")).toHaveCount(0);
-  await button(page, "记录跟进").click();
+  await button(section(page, "活动记录"), "记录跟进").click();
   await field(page, "跟进内容").locator("textarea").fill("第一次电话确认研发需求");
   await button(page, "保存记录").click();
   const record = page.locator(".s4-timeline li").filter({ hasText: "第一次电话确认研发需求" });

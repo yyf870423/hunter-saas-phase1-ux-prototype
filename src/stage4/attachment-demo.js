@@ -9,12 +9,12 @@ export const attachmentOptions = {
 
 export const interviewAttachmentOptions = {
   ...attachmentOptions,
-  accept: "DOCX、PDF",
-  fileTypes: ".docx,.pdf",
+  accept: "DOCX、PDF、Excel（XLS、XLSX）、TXT、MD",
+  fileTypes: ".docx,.pdf,.xls,.xlsx,.txt,.md",
 };
 
-export function attachmentProblem(file) {
-  if (!/\.(pdf|docx?|txt|png|jpe?g|xlsx?)$/i.test(file.name)) {
+export function attachmentProblem(file, options = attachmentOptions) {
+  if (!options.fileTypes.split(",").some(ext => file.name.toLowerCase().endsWith(ext))) {
     return `不支持“${file.name}”的格式，请移除后重新选择。`;
   }
   return file.size ? "" : `“${file.name}”是空文件，请重新选择。`;
@@ -25,8 +25,8 @@ export function asAttachment(entry, index) {
   return { key: "sample-" + index, name, type, time, size };
 }
 
-export async function keepFiles(files, save) {
-  const issue = files.map(attachmentProblem).find(Boolean);
+export async function keepFiles(files, save, options = attachmentOptions) {
+  const issue = files.map(file => attachmentProblem(file, options)).find(Boolean);
   if (issue) throw new Error(issue);
   const added = [];
   try {

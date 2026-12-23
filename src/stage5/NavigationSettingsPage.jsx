@@ -42,7 +42,7 @@ export function NavigationSettingsPage() {
     JSON.stringify(draft) === JSON.stringify(defaultVisibleAssetIds) &&
     JSON.stringify(graphTypeDraft) ===
       JSON.stringify(defaultVisibleGraphTypeIds);
-  if (state === "loading") return <SettingsLoading rows={7} />;
+  if (state === "loading") return <SettingsLoading rows={assetNavigationItems.length} />;
   if (state === "error")
     return (
       <SettingsError

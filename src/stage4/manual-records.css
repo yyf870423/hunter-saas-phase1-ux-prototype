@@ -1,0 +1,34 @@
+.s4-record-attachments > .s1-button {
+  justify-self: start;
+}
+.s1-drawer.s4-record-history-drawer { width: min(720px, 100%); }
+.s4-record-history-drawer .s1-drawer-body { padding: 20px; }
+.s4-record-history-drawer p, .s4-record-history-drawer li { font-size: 13px; line-height: 1.6; }
+.s4-record-revision { border-bottom: 1px solid var(--s1-line); padding-bottom: 20px; min-width: 0; }
+.s4-record-revision > header { margin-bottom: 16px; }
+.s4-record-revision h3 { margin: 0 0 8px; font-size: 14px; }
+.s4-record-revision h4 { margin: 16px 0 6px; font-size: 13px; }
+.s4-record-revision small { color: var(--s1-muted); }
+.s4-record-history-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.s4-record-history-compare > section { min-width: 0; }
+.s4-record-history-action { margin-right: auto; }
+.s4-record-history-drawer .s4-record-history-files { list-style: disc outside; margin-block: 1em; padding-inline-start: 40px; }
+.s4-record-history-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+@media (max-width: 640px) { .s4-record-history-compare { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .s4-record-history-drawer .s4-definition-grid > div { padding: 7px 0 10px; border-bottom: 1px solid var(--s1-line); }
+  .s4-record-history-drawer .s4-definition-grid > div:last-child { border-bottom: 0; }
+}
+.s4-recycle-table > header,
+.s4-recycle-table > article { grid-template-columns: 24px minmax(180px, 1.2fr) minmax(120px, 0.8fr) 110px 140px 170px; }
+.s4-recycle-table article > div { flex-wrap: nowrap; align-items: center; }
+.s4-recycle-table article > div button { white-space: nowrap; flex-shrink: 0; }
+.s4-recycle-table article > div button:disabled { color: var(--s1-subtle); cursor: not-allowed; }
+@media (max-width: 1180px) and (min-width: 761px) {
+  .s4-recycle-table > header,
+  .s4-recycle-table > article { grid-template-columns: 24px minmax(160px, 1fr) minmax(100px, 0.7fr) 140px 170px; }
+}
+@media (max-width: 760px) {
+  .s4-recycle-table > article { grid-template-columns: minmax(0, 1fr) auto; }
+  .s4-recycle-table article > div { grid-column: 1 / -1; }
+}

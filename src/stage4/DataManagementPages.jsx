@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import {
   AssetPageHeader,
+  BulkBar,
   Button,
   CustomCheckbox,
   CustomRadio,
@@ -26,11 +27,20 @@ import {
 import { companies, exportTasks, recycleItems } from "./data";
 import { ImportTaskDetail } from "./ImportTaskDetail";
 import {
+  completeImportName,
   advanceImportSample,
   createUploadedImportSample,
   retryImportSample,
 } from "./import-task-details";
 import { useImportTasks } from "./import-task-store";
+import { forgetFiles } from "./attachment-demo";
+import { ManualRecordHistory } from "./ManualRecords";
+import {
+  purgeRecord,
+  recycledRecordHistories,
+  restoreRecord,
+  useManualRecords,
+} from "./manual-record-store";
 import { usePostWriteMatching } from "./usePostWriteMatching";
 import { CandidateImportExampleLink } from "./CandidateImportExampleLink";
 import {
@@ -357,12 +367,12 @@ export function ImportsPage() {
         }
       >
         {step === "file" ? (
-          <div className="s4-import-step">
+          <div className="s4-import-step s4-import-entry">
             <FormField label="资产类型" required>
               <SelectMenu
                 label="选择类型"
                 value={type}
-                options={["候选人", "公司", "岗位", "知识图谱", "论文", "专利"]}
+                options={["候选人", "岗位", "知识图谱", "论文", "专利"]}
                 onChange={setType}
               />
             </FormField>
@@ -494,6 +504,13 @@ export function ImportsPage() {
           close={() => setDetail(null)}
           onOpenTask={(id) => setDetail({ id })}
           onMatchingChange={(task, next) => setLocalTasks((current) => current.map((item) => item.id === task.id ? { ...item, matching: next } : item))}
+          onCompleteName={(task, itemId, name) =>
+            setLocalTasks((current) =>
+              current.map((item) =>
+                item.id === task.id ? completeImportName(item, itemId, name) : item,
+              ),
+            )
+          }
           onRefresh={(task) =>
             setLocalTasks((current) =>
               current.map((item) =>
@@ -660,7 +677,15 @@ export function ExportsPage() {
   );
 }
 
+const deletedRanges = { 全部时间: Infinity, "近 24 小时": 1, "近 7 天": 7, "近 30 天": 30 };
+// 回收站统一保留 30 天，由剩余天数推算已删除几天。
+const deletedDays = (item) => 30 - Number(item.remaining.match(/\d+/)[0]);
+
 export function RecycleBinPage() {
+  const records = useManualRecords();
+  const [range, setRange] = useState("全部时间");
+  const [history, setHistory] = useState(null);
+  const [bulkError, setBulkError] = useState("");
   const contactState = useCompanyContacts();
   const graphs = useTopicGraphs();
   const lifecycle = useOpportunityState();
@@ -686,7 +711,8 @@ export function RecycleBinPage() {
       setRecordCleanup((current) => ({ ...current, [item.id]: { status: scenario } }));
       return;
     }
-    setRemovedDemoIds((current) => [...current, item.id]);
+    if (item.localRecord) await forgetFiles(purgeRecord(item.id));
+    else setRemovedDemoIds((current) => [...current, item.id]);
     setDeleteTarget((current) => current?.id === item.id ? null : current);
     notify("记录及专属附件已永久删除");
   };
@@ -723,6 +749,19 @@ export function RecycleBinPage() {
       .filter((item) => item.deletedAt).map((item) => ({ ...item, reason: "用户删除；其他独立资产保留", operator: "用户",
         remaining: "剩余 " + Math.max(0, 30 - Math.floor((new Date(opportunityNow(lifecycle)).getTime() - new Date(item.deletedAt).getTime()) / 86400000)) + " 天",
         deletedAt: displayDateTime(item.deletedAt) })),
+    ...records.deleted.map((item) => ({
+      id: item.id,
+      type: "候选人跟进记录",
+      name: item.content,
+      reason: `所属候选人：${item.candidateName}`,
+      operator: item.source,
+      deletedAt: "刚刚",
+      remaining: "剩余 30 天",
+      recordKind: "candidate_communication",
+      parentName: item.candidateName,
+      localRecord: true,
+      history: item.history,
+    })),
     ...companyRows,
     ...contactRows,
     ...graphs
@@ -740,8 +779,37 @@ export function RecycleBinPage() {
   ].filter(
     (item) =>
       `${item.type}${item.name}${item.company || ""}`.includes(query) &&
-      (!types.length || types.includes(item.type)),
+      (!types.length || types.includes(item.type)) &&
+      deletedDays(item) <= deletedRanges[range],
   );
+  const conflicts = (item) => item.type === "公司" && !item.local;
+  const restoreItem = async (item, name) => {
+    if (item.lifecycleType)
+      runOpportunityCommand(item.lifecycleType + ".restore", { id: item.id, title: name });
+    else if (item.localGraph) restoreGraph(item.id, false, name);
+    else if (item.local) await restoreCompanyContact(item);
+    else if (item.localRecord) restoreRecord(item.id);
+    else setRemovedDemoIds((current) => [...current, item.id]);
+  };
+  const selectedRows = rows.filter((item) => selected.has(item.id) && !recordCleanup[item.id]);
+  const restoreSelected = async () => {
+    setBulkError("");
+    let restored = 0;
+    for (const item of selectedRows) {
+      try {
+        if (conflicts(item)) throw new Error("已有同名公司，请单独恢复并核对。");
+        await restoreItem(item, item.name);
+        restored += 1;
+      } catch (failure) {
+        setBulkError(
+          (restored ? `已恢复 ${restored} 项。` : "") + `“${item.name}”未恢复：${failure.message}`,
+        );
+        return;
+      }
+    }
+    setSelected(new Set());
+    notify(`已恢复 ${restored} 项资产`);
+  };
   return (
     <div className="s4-page">
       <AssetPageHeader
@@ -783,8 +851,26 @@ export function RecycleBinPage() {
             multiple: true,
             onChange: setTypes,
           },
+          {
+            label: "删除时间",
+            value: range,
+            options: Object.keys(deletedRanges),
+            onChange: setRange,
+          },
         ]}
       />
+      <BulkBar
+        count={selectedRows.length}
+        onClear={() => {
+          setSelected(new Set());
+          setBulkError("");
+        }}
+      >
+        <Button size="sm" onClick={restoreSelected}>
+          恢复所选
+        </Button>
+      </BulkBar>
+      {bulkError ? <StateBanner tone="danger" icon="warning" title={bulkError} /> : null}
       <div className="s4-recycle-table">
         <header>
           <span />
@@ -821,13 +907,27 @@ export function RecycleBinPage() {
                 : item.remaining}
             </StatusBadge>
             <div>
+              {item.recordKind && !recordCleanup[item.id] ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setHistory(
+                      item.localRecord
+                        ? { kind: "candidate", history: item.history }
+                        : recycledRecordHistories[item.id],
+                    )
+                  }
+                >
+                  编辑历史
+                </button>
+              ) : null}
               <button
                 type="button"
                 disabled={Boolean(recordCleanup[item.id])}
                 onClick={() => {
                   setRestoreTarget(item);
                   setRestoreName(item.name);
-                  setConflict(item.type === "公司" && !item.local);
+                  setConflict(conflicts(item));
                   setRestoreError("");
                 }}
               >
@@ -865,17 +965,7 @@ export function RecycleBinPage() {
               tone="primary"
               onClick={async () => {
                 try {
-                  if (restoreTarget.lifecycleType)
-                    runOpportunityCommand(restoreTarget.lifecycleType + ".restore", { id: restoreTarget.id, title: restoreName });
-                  else if (restoreTarget.localGraph)
-                    restoreGraph(restoreTarget.id, false, restoreName);
-                  else if (restoreTarget.local)
-                    await restoreCompanyContact(restoreTarget);
-                  else
-                    setRemovedDemoIds((current) => [
-                      ...current,
-                      restoreTarget.id,
-                    ]);
+                  await restoreItem(restoreTarget, restoreName);
                 } catch (failure) {
                   setRestoreError(failure.message);
                   return;
@@ -994,6 +1084,7 @@ export function RecycleBinPage() {
           </p>
         )}
       </Modal>
+      <ManualRecordHistory record={history} close={() => setHistory(null)} />
     </div>
   );
 }

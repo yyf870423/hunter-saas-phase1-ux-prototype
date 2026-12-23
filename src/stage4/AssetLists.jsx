@@ -1,14 +1,19 @@
+import { ResearchInbox } from "./company-research/ResearchProgress";
+import { DraftRecords } from "./position-analysis/runs";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { TableDeleteButton } from "../stage1/ui";
+import { employees } from "./company-research/samples";
 import {
   AssetListState,
   AssetPageHeader,
   BulkBar,
   Button,
   ColumnMenu,
+  CustomCheckbox,
   DataTable,
+  DetailTabs,
   DeleteAssetModal,
   FilterBar,
   Pagination,
@@ -41,6 +46,11 @@ import { displayDateTime } from "./OpportunityComponents";
 import { pendingAssetIds, pendingUpdatesEvent } from "./pending-updates";
 import { candidatePipelineLabel } from "./pipeline-relations";
 import { setCandidateFolders, setFavoriteTree, useCandidateFavorites } from "./candidate-favorites-store";
+
+function EmployerCell({ row }) {
+  if (!row.companyId || row.companyUnavailable) return <span>{row.company}</span>;
+  return <span className="s4-inline-link">{row.company}</span>;
+}
 
 const educationTones = {
   博士: "violet",
@@ -123,6 +133,8 @@ const configs = {
   },
   positions: {
     title: "岗位",
+    stickyEdges: true,
+    tableMinWidth: 1000,
     description: "管理招聘岗位、岗位资料、匹配结果和候选人推进。",
     data: positions,
     searchKeys: ["name", "company", "location", "skills"],
@@ -131,20 +143,22 @@ const configs = {
       ["公司", ["星澜机器人", "拓界机器人", "灵跃科技", "穹顶智能"]],
       ["地点", ["北京", "上海", "深圳"]],
       ["招聘状态", ["招聘中", "已暂停", "已关闭"]],
+      ["公司关联", ["已关联", "未关联"]],
     ],
     columns: [
       {
         key: "name",
         label: "岗位",
+        width: "21%",
         required: true,
         render: (row) => (
           <span className="s4-primary-cell">
             <b>{row.name}</b>
-            <small>{row.company}</small>
+            {!row.companyId && <small>未关联公司</small>}
           </span>
         ),
       },
-      { key: "company", label: "招聘公司", required: true },
+      { key: "company", label: "招聘公司", required: true, width: "16%", render: row => <EmployerCell row={row} /> },
       { key: "location", label: "地点" },
       {
         key: "status",
@@ -156,13 +170,15 @@ const configs = {
         label: "关键技能",
         render: (row) => <TagList items={row.skills} maxVisible={2} />,
       },
-      { key: "matches", label: "匹配结果" },
-      { key: "progress", label: "推进中" },
+      { key: "matches", label: "匹配结果", width: 92 },
+      { key: "progress", label: "推进中", width: 82 },
       { key: "updatedAt", label: "更新时间" },
     ],
   },
   companies: {
     title: "公司",
+    stickyEdges: true,
+    tableMinWidth: 920,
     description: "沉淀公司资料，并统一查看联系人、招聘业务和人才关系。",
     data: companies,
     searchKeys: ["name", "industries", "location"],
@@ -173,6 +189,7 @@ const configs = {
       {
         key: "name",
         label: "公司",
+        width: "20%",
         required: true,
         render: (row) => (
           <span className="s4-primary-cell">
@@ -184,12 +201,13 @@ const configs = {
       {
         key: "industries",
         label: "行业",
+        width: "20%",
         required: true,
         render: (row) => <TagList items={row.industries} maxVisible={1} />,
       },
       { key: "contacts", label: "联系人" },
-      { key: "opportunities", label: "招聘机会" },
-      { key: "positions", label: "岗位" },
+      { key: "opportunities", label: "招聘机会", render: row => row.opportunities },
+      { key: "positions", label: "岗位", render: row => row.positions },
       { key: "talents", label: "任职人才" },
       { key: "progress", label: "招聘推进" },
       { key: "updatedAt", label: "更新时间" },
@@ -197,10 +215,12 @@ const configs = {
   },
   opportunities: {
     title: "招聘机会",
+    stickyEdges: true,
+    tableMinWidth: 920,
     description: "记录潜在招聘机会，核实需求后逐步形成正式岗位。",
     data: opportunities,
     searchKeys: ["title", "company", "summary", "evidence"],
-    placeholder: "搜索机会名称、公司或招聘方向",
+    placeholder: "搜索机会名称、公司或招聘需求",
     filters: [
       ["公司", ["星澜机器人", "拓界机器人", "灵跃科技", "穹顶智能"]],
       ["状态", ["跟进中", "已完成", "已关闭"]],
@@ -210,15 +230,20 @@ const configs = {
       {
         key: "title",
         label: "招聘机会",
+        width: "21%",
         required: true,
         render: (row) => (
           <span className="s4-primary-cell">
             <b>{row.title}</b>
-            <small>{row.company}</small>
+            {row.priority && <small>{row.priority}优先级</small>}
           </span>
         ),
       },
-      { key: "company", label: "公司", required: true },
+      { key: "company", label: "公司", required: true, width: "14%", render: row => <EmployerCell row={row} /> },
+      { key: "status", label: "状态", width: 94, render: row => <StatusFromText value={row.status} /> },
+      { key: "followupStatus", label: "下次跟进", width: 136, render: row => row.status !== "跟进中" ? "无需跟进" :
+        row.followup ? <span className="s4-primary-cell"><StatusFromText value={row.followupStatus} />
+          <small>{displayDateTime(row.followup.dueAt)}</small></span> : "未安排" },
       {
         key: "summary",
         label: "需求摘要",
@@ -226,22 +251,14 @@ const configs = {
           <TooltipText tip={row.summary}>{row.summary}</TooltipText>
         ),
       },
-      { key: "directions", label: "招聘方向" },
-      { key: "positions", label: "已形成岗位" },
-      { key: "followupStatus", label: "跟进", render: (row) => <StatusFromText value={row.followupStatus} /> },
-      { key: "nextFollowup", label: "下次跟进", render: (row) => row.followup ? displayDateTime(row.followup.dueAt) : "未安排" },
-      {
-        key: "status",
-        label: "状态",
-        render: (row) => <StatusFromText value={row.status} />,
-      },
+      { key: "directions", label: "招聘需求", width: 79, render: row => row.directions },
+      { key: "positions", label: "关联岗位", width: 79, render: row => row.positions },
       { key: "updatedAt", label: "更新时间" },
     ],
   },
 };
 
-function RowActions({ row, type, onDelete, onFavorite }) {
-  const navigate = useNavigate();
+function RowActions({ row, type, onOpen, onDelete, onFavorite }) {
   return (
     <div className="s4-row-actions">
       {type === "candidates" ? (
@@ -256,7 +273,7 @@ function RowActions({ row, type, onDelete, onFavorite }) {
       <button
         type="button"
         aria-label={`打开${row.name || row.title}`}
-        onClick={() => navigate(`/${type}/${row.id}`)}
+        onClick={() => onOpen(row)}
       >
         <Icon name="chevronRight" />
       </button>
@@ -269,6 +286,8 @@ function RowActions({ row, type, onDelete, onFavorite }) {
 }
 
 export function AssetListPage({ type }) {
+  const companyModule = type === "companies" || type === "opportunities";
+  const location = useLocation();
   const baseConfig = configs[type];
   const navigate = useNavigate();
   const notify = useToast();
@@ -279,7 +298,7 @@ export function AssetListPage({ type }) {
   const lifecycle = useOpportunityState();
   const config = useMemo(() => ({ ...baseConfig, filters: baseConfig.filters.map(([label, options]) =>
     [label, label === "公司" ? companyRecords.filter((company) => !deletedCompanies.includes(company.id)).map((company) => company.name) : options]) }), [baseConfig, companyRecords, deletedCompanies]);
-  const [sort, setSort] = useState("最近更新");
+  const [sort, setSort] = useState("跟进优先");
   const listData = useMemo(
     () =>
       type === "companies"
@@ -293,11 +312,16 @@ export function AssetListPage({ type }) {
               ).length,
               opportunities: lifecycle.opportunities.filter((item) => !item.deletedAt && item.companyId === company.id).length,
               positions: lifecycle.positions.filter((item) => !item.deletedAt && item.companyId === company.id).length,
-              talents: company.talents || 0,
+              talents: employees(candidates,[company.name,...(company.aliases||[])]).length,
               progress: lifecycle.positions.filter((item) => !item.deletedAt && item.companyId === company.id).reduce((total, item) => total + summarizePosition(item).progress, 0),
             }))
-        : type === "opportunities" ? lifecycle.opportunities.filter((item) => !item.deletedAt).map((item) => summarizeOpportunity(item, lifecycle, companyContext))
-        : type === "positions" ? lifecycle.positions.filter((item) => !item.deletedAt).map(summarizePosition) : config.data,
+        : type === "opportunities" ? lifecycle.opportunities.filter((item) => !item.deletedAt).map((item) => ({
+            ...summarizeOpportunity(item, lifecycle, companyContext), companyUnavailable: deletedCompanies.includes(item.companyId),
+          }))
+        : type === "positions" ? lifecycle.positions.filter((item) => !item.deletedAt).map(item => ({
+            ...summarizePosition(item), companyUnavailable: deletedCompanies.includes(item.companyId),
+            affiliation: item.companyId ? "已关联" : "未关联",
+          })) : config.data,
     [type, config.data, companyRecords, companyContext, lifecycle, contactRecords, deletedCompanies],
   );
   const paging = usePagedUrlState([20, 50, 100], 50);
@@ -425,11 +449,13 @@ export function AssetListPage({ type }) {
           行业: "industries",
           收藏夹: "folders",
           招聘状态: "status",
+          公司关联: "affiliation",
           状态: "status",
           跟进: "followupStatus",
           类别: "categories",
         }[label];
         const cell = row[key];
+        if (key === "followupStatus" && row.status !== "跟进中") return false;
         return values.some((value) =>
           Array.isArray(cell)
             ? cell.includes(value)
@@ -464,12 +490,21 @@ export function AssetListPage({ type }) {
     const next = new URLSearchParams(searchParams);
     if (pendingOnly) next.delete("pending");
     else next.set("pending", "1");
+    next.delete("page");
     setSearchParams(next, { replace: true });
-    controller.setPage(1);
   };
   const pages = Math.max(1, Math.ceil(listed.length / paging.pageSize));
-  const sortedRows = type === "opportunities" ? [...listed].sort((a, b) => sort === "名称" ? a.title.localeCompare(b.title, "zh-CN") :
-    sort === "下次跟进" ? (a.followup?.dueAt || "9999").localeCompare(b.followup?.dueAt || "9999") : b.updatedAt.localeCompare(a.updatedAt)) : listed;
+  const sortedRows = type === "opportunities" ? [...listed].sort((a, b) => {
+    if (sort === "名称") return a.title.localeCompare(b.title, "zh-CN");
+    const byDate = (a.followup?.dueAt || "9999").localeCompare(b.followup?.dueAt || "9999");
+    if (sort === "下次跟进") return byDate;
+    if (sort === "跟进优先") {
+      const rank = row => row.status !== "跟进中" ? 3 : row.followupStatus === "待跟进" ? 0 : row.followup ? 1 : 2;
+      const priority = ["高", "中", "低"];
+      return rank(a) - rank(b) || byDate || priority.indexOf(a.priority) - priority.indexOf(b.priority) || b.updatedAt.localeCompare(a.updatedAt);
+    }
+    return b.updatedAt.localeCompare(a.updatedAt);
+  }) : listed;
   const currentPage = Math.min(controller.page, pages);
   const filteredRows = sortedRows.slice((currentPage - 1) * paging.pageSize, currentPage * paging.pageSize);
   useEffect(
@@ -485,13 +520,22 @@ export function AssetListPage({ type }) {
     onChange: (value) =>
       setFilterValues((current) => ({ ...current, [label]: value })),
   }));
-  const entityRoute = type;
+  const openRow = (row, key) => {
+    const origin = { state: { fromList: location.pathname + location.search } };
+    if (type === "companies" && pendingOnly) {
+      navigate("/companies/" + row.id + "?tab=profile", origin);
+    } else if (key === "company" && ["opportunities", "positions"].includes(type) && row.companyId && !row.companyUnavailable) {
+      navigate("/companies/" + row.companyId + "?tab=recruiting", origin);
+    } else navigate(`/${type}/${row.id}`);
+  };
+  const hasCompanyReview = type === "companies" && state === "normal" &&
+    (pendingOnly || listData.some(row => pendingIds.includes(row.id)));
   return (
-    <div className="s4-page">
+    <div className={companyModule ? "s4-page cr-company-module" : "s4-page"}>
       <AssetPageHeader
-        title={config.title}
-        description={config.description}
-        count={listed.length}
+        title={companyModule ? "公司" : config.title}
+        description={companyModule ? undefined : config.description}
+        count={companyModule ? undefined : listed.length}
         primaryLabel={`新建${config.title}`}
         onPrimary={() => navigate(`/${type}/new`)}
         actions={type === "candidates" ? (
@@ -500,6 +544,14 @@ export function AssetListPage({ type }) {
           </Button>
         ) : undefined}
       />
+      {companyModule && <div className="s4-data-management-nav">
+        <DetailTabs value={type} onChange={value => { if (value !== type) navigate("/" + value); }} tabs={[
+          { value: "companies", label: "公司列表", count: companyRecords.filter(c => !deletedCompanies.includes(c.id)).length },
+          { value: "opportunities", label: "招聘机会", count: lifecycle.opportunities.filter(o => !o.deletedAt).length },
+        ]}/>
+      </div>}
+      {type==="companies" && <ResearchInbox/>}
+      {type==="positions" && <DraftRecords inList/>}
       {type === "candidates" ? (
         <CandidateFilterBar
           query={controller.query}
@@ -533,12 +585,16 @@ export function AssetListPage({ type }) {
                       />
                     ),
                   },
+                    ...(hasCompanyReview ? [{
+                      key: "pending",
+                      render: <CustomCheckbox checked={pendingOnly} label="仅看资料待审" onChange={togglePending} />,
+                    }] : []),
                 ]
               : filterConfigs
           }
           trailing={
             <div className="s4-command-actions">
-            {type === "opportunities" ? <SelectMenu label="排序" value={sort} options={["最近更新", "名称", "下次跟进"]} onChange={setSort} /> : null}
+            {type === "opportunities" ? <SelectMenu label="排序" value={sort} options={["跟进优先", "最近更新", "名称", "下次跟进"]} onChange={setSort} /> : null}
             <ColumnMenu
               columns={config.columns}
               visible={visibleColumns}
@@ -548,7 +604,7 @@ export function AssetListPage({ type }) {
           }
         />
       )}
-      {state === "normal" && (pendingIds.length || pendingOnly) ? (
+      {type === "candidates" && state === "normal" && (pendingIds.length || pendingOnly) ? (
         <div className="s4-pending-filter">
           <button
             type="button"
@@ -603,11 +659,12 @@ export function AssetListPage({ type }) {
           visibleColumns={visibleColumns}
           selected={controller.selected}
           onSelect={controller.setSelected}
-          onRow={(row) => navigate(`/${entityRoute}/${row.id}`)}
+          onRow={openRow}
           rowActions={(row) => (
             <RowActions
               row={row}
-              type={entityRoute}
+              type={type}
+              onOpen={openRow}
               onDelete={setDeleteTarget}
               onFavorite={(candidate) => setFavoriteTargetIds([candidate.id])}
             />
@@ -620,12 +677,12 @@ export function AssetListPage({ type }) {
               <b>
                 {controller.query
                   ? `没有找到“${controller.query}”`
-                  : `还没有${config.title}`}
+                  : hasCompanyReview && pendingOnly ? "没有符合条件的待审公司" : `还没有${config.title}`}
               </b>
               <p>
                 {controller.query
                   ? "搜索也包含可显示字段和已解析原始内容；当前没有符合条件的数据。"
-                  : `新建或导入第一条${config.title}后，会显示在这里。`}
+                  : companyModule ? `暂无符合条件的${config.title}。` : `新建或导入第一条${config.title}后，会显示在这里。`}
               </p>
               <Button
                 tone="primary"
@@ -686,18 +743,13 @@ export function AssetListPage({ type }) {
         count={favoriteTargetIds.length}
         tree={favoriteTree}
         close={() => setFavoriteTargetIds([])}
-        onConfirm={(folders) => {
-          setCandidateFolders((current) => {
-            const next = { ...current };
-            favoriteTargetIds.forEach((candidateId) => {
-              next[candidateId] = [
-                ...new Set([...(next[candidateId] || []), ...folders]),
-              ];
-            });
-            return next;
-          });
+        onConfirm={(folder) => {
+          setCandidateFolders((current) => ({
+            ...current,
+            ...Object.fromEntries(favoriteTargetIds.map((id) => [id, [folder]])),
+          }));
           notify(
-            `已将 ${favoriteTargetIds.length} 位候选人加入 ${folders.length} 个收藏夹`,
+            `已将 ${favoriteTargetIds.length} 位候选人加入 1 个收藏夹`,
           );
           controller.setSelected(new Set());
           setFavoriteTargetIds([]);

@@ -9,6 +9,7 @@ import {
 import { createPortal } from "react-dom";
 import { useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
+import { useGraphMenuDismiss as useMenuDismiss } from "../components/useGraphMenuDismiss";
 import { isAssetVersionBadge } from "./asset-detail-visibility";
 import { openPositionLabel, openPositions } from "./auto-matching-demo";
 import {
@@ -256,6 +257,44 @@ export function FloatingPanel({
   );
 }
 
+export function RowActionMenu({ label, items }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef(null);
+  const panel = useRef(null);
+  const close = () => {
+    if (panel.current?.contains(document.activeElement)) trigger.current?.focus({ preventScroll: true });
+    setOpen(false);
+  };
+  useMenuDismiss(open, close, trigger, panel);
+  const first = items.findIndex(item => !item.disabled);
+  if (first < 0) return null;
+  const menuKeys = event => {
+    if (event.key === "Tab") return close();
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const enabled = [...panel.current.querySelectorAll("button:enabled")];
+    const idx = enabled.indexOf(document.activeElement);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? enabled.length - 1
+      : (idx + (event.key === "ArrowDown" ? 1 : -1) + enabled.length) % enabled.length;
+    enabled[next].focus();
+  };
+  return <>
+    <IconButton icon="more" label={label} title="更多操作" aria-haspopup="menu" aria-expanded={open}
+      onClick={event => { trigger.current = event.currentTarget; setOpen(current => !current); }} />
+    <FloatingPanel open={open} anchorRef={trigger} panelRef={panel} width={168} align="end"
+      className="s2-more-menu s2-history-action-menu" role="menu" ariaLabel={label}
+      portalTarget={trigger.current?.closest(".s1-app")}>
+      {items.map(({ label: name, icon, action, danger, disabled }, index) =>
+        <button type="button" key={name} role="menuitem" tabIndex={-1} autoFocus={index === first}
+          className={danger ? "is-danger" : ""} disabled={disabled}
+          onKeyDown={menuKeys} onClick={() => { close(); action(); }}>
+          {icon}{name}
+        </button>
+      )}
+    </FloatingPanel>
+  </>;
+}
+
 export function SelectMenu({
   label,
   ariaLabel,
@@ -270,6 +309,7 @@ export function SelectMenu({
   creatable = false,
   createNote = "",
   searchPlaceholder = "",
+  emptyLabel = "",
   disabled = false,
   className = "",
   panelClassName = "",
@@ -405,6 +445,7 @@ export function SelectMenu({
           </div>
         ) : null}
         <div className="s4-select-options">
+          {emptyLabel && !visible.length && !creatable && <div className="s4-select-create-hint" role="status">{emptyLabel}</div>}
           {visible.map((option) => (
             <button
               type="button"
@@ -1230,7 +1271,7 @@ export function DataTable({
                   <button
                     type="button"
                     className={`s4-table-value ${columnIndex === 0 ? "is-primary" : ""}`}
-                    onClick={() => onRow?.(row)}
+                    onClick={() => onRow?.(row, column.key)}
                   >
                     {column.render ? (
                       column.render(row)
@@ -1460,6 +1501,22 @@ export function DetailHeader({
   );
 }
 
+export function StepProgress({ steps, value, label }) {
+  const current = steps.findIndex(step => step.value === value);
+  return (
+    <ol className="s4-step-progress" aria-label={label}>
+      {steps.map((step, i) => (
+        <li key={step.value} aria-current={i === current ? "step" : undefined}
+          className={i < current ? "is-complete" : undefined}>
+          <span aria-hidden="true">{i < current ? <Icon name="check" size={14} /> : i + 1}</span>
+          <b>{step.label}</b>
+          {step.detail && <small>{step.detail}</small>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function DetailTabs({ tabs, value, onChange, variant = "page" }) {
   return (
     <div className={variant === "inset" ? "s4-inset-tabs" : "s4-detail-tabs"}>
@@ -1539,6 +1596,7 @@ export function TagList({
 
 export function FormField({
   label,
+  action,
   required,
   help,
   error,
@@ -1547,19 +1605,22 @@ export function FormField({
   onBlur,
 }) {
   // onBlur：字段内任一输入离开焦点时触发（React 的 blur 会冒泡），用于“离开后即时校验”。
+  const Field = action ? "div" : "label";
   return (
-    <label
+    <Field
+      {...(action ? { role: "group", "aria-label": label + "及操作" } : {})}
       className={`s4-form-field s4-form-span-${span} ${error ? "has-error" : ""}`}
       onBlur={onBlur}
     >
-      <span>
-        {label}
-        {required ? <em>*</em> : null}
+      <span className={action ? "s4-field-title-action" : undefined}>
+        {action ? <span>{label}{required && <em>*</em>}</span> :
+          <>{label}{required && <em>*</em>}</>}
+        {action}
       </span>
       {children}
       {help ? <small>{help}</small> : null}
       {error ? <b>{error}</b> : null}
-    </label>
+    </Field>
   );
 }
 
@@ -1594,6 +1655,7 @@ export function TextInput({
 export function TextArea({
   value,
   onChange,
+  ariaLabel,
   placeholder,
   rows = 4,
   disabled = false,
@@ -1603,6 +1665,7 @@ export function TextArea({
   return (
     <textarea
       className="s4-textarea"
+      aria-label={ariaLabel}
       value={draftValue}
       disabled={disabled}
       onChange={(event) => {
@@ -1816,9 +1879,11 @@ export function SourceList({ items, onOpen }) {
               <p>{item.description}</p>
               <small>{item.meta}</small>
             </span>
-            <StatusBadge tone={item.tone || "success"}>
-              {item.status}
-            </StatusBadge>
+            {item.status ? (
+              <StatusBadge tone={item.tone || "success"}>
+                {item.status}
+              </StatusBadge>
+            ) : null}
             {href || open ? (
               <Icon
                 className="s4-source-open-icon"

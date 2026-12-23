@@ -27,7 +27,7 @@ const comparisonFields = [
   ["email", "邮箱"],
 ];
 
-export function ResumeBatchWorkflow({ initialBatch, onBatchChange, onContinue }) {
+export function ResumeBatchWorkflow({ initialBatch, onBatchChange, onContinue, onAbandon }) {
   const [batch, setBatch] = useState(initialBatch);
   const [filter, setFilter] = useState("all");
   const [reviewId, setReviewId] = useState(null);
@@ -39,8 +39,9 @@ export function ResumeBatchWorkflow({ initialBatch, onBatchChange, onContinue })
   const review = batch.items.find((row) => row.id === reviewId);
   const result = batch.items.find((row) => row.id === resultId);
   const target = review?.matches.find((row) => row.id === targetId);
-  const active = batch.items.filter(
-    (row) => row.status === "queued" || row.status === "processing",
+  const awaiting = batch.items.some((row) => row.status === "awaiting");
+  const active = batch.items.filter((row) =>
+    ["awaiting", "queued", "processing"].includes(row.status),
   ).length;
   const pending = batch.items.filter((row) => row.status === "pending").length;
   const failed = batch.items.filter((row) => row.status === "failed").length;
@@ -125,6 +126,20 @@ export function ResumeBatchWorkflow({ initialBatch, onBatchChange, onContinue })
           继续上传
         </Button>
       </header>
+      {awaiting ? (
+        <StateBanner
+          tone="warning"
+          title="这一批还有文件没传上来"
+          description="放弃后可以重新选择文件。这一批留在导入记录里，已接收的文件不会被删除。"
+          action={
+            <div className="s4-field-actions">
+              <Button disabled={busy} onClick={() => onAbandon(batch)}>
+                放弃这一批
+              </Button>
+            </div>
+          }
+        />
+      ) : null}
       <p className="s4-import-prototype-note">
         【原型说明，正式实现不展示】以下为虚构资料和模拟处理结果，不读取所选文件正文、不调用模型或写入真实资产。刷新可继续本批演示。
       </p>
@@ -182,7 +197,7 @@ export function ResumeBatchWorkflow({ initialBatch, onBatchChange, onContinue })
                 <tr key={row.id}>
                   <td data-label="简历文件">{row.filename}</td>
                   <td data-label="候选人">
-                    {["queued", "processing", "failed"].includes(row.status)
+                    {["awaiting", "queued", "processing", "failed"].includes(row.status)
                       ? "—"
                       : row.incoming.name}
                   </td>
@@ -192,7 +207,9 @@ export function ResumeBatchWorkflow({ initialBatch, onBatchChange, onContinue })
                     </StatusBadge>
                   </td>
                   <td data-label="处理结果">
-                    {row.status === "queued"
+                    {row.status === "awaiting"
+                      ? "文件还没有传上来"
+                      : row.status === "queued"
                       ? "等待处理"
                       : row.status === "processing"
                         ? "正在读取简历并检查重复"

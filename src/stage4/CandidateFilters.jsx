@@ -9,7 +9,6 @@ import {
   FloatingPanel,
   Modal,
   SelectMenu,
-  TagList,
   useToast,
 } from "./asset-ui";
 import { candidateFavoriteTree, candidateIndustryTree, locationTree } from "./data";
@@ -251,13 +250,13 @@ function FolderTree({
         return true;
       });
   const choose = (path) =>
-    onChange(multiple ? toggleArray(value, path) : `folder:${path}`);
+    onChange(multiple ? toggleArray(value, path) : path);
   return (
     <div className="s4-folder-tree" role={multiple ? "group" : "radiogroup"}>
       {visible.map((item) => {
         const checked = multiple
           ? value.includes(item.path)
-          : value === `folder:${item.path}`;
+          : value === item.path;
         return (
           <div
             className={`s4-folder-row ${checked ? "is-selected" : ""}`}
@@ -391,13 +390,12 @@ export function FavoritePickerModal({
   close,
   onConfirm,
   tree = candidateFavoriteTree,
-  existingFolders = [],
 }) {
-  const [selected, setSelected] = useState([]);
+  const [selected, setSelected] = useState("");
   const [query, setQuery] = useState("");
   useEffect(() => {
     if (open) {
-      setSelected([]);
+      setSelected("");
       setQuery("");
     }
   }, [open]);
@@ -408,13 +406,13 @@ export function FavoritePickerModal({
       close={close}
       size="lg"
       title="加入收藏夹"
-      description={`已选择 ${count} 位候选人；可以同时加入多个收藏夹。`}
+      description={`已选择 ${count} 位候选人；每位候选人只能放在一个收藏夹里。`}
       footer={
         <>
           <Button onClick={close}>取消</Button>
           <Button
             tone="primary"
-            disabled={!selected.length}
+            disabled={!selected}
             onClick={() => onConfirm(selected)}
           >
             确认加入
@@ -423,12 +421,6 @@ export function FavoritePickerModal({
       }
     >
       <div className="s4-favorite-picker">
-        {existingFolders.length ? (
-          <div className="s4-favorite-existing" aria-label="已有收藏夹">
-            <p>已在收藏夹：</p>
-            <TagList items={existingFolders} />
-          </div>
-        ) : null}
         <label className="s4-cascade-search">
           <Icon name="search" />
           <input
@@ -442,16 +434,11 @@ export function FavoritePickerModal({
           tree={tree}
           value={selected}
           onChange={setSelected}
-          multiple
           query={query}
         />
         <footer>
-          {selected.length ? (
-            <span>将加入 {selected.length} 个收藏夹</span>
-          ) : (
-            <span>请选择至少一个收藏夹</span>
-          )}
-          <small>原有收藏夹归属不会被移除</small>
+          <span>{selected ? "将加入 1 个收藏夹" : "请选择一个收藏夹"}</span>
+          <small>原有收藏夹归属会被替换</small>
         </footer>
       </div>
     </Modal>,

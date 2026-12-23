@@ -1,3 +1,5 @@
+import { gridPositions, gridRelations } from "./match-grid-demo.js";
+
 // 地点选择结构（与产品候选人城市选择 CitySelector 同一结构：国内按省级、国外按国家分组，下级是城市）。
 // 原型只放常用城市；正式实现读取城市目录接口。
 export const locationTree = [
@@ -451,10 +453,20 @@ export const candidatePositionRelations = [
     note: "候选人暂不考虑外部机会",
     enteredAt: "8 月 17 日",
   },
+  ...gridRelations,
 ];
 
-// Members of the “重点候选人” folder in this sample (the folder holds 36 people in total).
-const keyCandidateIds = ["candidate-linhao", "candidate-zhaoxingyu", "candidate-chensong"];
+// 每位候选人只放在一个收藏夹里，人数与收藏夹目录一致（“重点候选人”共 36 人，这里只列出其中 3 位）。
+const folderMembers = {
+  重点候选人: ["linhao", "zhaoxingyu", "chensong"],
+  "重点岗位人才/VLA 算法负责人/优先联系": ["chenchuning", "yangfan", "tangwen"],
+  "重点岗位人才/VLA 算法负责人/论文作者": ["zhoumingyuan", "hewenting"],
+  "重点岗位人才/灵巧手结构工程师": ["qianmo", "dengxin"],
+  "客户项目/星澜机器人": ["hejing", "luzhen", "songyi"],
+  "客户项目/拓界机器人": ["gaoyuan", "liangchen"],
+  "长期观察/半年内可接触": ["wangyi", "jiangyifan", "sunran"],
+  "长期观察/暂不联系": ["fanyu"],
+};
 
 const candidateContactMethods = {
   "candidate-linhao": { phone: "138 **** 6217", email: "hao.lin@example.com" },
@@ -490,18 +502,9 @@ export const candidates = candidateSeed.map((item, index) => ({
   pipelineActive: candidatePositionRelations.some(
     (relation) => relation.candidateId === item[0] && relation.active,
   ),
-  folders: [
-    ...(keyCandidateIds.includes(item[0]) ? ["重点候选人"] : []),
-    ...(index < 3
-      ? ["重点岗位人才/VLA 算法负责人/优先联系", "客户项目/星澜机器人"]
-      : index < 5
-        ? ["重点岗位人才/VLA 算法负责人/论文作者"]
-        : index < 8
-          ? ["长期观察/半年内可接触"]
-          : index < 10
-            ? ["客户项目/拓界机器人"]
-            : []),
-  ],
+  folders: Object.keys(folderMembers).filter((folder) =>
+    folderMembers[folder].includes(item[0].replace("candidate-", "")),
+  ),
 }));
 
 export const candidateDetail = {
@@ -674,6 +677,7 @@ export const positions = [
     failed: 30,
     updatedAt: "08-12",
   },
+  ...gridPositions,
 ];
 
 export const positionDetail = {
@@ -836,6 +840,7 @@ export const companies = [
   {
     id: "company-xinglan",
     name: "星澜机器人",
+    valueChain: "工业机器人整机与控制软件研发。\n上游：依赖视觉传感器及精密传动部件。\n下游：面向仓储和柔性制造场景。",
     industries: ["具身智能与机器人", "人工智能", "工业自动化"],
     location: "北京、上海",
     contacts: 2,

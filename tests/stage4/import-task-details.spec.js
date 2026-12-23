@@ -96,6 +96,8 @@ test("刷新推进状态且关闭重开不丢失", async ({ page }) => {
 test("重试新建关联任务、只含可恢复项、原结果保持且防重复", async ({ page }) => {
   await page.goto(`${base}?detail=import-papers`);
   const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  const before = await page.locator(".s4-task-table > article").count();
   await dialog.getByRole("button", { name: "重试可恢复项（2）" }).click();
   await dialog.getByRole("button", { name: "取消", exact: true }).click();
   await expect(
@@ -113,15 +115,15 @@ test("重试新建关联任务、只含可恢复项、原结果保持且防重�
   await expect(dialog).toContainText("已处理 2 / 2");
   await dialog.getByRole("button", { name: "查看原任务" }).click();
   await expect(dialog.getByRole("tab", { name: "失败 4" })).toBeVisible();
-  await expect(page.locator(".s4-task-table > article")).toHaveCount(4);
+  await expect(page.locator(".s4-task-table > article")).toHaveCount(before + 1);
 });
 
 test("可下载逐项失败报告", async ({ page }) => {
   await page.goto(`${base}?detail=import-papers`);
   const downloaded = page.waitForEvent("download");
-  await page.getByRole("button", { name: "下载失败明细" }).click();
+  await page.getByRole("button", { name: "下载失败报告" }).click();
   const download = await downloaded;
-  expect(download.suggestedFilename()).toBe("import-papers-失败明细.csv");
+  expect(download.suggestedFilename()).toBe("import-papers-失败报告.csv");
   const stream = await download.createReadStream();
   const chunks = [];
   for await (const chunk of stream) chunks.push(chunk);
@@ -253,3 +255,42 @@ for (const viewport of [
       path: `${evidence}/detail-${viewport.name}.png`,
     });
   });
+
+test("缺姓名的条目补名后只新建这一条，保存失败可重试", async ({ page }) => {
+  await page.goto(`${base}?detail=import-roster`);
+  const detail = page.getByRole("dialog", { name: "具身方向候选人名单导入" });
+  await expect(detail).toContainText("2 条已保存；2 条待补姓名，尚未创建。其它资料均可缺失。");
+  await detail.getByRole("tab", { name: "待确认 2" }).click();
+  await detail.locator("[data-import-item]").first().getByRole("button").click();
+  await expect(detail).toContainText("尚未创建候选人；已保留原始条目。");
+  await detail.getByRole("button", { name: "补充姓名", exact: true }).click();
+  const naming = page.getByRole("dialog", { name: "补充姓名", exact: true });
+  const input = naming.getByRole("textbox", { name: "姓名" });
+  await expect(naming.getByRole("button", { name: "保存候选人" })).toBeDisabled();
+  await expect(naming).toContainText("候选人名单 · 第 4 行");
+  await input.fill("保存失败");
+  await naming.getByRole("button", { name: "保存候选人" }).click();
+  await expect(naming).toContainText("本次保存未成功，输入已保留，可以重试保存。");
+  await expect(input).toHaveValue("保存失败");
+  await input.fill("沈以安");
+  await naming.getByRole("button", { name: "重试保存" }).click();
+  await expect(naming).toHaveCount(0);
+  await expect(detail.getByRole("tab", { name: "待确认 1" })).toBeVisible();
+  await expect(detail.getByRole("tab", { name: "成功 3" })).toBeVisible();
+  await detail.getByRole("tab", { name: "成功 3" }).click();
+  await expect(detail.getByText("沈以安", { exact: true })).toBeVisible();
+});
+
+test("字段待核计入成功，并列出原表值、原因和来源", async ({ page }) => {
+  await page.goto(`${base}?detail=import-roster`);
+  const detail = page.getByRole("dialog");
+  await expect(detail).toContainText("成功 2，其中 1 条含字段待核（已计入成功，不额外增加人数）。");
+  const row = detail.locator("[data-import-item]").filter({ hasText: "含字段待核" });
+  await expect(row).toHaveCount(1);
+  await row.getByRole("button").click();
+  const issue = detail.getByRole("region", { name: "未写入字段待核" });
+  await expect(issue).toContainText("2023 年起");
+  await expect(issue).toContainText("此字段未写入，其他合法资料已保存。");
+  await expect(issue).toContainText("原表写的是起始年份，无法确定总工作年限。");
+  await expect(issue).toContainText("候选人名单 · 第 3 行 · F 列");
+});

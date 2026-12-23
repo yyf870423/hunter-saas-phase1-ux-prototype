@@ -26,6 +26,24 @@ const seedDirections = {
   ],
 };
 
+// 早于公司档案收到的 JD。每个浏览器只补充一次样例，不覆盖用户已有的原型记录。
+export function withStandaloneExamples(state) {
+  if (state.standaloneExamples) return state;
+  const examples = [
+    { id: "position-xinglan-learning", name: "机器人学习负责人", company: "星澜", location: "北京",
+      skills: ["模仿学习", "强化学习"], jd: "岗位职责\n负责机器人操作策略研发，带领团队从数据采集、离线评测推进到双臂真机部署。\n\n任职要求\n有模仿学习或强化学习项目经验，能独立评估策略在真实工况下的表现，有带队经验。" },
+    { id: "position-tuojie-motion", name: "运动规划工程师", company: "拓界", location: "上海",
+      skills: ["运动规划", "C++"], jd: "岗位职责\n开发双臂运动规划和避障算法，配合控制团队完成轨迹跟踪及实机验证。\n\n任职要求\n熟悉机器人运动学，具备 C++ 工程经验和机械臂调试经验。" },
+    { id: "position-xinglan-data", name: "数据闭环工程师", company: "星澜机器人（北京）", location: "北京",
+      skills: ["数据平台", "Python"], jd: "岗位职责\n建设机器人数据回传和训练样本筛选平台，定位异常样本并跟踪训练效果。\n\n任职要求\n有 Python 开发、数据质量监控和生产平台运维经验。" },
+  ];
+  const extra = examples.filter(sample => ![...state.positions, ...state.tombstones].some(row => row.id === sample.id))
+    .map(sample => ({ ...sample, companyId: "", status: "招聘中", managed: true, version: 1,
+      createdAt, updatedAt: createdAt, deletedAt: null, matches: [], pipeline: [], stages: structuredClone(PIPELINE_STAGES),
+      versions: [], processing: [], sources: [], origin: { label: "用户创建" } }));
+  return { ...state, standaloneExamples: true, positions: [...state.positions, ...extra] };
+}
+
 export function createOpportunitySeed() {
   const opportunityRecords = opportunities.map((item) => ({
     ...item, companyId: companies.find((company) => company.name === item.company)?.id || "",
