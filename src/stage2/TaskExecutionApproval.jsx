@@ -31,6 +31,7 @@ export function TaskExecutionApproval({
   declineLabel,
   conflict = null,
   excluded = [],
+  excludedUnit = "位",
   pendingNext = "",
   verification = "",
   onVerify,
@@ -202,7 +203,7 @@ export function TaskExecutionApproval({
       ) : null}
       {excluded.length ? (
         <div className="s2-approval-excluded">
-          <b>这 {excluded.length} 位这次不会改动</b>
+          <b>这 {excluded.length} {excludedUnit}这次不会改动</b>
           <ul>
             {excluded.map((item) => (
               <li key={item.name}>{item.name}：{item.reason}</li>

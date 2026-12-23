@@ -27,6 +27,7 @@ import { TaskQuestion, TaskTimeline } from "./TaskConversation";
 import { InspectionPanel } from "./ReviewWorkspace";
 import { useTaskPresentation } from "./task-presentation-store";
 import { TaskInputBadge, useTaskInputReminder } from "./TaskInputBadge";
+import { GenericTask } from "./GenericTask";
 import { PositionUpdateTask } from "./PositionUpdateTask";
 
 const tabs = [
@@ -289,6 +290,8 @@ export function SideTaskDetail({ taskId: taskIdOverride }) {
     <OneStepSummaryTask taskId={taskId} />
   ) : taskId === "task-update-position" ? (
     <PositionUpdateTask taskId={taskId} />
+  ) : taskId === "task-generic" ? (
+    <GenericTask taskId={taskId} />
   ) : (
     <IdentityReviewTask taskId={taskId || "task-hand-team"} />
   );

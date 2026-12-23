@@ -11,6 +11,7 @@ const wait = /^(?:等一下|等一等|等等|等会儿?|稍等|先等等|先别|
 const filler = /^(?:谢谢|辛苦了?|麻烦了?|那|那就|好|对)$/;
 // What users call each operation, besides the text on its button.
 const verbs = {
+  general: "执行|保存|写入|更新|创建|处理",
   "task-plan": "执行|开始", identity: "处理", email: "发送|发出|发出去|发", reserve: "加入|加入储备", pipeline: "保存|更新|推进",
   import: "导入|写入", "import-match": "导入|导入并匹配", opportunity: "入库|写入|保存|创建", position: "创建|写入|保存|入库", update: "保存|写入|更新",
   rematch: "匹配|重新匹配", mapping: "保存|更新", contacts: "建档|保存", "research-contacts": "继续|继续核实|核实",

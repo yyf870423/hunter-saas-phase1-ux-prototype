@@ -86,14 +86,14 @@ export function InspectionPanel({ item, onClose }) {
               <article key={row.finding}>
                 <header>
                   <b>{row.source}</b>
-                  <StatusBadge tone="success">{row.confidence}</StatusBadge>
+                  <StatusBadge tone={row.tone || "success"}>{row.confidence}</StatusBadge>
                 </header>
                 <p>{row.finding}</p>
                 <footer>
                   <span>核验时间：{row.freshness}</span>
-                  <button type="button">
+                  {row.openable === false ? null : <button type="button">
                     查看来源 <Icon name="chevronRight" />
-                  </button>
+                  </button>}
                 </footer>
               </article>
             ))}

@@ -1,4 +1,10 @@
 export const executionApprovalCopy = Object.freeze({
+  // For content that has no wording of its own. The first scope line names the operation.
+  general: {
+    title: "确认执行以下操作？",
+    approve: "确认执行",
+    decline: "暂不执行",
+  },
   "task-plan": {
     title: "确认执行这份计划？",
     approve: "确认执行",

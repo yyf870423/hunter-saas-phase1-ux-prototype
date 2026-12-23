@@ -25,6 +25,8 @@ export const taskDesignScenarios = [
   ["confirm-checking", "确认后断网：核对后已保存", "/tasks/task-update-position?state=checking", "保存这次资料修改"],
   ["confirm-checking-missing", "确认后断网：核对后没有保存", "/tasks/task-update-position?state=checking-missing", "保存这次资料修改"],
   ["pipeline-check", "批量推进中有人不能改及逐人结果", "/tasks/position-vla?state=pipeline-check", "岗位储备"],
+  ["generic-single", "没有专门设计过的内容：单条", "/tasks/task-generic", "这次面试是第几轮"],
+  ["generic-batch", "没有专门设计过的内容：多条", "/tasks/task-generic?state=batch", "这次补充哪些内容"],
   ["recruiting-reserve-draft", "对话明确入储备范围并核对", "/tasks/position-vla?state=review", "是否执行"],
   ["recruiting-reserve-saved", "储备与人才梳理同一回执", "/tasks/position-vla?state=review", "已应用审核决定"],
   ["recruiting-dynamic", "正式岗位发起找人及只读结果", "/new?positionId=position-vla", "人选结果已整理"],
