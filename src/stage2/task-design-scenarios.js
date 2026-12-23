@@ -19,7 +19,7 @@ export const taskDesignScenarios = [
   ["recruiting-wait", "候选人对外联系后等待", "/tasks/position-vla?state=waiting", "等待"],
   ["recruiting-reply", "候选人回复与简历增量", "/tasks/position-vla?state=candidate-reply", "林昊"],
   ["pipeline", "对话推进与本版确认", "/tasks/position-vla?state=pipeline-dialogue", "岗位储备"],
-  ["typed-only", "不点卡片，只用输入框推进", "/tasks/client-xinglan", "待确认的招聘机会"],
+  ["typed-only", "不点卡片，只用输入框推进", "/tasks/client-xinglan", "再请你确认是否"],
   ["confirm-question", "等待确认时追问、调整与多项待确认", "/tasks/task-update-position", "处理完这一项后，还有 1 项待确认"],
   ["confirm-changed", "等待确认时资料已变化", "/tasks/task-update-position?state=changed", "保存这次资料修改"],
   ["confirm-checking", "确认后断网：核对后已保存", "/tasks/task-update-position?state=checking", "保存这次资料修改"],
