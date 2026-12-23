@@ -17,7 +17,7 @@ const listPages = [
   ["candidates", "候选人"],
   ["positions", "岗位"],
   ["companies", "公司"],
-  ["opportunities", "招聘机会"],
+  ["opportunities", "公司"],
   ["mappings", "知识图谱"],
   ["papers", "论文"],
   ["patents", "专利"],
@@ -100,9 +100,9 @@ test("公司、联系人和招聘机会详情遵循分区编辑与完整岗位�
   await page.getByRole("button", { name: "取消" }).click();
 
   await page.goto("#/companies/new");
-  await page.getByRole("button", { name: /公司调研/ }).click();
+  await page.getByRole("button", { name: /AI 调研/ }).click();
   await page.screenshot({
-    path: `${output}/company-create-agent-composer.png`,
+    path: `${output}/company-create-research.png`,
     fullPage: true,
   });
 

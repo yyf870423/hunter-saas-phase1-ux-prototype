@@ -1004,11 +1004,8 @@ test("公司文件草稿、联系人和招聘机会形成岗位交互闭环", as
   await editor.getByRole("button", { name: "保存修改" }).click();
 
   await page.goto("#/companies/new");
-  await page.getByRole("button", { name: /公司调研/ }).click();
-  await expect(
-    page.locator(".s4-agent-composer-shell .s2-composer"),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "执行前确认" })).toBeVisible();
+  await page.getByRole("button", { name: /AI 调研/ }).click();
+  await expect(page.getByRole("button", { name: "开始调研", exact: true })).toBeVisible();
 
   await page.goto(
     "#/companies/company-xinglan/contacts/contact-chenyu?tab=timeline",
@@ -1040,7 +1037,7 @@ test("公司文件草稿、联系人和招聘机会形成岗位交互闭环", as
   await page.getByLabel("完整岗位 JD").fill("岗位职责\n负责机器人学习研发和真机部署。\n任职要求\n有机器人学习工程经验。");
   await page.getByRole("button", { name: "确认创建并关联" }).click();
   await expect(page.getByRole("heading", { name: "岗位已形成", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "返回招聘方向", exact: true }).click();
+  await page.getByRole("button", { name: "返回招聘需求", exact: true }).click();
 
   await page.getByRole("button", { name: "形成岗位" }).first().click();
   await page.getByRole("tab", { name: "关联已有岗位" }).click();
@@ -1049,7 +1046,7 @@ test("公司文件草稿、联系人和招聘机会形成岗位交互闭环", as
   await page.getByRole("button", { name: "数据质量工程师 · 招聘中", exact: true }).click();
   await expect(page.getByText("尚未关联", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "确认关联岗位" }).click();
-  await expect(page.getByRole("heading", { name: "岗位已形成", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "岗位已关联", exact: true })).toBeVisible();
   const state = await page.evaluate(() => JSON.parse(localStorage.getItem("hunter-opportunity-lifecycle-v1")));
   const position = state.positions.find((item) => item.name === "数据质量工程师");
   expect(state.opportunities.find((item) => item.id === "opportunity-xinglan").directions.some((item) => item.positionId === position.id)).toBe(true);

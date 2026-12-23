@@ -68,26 +68,27 @@ async function checkResearchSpacing(page) {
   expect(gaps).toEqual({ above: 22, below: 22 });
 }
 
-test("待确认线索从未建档单位改选已有档案后，历史显示实际归属", async ({ page }) => {
-  const { start, click, tab, dialog } = fixture(page);
+test("待归档线索从未建档单位改选已有档案后，历史显示实际归档公司", async ({ page }) => {
+  const { start, click, tab, pick, dialog } = fixture(page);
   await start("group");
   await click("开始调研");
   await click("保存公司并继续");
-  await click("全部需求");
-  await click("归属待确认");
+  await page.getByRole("button", { name: /^需求范围/ }).or(page.getByRole("button", { name: "全部需求", exact: true })).first().click();
+  await click("待归档");
   await expect(page.locator(".cr-review .cr-row")).toHaveCount(2);
   const lead = page.locator(".cr-row").filter({ hasText: "PLC 工程师" });
-  await lead.getByRole("button", { name: "确认归属" }).click();
-  await dialog.getByText("选择所属公司").click();
-  await click("星澜科技集团（本部）");
-  await click("确认并选中");
+  await pick("选择PLC 工程师");
+  await click("选择归档公司");
+  await dialog.getByText("选择公司", { exact: true }).click();
+  await click("星澜科技集团");
+  await click("确认选择");
   await click("保存所选需求");
   await expect(dialog).toContainText("星澜科技集团 · 新建");
   await click("返回核对");
-  await lead.getByRole("button", { name: "更改归属" }).click();
-  await dialog.getByText("星澜科技集团（本部）").click();
+  await lead.getByRole("button", { name: "更改归档" }).click();
+  await dialog.getByText("星澜科技集团", { exact: true }).click();
   await click("星澜智造（未建档）");
-  await click("确认并选中");
+  await click("确认选择");
   await click("保存所选需求");
   await expect(dialog.getByRole("button", { name: "保存并继续" })).toBeDisabled();
   await dialog.getByText("选择所属公司").click();
@@ -102,9 +103,9 @@ test("待确认线索从未建档单位改选已有档案后，历史显示实�
   await page.reload();
   await click("查看调研结果");
   await tab("招聘需求");
-  await selectGroup(page,"电机与自动化招聘");
-  await expect(lead).toContainText("手动确认归属：" + company);
-  await expect(lead).toContainText("星澜科技集团 · 统一招聘页");
+  await selectGroup(page,"电机与自动化招聘.*"+company);
+  await expect(page.locator(".cr-job-heading")).toContainText(company);
+  await expect(lead).toContainText("已保存");
 });
 
 for (const width of [1440, 1180, 390]) {
@@ -195,37 +196,38 @@ for (const width of [1440, 1180, 390]) {
     ).toBe(0);
   });
 
-  test("集团线索确认归属 " + width, async ({ page }) => {
+  test("集团线索选择归档公司 " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    const { click, tab, start, dialog, capture } = fixture(page);
+    const { click, tab, pick, start, dialog, capture } = fixture(page);
     await start("group");
     await click("开始调研");
     await click("保存公司并继续");
     const lead = page.locator(".cr-row").filter({ hasText: "电机工程师" });
-    const assign = (label) => lead.getByRole("button", { name: label }).click();
     await expect(lead).toHaveCount(1);
     await expect(page.locator(".cr-bar")).not.toContainText("条需求");
     await expect(page.getByRole("checkbox",{checked:true})).toHaveCount(0);
     await capture("unassigned");
-    await assign("查看依据");
+    await lead.getByRole("button", { name: "查看依据" }).click();
     await expect(dialog).toContainText("未注明用人单位");
     await dialog.locator("footer").getByRole("button", { name: "关闭" }).click();
-    await assign("确认归属");
-    await expect(dialog.getByRole("button", { name: "确认并选中" })).toBeDisabled();
+    await pick("选择电机工程师");
+    await expect(page.locator(".cr-bar")).toContainText("1 条待归档");
+    await expect(page.getByRole("button",{name:"保存所选需求"})).toHaveCount(0);
+    await click("选择归档公司");
+    await expect(dialog.getByRole("button", { name: "确认选择" })).toBeDisabled();
+    await expect(dialog).toContainText("实际用人单位仍待确认");
     await capture("assign-owner");
     await click("取消");
-    await expect(page.getByText("已建档",{exact:true})).toHaveCount(1);
     await expect(page.locator(".cr-summary")).toContainText("已保存 0 条");
-    await expect(page.getByRole("button",{name:"保存所选需求"})).toHaveCount(0);
-    await assign("确认归属");
-    await dialog.getByText("选择所属公司").click();
+    await click("选择归档公司");
+    await dialog.getByText("选择公司", { exact: true }).click();
     await click("星澜机器人");
-    await click("确认并选中");
+    await click("确认选择");
     await expect(page.locator(".cr-bar")).toContainText("1 条需求 · 1 条机会");
-    await assign("更改归属");
+    await lead.getByRole("button", { name: "更改归档" }).click();
     await dialog.getByText("星澜机器人", { exact: true }).click();
     await click("灵跃科技");
-    await click("确认并选中");
+    await click("确认选择");
     await click("保存所选需求");
     await expect(dialog).toContainText("灵跃科技 · 新建");
     await expect(dialog).not.toContainText("PLC 工程师");
@@ -237,13 +239,12 @@ for (const width of [1440, 1180, 390]) {
     await page.reload();
     await click("查看调研结果");
     await tab("招聘需求");
+    await selectGroup(page,"电机与自动化招聘.*灵跃科技");
     await expect(lead).toContainText("查看已有机会");
-    await expect(lead).toContainText("灵跃科技");
-    await expect(lead.getByRole("button", { name: "更改归属" })).toHaveCount(0);
-    await expect(page.getByRole("button",{name:"确认归属"})).toHaveCount(0);
+    await expect(page.locator(".cr-job-heading")).toContainText("灵跃科技");
+    await expect(lead.getByRole("button", { name: "更改归档" })).toHaveCount(0);
     await click("补选未采纳需求");
-    await selectGroup(page,"集团招聘线索");
-    await expect(page.getByRole("button", { name: "确认归属" })).toHaveCount(1);
+    await expect(page.getByRole("checkbox", { name: "选择PLC 工程师" })).toHaveCount(1);
   });
 
   test("集团关联与实际归属 " + width, async ({ page }) => {

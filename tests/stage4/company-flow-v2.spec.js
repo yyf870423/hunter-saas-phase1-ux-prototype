@@ -7,7 +7,7 @@ const capture=async(page,key)=>{
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
   if(process.env.HB_FLOW_SHOTS) await page.screenshot({animations:"disabled",path:process.env.HB_FLOW_SHOTS+"/"+key+"-"+page.viewportSize().width+".png"});
 };
-for(const width of [1440,1180,390]) test("离开、返回、确认归属、保存、查源、找回草稿 "+width, async({page})=>{
+for(const width of [1440,1180,390]) test("离开、返回、选择归档公司、保存、查源、找回草稿 "+width, async({page})=>{
   await page.setViewportSize({width,height:width===390?844:900});
   await go(page,"companies/new?mode=research&sample=group");
   await click(page,"开始调研");
@@ -19,11 +19,12 @@ for(const width of [1440,1180,390]) test("离开、返回、确认归属、保�
   await click(page,"保存公司并继续");
   await see(page,"电机工程师 · 深圳");
   await capture(page,"research");
-  await click(page,"确认归属");
+  await page.getByRole("checkbox",{name:"选择电机工程师"}).click();
+  await click(page,"选择归档公司");
   const modal=page.getByRole("dialog");
-  await modal.getByText("选择所属公司").click();
-  await click(page,"星澜科技集团（本部）");
-  await click(page,"确认并选中");
+  await modal.getByText("选择公司",{exact:true}).click();
+  await click(page,"星澜科技集团");
+  await click(page,"确认选择");
   await page.reload();
   await expect(page.locator(".cr-bar")).toContainText("1 条需求");
   await click(page,"保存所选需求");

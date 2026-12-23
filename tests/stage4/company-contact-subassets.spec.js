@@ -305,7 +305,7 @@ test("公司列表必要状态与其他公司引用正确", async ({ page }) => 
   await page.goto(`${company}?tab=contacts&state=error`);
   await page.getByRole("button", { name: "重新加载" }).click();
   await expect(page.locator(".s4-relation-table > button")).toHaveCount(2);
-  await page.goto("#/opportunities/opportunity-tuojie");
+  await page.goto("#/opportunities/opportunity-tuojie?tab=contacts");
   await expect(page.getByText("张敏 · 人才招聘总监")).toBeVisible();
   await page.getByRole("button", { name: "查看联系人" }).click();
   await expect(page).toHaveURL(/company-tuojie\/contacts\/contact-zhangmin/);

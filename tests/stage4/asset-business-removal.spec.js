@@ -43,12 +43,12 @@ for (const [name, route] of surfaces) {
   });
 }
 
-test("旧业务链接回落，处理记录隐藏但机会活动历史保留", async ({ page }) => {
+test("旧业务链接回落，处理记录与机会活动记录隐藏，公司保留调研与记录", async ({ page }) => {
   const check = trackConsoleErrors(page);
   for (const [route, activeTab, heading] of [
-    ["companies/company-xinglan?tab=history", "公司资料", "公司基本资料"],
+    ["companies/company-xinglan?tab=history", "调研与记录", null],
     ["positions/position-vla?tab=history", "岗位资料", null],
-    ["opportunities/opportunity-xinglan?tab=history", "活动记录", "活动记录"],
+    ["opportunities/opportunity-xinglan?tab=history", "招聘需求", "招聘需求"],
     [
       "companies/company-xinglan/contacts/contact-chenyu?tab=business",
       "联系人资料",
@@ -59,7 +59,7 @@ test("旧业务链接回落，处理记录隐藏但机会活动历史保留", as
   ]) {
     await page.goto(`#/${route}`);
     if (activeTab) await expect(
-      page.getByRole("tab", { name: activeTab, exact: true }),
+      page.getByRole("tab", { name: new RegExp("^" + activeTab) }),
     ).toHaveAttribute("aria-selected", "true");
     else {
       await expect(page.locator(".tg-content-shell")).toBeVisible();
@@ -73,7 +73,7 @@ test("旧业务链接回落，处理记录隐藏但机会活动历史保留", as
       0,
     );
   }
-  for (const route of ["companies/company-xinglan", "positions/position-vla"]) {
+  for (const route of ["positions/position-vla"]) {
     await page.goto(`#/${route}?tab=history`);
     await expect(page.locator(".s4-ai-process-history")).toHaveCount(0);
     await expect(page.getByRole("tab", { name: "处理与记录", exact: true })).toHaveCount(0);
@@ -101,10 +101,10 @@ test("公司归属、机会联系人与候选人事实关系不随业务汇总�
   await page.goto("#/companies/company-xinglan?tab=contacts");
   await expect(page.getByRole("button", { name: "添加联系人" })).toBeVisible();
   await expect(page.locator(".s4-relation-table")).toContainText("陈雨");
-  await page.goto("#/opportunities/opportunity-xinglan");
+  await page.goto("#/opportunities/opportunity-xinglan?tab=contacts");
   // 产品决策 2026-11-22：机会可关联多位联系人。
   await expect(page.getByRole("button", { name: "查看联系人" }).first()).toBeVisible();
-  await page.getByRole("tab", { name: /招聘方向/ }).click();
+  await page.getByRole("tab", { name: /招聘需求/ }).click();
   await expect(
     page.getByRole("button", { name: "形成岗位" }).first(),
   ).toBeVisible();
