@@ -218,7 +218,7 @@ test("从洞察进来处理：更新资料的草稿不会因为追问而作废",
 // Declining closes the card. “好的” afterwards only acknowledges it; naming the operation brings it back.
 const closed = async (page) => {
   await expect(page.locator(".s2-execution-approval")).toHaveCount(0);
-  await expect(page.locator(".s2-timeline")).not.toContainText("等待你的确认");
+  await expect(page.locator(".s2-agent-work").filter({ hasText: "等待你的确认" })).toHaveCount(0);
 };
 
 test("说了不用：核实联系人的卡片收起，离开再回来也不出现", async ({ page }) => {

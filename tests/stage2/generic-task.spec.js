@@ -35,7 +35,7 @@ test.afterEach(async ({ page }) => expect(page.__errors).toEqual([]));
 test("单条内容只打字：回答、修改、放弃、恢复、确认", async ({ page }) => {
   await open(page, "#/tasks/task-generic");
   await send(page, "面试官是谁？");
-  await expect(page.locator(".s2-timeline")).toContainText("面试官目前写的是“周工（算法团队）”");
+  await expect(page.locator(".s2-task-timeline")).toContainText("面试官目前写的是“周工（算法团队）”");
   await expect(question(page)).toBeVisible();
   await shot(page, "question");
   await send(page, "第二个");
@@ -53,13 +53,13 @@ test("单条内容只打字：回答、修改、放弃、恢复、确认", async
   await expect(card(page)).toHaveCount(0);
   await send(page, "好的");
   await expect(card(page)).toHaveCount(0);
-  await expect(page.locator(".s2-timeline")).not.toContainText("已执行：");
+  await expect(page.locator(".s2-task-timeline")).not.toContainText("已执行：");
   await send(page, "确认执行");
   await expect(card(page)).toContainText("面试官：李工");
-  await expect(page.locator(".s2-timeline")).not.toContainText("已执行：");
+  await expect(page.locator(".s2-task-timeline")).not.toContainText("已执行：");
   await send(page, "是");
   await expect(card(page)).toHaveCount(0);
-  await expect(page.locator(".s2-timeline")).toContainText("已执行：保存面试记录");
+  await expect(page.locator(".s2-task-timeline")).toContainText("已执行：保存面试记录");
 });
 
 test("暂不回答：没有的内容写明不写入", async ({ page }) => {
@@ -80,7 +80,7 @@ test("多条内容：多选、增减、指明哪一项再改", async ({ page }) 
   await send(page, "去掉穹顶智能");
   await expect(card(page)).toContainText("更新公司资料（2 项）");
   await send(page, "研发地点改成杭州");
-  await expect(page.locator(".s2-timeline")).toContainText("要改哪一项的研发地点？");
+  await expect(page.locator(".s2-task-timeline")).toContainText("要改哪一项的研发地点？");
   await expect(card(page)).toContainText("北京、苏州");
   await send(page, "星澜机器人的研发地点改成杭州");
   await expect(card(page)).toContainText("研发地点 杭州");
@@ -99,7 +99,7 @@ test("右侧详情：跟随新版、旧版标明、来源证据只列实际来�
   await send(page, "去掉团队规模");
   await expect(side(page)).not.toContainText("历史快照");
   await expect(side(page)).not.toContainText("团队规模");
-  await side(page).getByRole("button", { name: "星澜机器人", exact: true }).click();
+  await side(page).getByRole("button", { name: /星澜机器人/ }).click();
   await expect(side(page)).toContainText("双臂操作与工业装配");
   await side(page).getByRole("button", { name: /返回/ }).click();
   await expect(side(page)).toContainText("拓界机器人");
@@ -114,9 +114,9 @@ test("刷新后待确认的内容还在；仅分析模式不执行", async ({ pa
   await page.reload();
   await settle(page);
   await expect(card(page)).toContainText("面试轮次：技术一面");
-  await page.getByRole("button", { name: /执行前确认/ }).click();
-  await page.getByText("仅分析", { exact: true }).click();
+  await page.locator(".s2-composer [aria-haspopup=listbox]").click();
+  await page.getByRole("option", { name: /仅分析/ }).click();
   await send(page, "是");
-  await expect(page.locator(".s2-timeline")).toContainText("当前是仅分析，没有执行");
-  await expect(page.locator(".s2-timeline")).not.toContainText("已执行：");
+  await expect(page.locator(".s2-task-timeline")).toContainText("当前是仅分析，没有执行");
+  await expect(page.locator(".s2-task-timeline")).not.toContainText("已执行：");
 });
