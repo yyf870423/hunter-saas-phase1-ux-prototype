@@ -1,0 +1,137 @@
+import { test, expect } from "@playwright/test";
+import { trackConsoleErrors, expectNoHorizontalOverflow } from "../stage1/helpers";
+
+const button = (root, name) => root.getByRole("button", { name, exact: true });
+const heading = (page, name) => page.getByRole("heading", { name, exact: true });
+const snapshot = page => page.evaluate(() => JSON.parse(localStorage.getItem("hunter-opportunity-lifecycle-v1")));
+const capture = async (page, name) => {
+  await expectNoHorizontalOverflow(page);
+  if (process.env.HB_FLOW_SHOTS) await page.screenshot({
+    animations: "disabled", path: process.env.HB_FLOW_SHOTS + "/" + name + "-" + page.viewportSize().width + ".png",
+  });
+};
+
+for (const width of [1559, 1040, 390]) {
+  test("资料待审在筛选栏内，指向公司的实际变化 " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 866 });
+    await page.goto("#/companies?sample=links");
+    await expect(page.locator(".s4-pending-filter")).toHaveCount(0);
+    const filter = page.locator(".s4-filter-bar").getByRole("checkbox", { name: "仅看资料待审" });
+    await filter.click();
+    await expect(page.locator("tbody tr")).toHaveCount(1);
+    const bar = page.locator(".s4-filter-bar");
+    const settings = await button(bar, "设置显示列").boundingBox();
+    const input = await bar.locator(".s1-search-field").boundingBox();
+    expect(Math.abs(settings.y - input.y)).toBeLessThan(4);
+    await capture(page, "company-filter");
+    await button(page, "打开星澜机器人").click();
+    await expect(button(page, "审核资料变化")).toBeVisible();
+    await button(page, "返回列表").click();
+    await expect(filter).toBeChecked();
+    await filter.click();
+    await expect(page.locator("tbody tr").nth(1)).toBeVisible();
+  });
+
+  test("公司与招聘机会共用导航，已有岗位一次确认两项关联 " + width, async ({ page }) => {
+    const errors = trackConsoleErrors(page);
+    await page.setViewportSize({ width, height: 866 });
+    await page.goto("#/companies?sample=links");
+    await page.getByRole("tab", { name: /^招聘机会/ }).click();
+    await expect(page.getByRole("tab", { name: /^招聘机会/ })).toHaveAttribute("aria-selected", "true");
+    await expect(heading(page, "公司")).toBeVisible();
+    await capture(page, "opportunities");
+    const before = await snapshot(page);
+    await button(page.locator("tbody"), "星澜机器人").click();
+    await button(page, "返回招聘机会列表").click();
+    await page.getByText("星澜机器人具身智能团队扩张", { exact: true }).first().click();
+    await page.getByRole("tab", { name: /^招聘需求/ }).click();
+    const direction = page.locator(".s4-direction-list article").filter({ hasText: "机器人学习负责人" });
+    const linked = page.locator(".s4-direction-list article").filter({ hasText: "VLA 算法负责人" }).first();
+    await expect(button(linked, "查看岗位")).toBeVisible();
+    await expect(linked).not.toContainText("机会依据");
+    await expect(linked).not.toContainText("JD 来源");
+    await expect(button(direction, "删除需求")).toHaveCount(0);
+    await capture(page, "demands");
+    await linked.getByRole("button", { name: /展开需求详情/ }).click();
+    await button(linked, "查看依据").click();
+    await expect(heading(page, "机会发现依据")).toBeVisible();
+    await button(page.getByRole("dialog").locator("footer"), "关闭").click();
+    await button(linked, "查看 JD 来源").click();
+    await button(page.getByRole("dialog").locator("footer"), "关闭").click();
+    await linked.getByRole("button", { name: /收起需求详情/ }).click();
+    const more = direction.getByRole("button", { name: /更多操作/ });
+    await more.click();
+    await expect(page.getByRole("menuitem", { name: "拆分需求" })).toBeVisible();
+    await capture(page, "demand-menu");
+    await page.keyboard.press("Escape");
+    await expect(more).toBeFocused();
+    await button(direction, "形成岗位").click();
+    await button(page, "核对已有岗位").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("同时关联公司和这条招聘需求");
+    await capture(page, "opportunity-link");
+    await button(dialog, "确认关联公司和岗位").click();
+    await expect(heading(page, "岗位已关联")).toBeVisible();
+    await button(dialog, "查看岗位详情").click();
+    await page.reload();
+    await expect(heading(page, "机器人学习负责人")).toBeVisible();
+    await expect(page.getByText("原名称：星澜", { exact: true })).toBeVisible();
+    const after = await snapshot(page);
+    expect(after.positions.length).toBe(before.positions.length);
+    expect(after.positions.find(r => r.id === "position-xinglan-learning").companyId).toBe("company-xinglan");
+    expect(after.opportunities[0].directions[1].positionId).toBe("position-xinglan-learning");
+    await button(page, "星澜机器人具身智能团队扩张").click();
+    await expect(button(direction, "查看岗位")).toBeVisible();
+    await more.click();
+    await expect(page.getByRole("menuitem", { name: "更换关联岗位" })).toBeVisible();
+    await errors();
+  });
+
+  test("公司侧核对可取消，岗位侧补公司后只增加关联计数 " + width, async ({ page }) => {
+    const errors = trackConsoleErrors(page);
+    await page.setViewportSize({ width, height: 866 });
+    await page.goto("#/companies/company-xinglan?tab=recruiting&sample=links");
+    await expect(page.getByText("2 个岗位的公司名相近，尚未关联")).toBeVisible();
+    const count = page.locator(".cr-overview-counts article").nth(1).locator("b");
+    await expect(count).toHaveText("2");
+    await button(page, "关联已有岗位").scrollIntoViewIfNeeded();
+    await capture(page, "recruiting");
+    await button(page, "关联已有岗位").click();
+    const dialog = page.getByRole("dialog");
+    await expect(button(dialog, "确认关联岗位")).toBeDisabled();
+    await expect(dialog).not.toContainText("可能属于这家公司的岗位");
+    await expect(button(dialog, "核对")).toHaveCount(0);
+    await capture(page, "suggestions");
+    await dialog.getByText("搜索已有岗位", { exact: true }).click();
+    const search = page.getByPlaceholder("搜索岗位或原公司名称");
+    await search.fill("没有这个岗位");
+    await expect(page.getByRole("status").filter({ hasText: "没有匹配的岗位" })).toBeVisible();
+    await search.clear();
+    await capture(page, "suggestion-options");
+    await page.getByRole("button", { name: /^数据闭环工程师 · 星澜机器人/ }).click();
+    await expect(dialog).toContainText("岗位原公司名称");
+    await button(dialog, "取消").click();
+    await expect(count).toHaveText("2");
+    await button(page, "关联已有岗位").click();
+    await dialog.getByText("搜索已有岗位", { exact: true }).click();
+    await page.getByPlaceholder("搜索岗位或原公司名称").fill("数据闭环");
+    await page.getByRole("button", { name: /^数据闭环工程师 · 星澜机器人/ }).click();
+    await button(dialog, "确认关联岗位").click();
+    await expect(count).toHaveText("3");
+    await page.getByRole("button", { name: /^数据闭环工程师 北京/ }).click();
+    await button(page, "返回公司").click();
+    await expect(count).toHaveText("3");
+    await page.goto("#/positions/position-tuojie-motion");
+    await button(page, "关联公司").click();
+    await expect(button(dialog, "确认关联公司")).toBeDisabled();
+    await dialog.getByText("选择公司档案", { exact: true }).click();
+    await button(page, "拓界机器人").click();
+    await capture(page, "position-link");
+    await button(dialog, "确认关联公司").click();
+    await expect(page.getByText("原名称：拓界", { exact: true })).toBeVisible();
+    await button(page, "拓界机器人").click();
+    await expect(count).toHaveText("2");
+    await expect(page.getByRole("button", { name: /^运动规划工程师 上海/ })).toBeVisible();
+    await errors();
+  });
+}

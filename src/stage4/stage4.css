@@ -6895,6 +6895,78 @@
   align-items: center;
   gap: 6px;
 }
+.s4-step-progress {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  gap: 16px;
+  padding: 0;
+  margin: 4px 0 16px;
+  list-style: none;
+  border-bottom: 1px solid var(--s1-line);
+}
+.s4-step-progress li {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  padding: 12px 0;
+  gap: 8px;
+  color: var(--s1-muted);
+  font-size: 14px;
+  background: none;
+  border: 0;
+}
+.s4-step-progress li + li::before {
+  content: "";
+  width: clamp(24px, 5vw, 72px);
+  height: 1px;
+  margin-right: 8px;
+  background: var(--s1-line);
+}
+.s4-step-progress li > span {
+  display: grid;
+  place-items: center;
+  height: 22px;
+  width: 22px;
+  font-weight: 600;
+  font-size: 12px;
+  border-radius: 50%;
+  border: 1px solid var(--s1-line);
+  background: var(--s1-surface);
+}
+.s4-step-progress li > b { font-weight: 500; }
+.s4-step-progress li > small { font-size: 12px; }
+.s4-step-progress li.is-complete > span { color: var(--s1-accent); border-color: currentColor; }
+.s4-step-progress li[aria-current] { color: var(--s1-accent); }
+.s4-step-progress li[aria-current] b { font-weight: 650; }
+.s4-step-progress li[aria-current] > span {
+  border-color: var(--s1-accent);
+  background: var(--s1-accent);
+  color: white;
+}
+@media (max-width: 1060px) {
+  .s4-step-progress { gap: 8px; }
+  .s4-step-progress li + li::before { width: 20px; margin-right: 0; }
+  .s4-step-progress li > small { display: none; }
+}
+@media (max-width: 680px) {
+  .s4-step-progress { gap: 4px; margin-bottom: 10px; }
+  .s4-step-progress li {
+    position: relative;
+    flex-direction: column;
+    flex: 1;
+    font-size: 12px;
+    padding: 7px 0;
+    gap: 4px;
+  }
+  .s4-step-progress li + li::before {
+    position: absolute;
+    top: 18px;
+    left: calc(-50% + 14px);
+    width: calc(100% - 32px);
+  }
+}
+
 .s4-detail-tabs {
   position: sticky;
   z-index: 18;
@@ -7185,6 +7257,15 @@
   font-size: var(--s1-control-font-size);
   font-weight: var(--s1-control-font-weight);
   line-height: var(--s1-control-line-height);
+  text-decoration: none;
+}
+.s4-inline-link.is-control.is-compact {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.55;
+}
+a.s4-inline-link.is-control:is(:hover, :focus-visible) {
+  text-decoration: underline;
 }
 
 .s4-state-banner {
@@ -7273,6 +7354,13 @@
   font-size: 12px;
   font-weight: 600;
 }
+.s4-field-title-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 .s4-form-field > span em {
   margin-left: 3px;
   color: var(--s1-danger);
@@ -7314,7 +7402,8 @@
 .s4-textarea {
   min-height: 88px;
   padding: 9px 11px;
-  line-height: 20px;
+  font-family: var(--b-sans);
+  line-height: var(--s1-control-line-height);
   resize: vertical;
 }
 .s4-input:focus,

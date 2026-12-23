@@ -131,7 +131,7 @@ function getOpportunity(state, id, allowDeleted = false) {
 
 function getDirection(opportunity, id) {
   const item = opportunity.directions.find((entry) => entry.id === id && !entry.archived);
-  if (!item) fail("招聘方向不存在，请刷新后重试。", "NOT_FOUND");
+  if (!item) fail("招聘需求不存在，请刷新后重试。", "NOT_FOUND");
   return item;
 }
 
@@ -158,6 +158,19 @@ function companyFor(context, id) {
   if (!company || context.deletedCompanies?.includes(id))
     fail("所属公司不存在或已删除。", "REFERENCE");
   return company;
+}
+
+function linkCompany(state, context, position, confirmation, now) {
+  if (position.companyId) fail("岗位已关联公司，请刷新后查看。", "CONFLICT");
+  if (!confirmation?.companyId || confirmation.positionVersion !== position.version ||
+      confirmation.companyText !== position.company)
+    fail("岗位或招聘公司已变化，请重新核对。", "CONFLICT");
+  const company = companyFor(context, confirmation.companyId);
+  const duplicate = state.positions.find(row => !row.deletedAt && row.companyId === company.id &&
+    normalized(row.name) === normalized(position.name));
+  if (duplicate) fail("这家公司已有同名岗位，请先核对两份岗位资料。", "DUPLICATE");
+  // 只补归属，不重新生成 JD 版本、触发匹配或改写推进记录。
+  Object.assign(position, { originalCompany: position.company, companyId: company.id, company: company.name, updatedAt: now });
 }
 
 function cancelPlans(state, opportunityId, now, reason) {
@@ -351,15 +364,17 @@ export function applyOpportunityCommand(current, command, context = {}) {
       opportunity.company = company.name;
       addSource(opportunity, data.source, now);
       if (data.directions !== undefined && !Array.isArray(data.directions))
-        fail("招聘方向必须是列表。", "SCHEMA");
+        fail("招聘需求必须是列表。", "SCHEMA");
       if (Array.isArray(data.directions)) {
         for (const draft of data.directions) {
           checkFields(draft, DIRECTION_FIELDS);
-          if (!text(draft.name)) fail("招聘方向名称不能为空。");
+          if (!text(draft.name)) fail("招聘需求名称不能为空。");
           if (opportunity.directions.some((item) => !item.archived && normalized(item.name) === normalized(draft.name)))
-            fail("招聘方向已经存在，请在机会内核对后编辑原方向。", "DUPLICATE_DIRECTION");
+            fail("招聘需求已经存在，请在机会内核对后编辑原需求。", "DUPLICATE_DIRECTION");
           const jdSource = text(draft.jd) ? { ...data.source, id: "source-jd-" + crypto.randomUUID(),
-            kind: data.source ? "task" : "manual", label: data.source ? "任务资料整理后确认的 JD" : "用户录入 JD",
+            kind: data.source?.kind==="signal" ? "signal" : data.source ? "task" : "manual",
+            label: data.source?.kind==="signal" ? "公司调研 · 公开招聘 JD" :
+              data.source ? "任务资料整理后确认的 JD" : "用户录入 JD",
             content: draft.jd + (data.source ? "\n\n原始来源（" + data.source.label + "）：\n" + data.source.content : "") } : null;
           addSource(opportunity, jdSource, now);
           opportunity.directions.push({
@@ -392,11 +407,11 @@ export function applyOpportunityCommand(current, command, context = {}) {
     const direction = data.id ? getDirection(opportunity, data.id) : null;
     if (command.type === "direction.save") {
       checkFields(data.patch, DIRECTION_FIELDS);
-      if (!text(data.patch.name || direction?.name)) fail("请输入招聘方向名称。");
+      if (!text(data.patch.name || direction?.name)) fail("请输入招聘需求名称。");
       const name = text(data.patch.name || direction.name);
       const duplicate = opportunity.directions.find((item) => !item.archived &&
         item.id !== data.id && normalized(item.name) === normalized(name));
-      if (duplicate && !data.keepSeparate) fail("已有同名方向，请确认是否为不同需求。", "DUPLICATE");
+      if (duplicate && !data.keepSeparate) fail("已有同名需求，请确认是否为不同需求。", "DUPLICATE");
       const jdSourceId = data.patch.jd !== undefined && data.patch.jd !== direction?.jd
         ? (text(data.patch.jd) ? "manual" : "") : direction?.jdSourceId || "";
       if (direction) Object.assign(direction, data.patch, { name, jdSourceId });
@@ -405,39 +420,39 @@ export function applyOpportunityCommand(current, command, context = {}) {
         status: "待处理", positionId: "", createdAt: now,
       });
       result.directionId = direction?.id || opportunity.directions.at(-1).id;
-      addHistory(opportunity, now, (direction ? "编辑方向：" : "添加方向：") + name);
+      addHistory(opportunity, now, (direction ? "编辑需求：" : "添加需求：") + name);
     } else if (command.type === "direction.split") {
-      if (!direction) fail("请选择要拆分的方向。");
-      if (direction.positionId) fail("请先处理原岗位关系，再拆分方向。", "RELATIONSHIP");
+      if (!direction) fail("请选择要拆分的需求。");
+      if (direction.positionId) fail("请先处理原岗位关系，再拆分需求。", "RELATIONSHIP");
       if (!Array.isArray(data.parts) || data.parts.length < 2)
-        fail("请至少填写两个拆分后的方向。");
+        fail("请至少填写两个拆分后的需求。");
       const parts = data.parts.map((part) => {
         checkFields(part, DIRECTION_FIELDS);
-        if (!text(part.name)) fail("拆分后的方向名称不能为空。");
+        if (!text(part.name)) fail("拆分后的需求名称不能为空。");
         return { ...part, name: text(part.name), id: "direction-" + crypto.randomUUID(),
           status: "待处理", positionId: "", sourceDirectionId: direction.id, createdAt: now };
       });
       if (new Set(parts.map((part) => normalized(part.name))).size !== parts.length)
-        fail("拆分后的方向名称不能重复。");
+        fail("拆分后的需求名称不能重复。");
       direction.archived = true;
       direction.splitInto = parts.map((part) => part.id);
       opportunity.directions.push(...parts);
-      addHistory(opportunity, now, "拆分招聘方向：" + direction.name);
+      addHistory(opportunity, now, "拆分招聘需求：" + direction.name);
       result.directionIds = direction.splitInto;
     } else if (command.type === "direction.remove") {
-      if (!direction) fail("招聘方向不存在。");
-      if (direction.positionId) fail("请先解除岗位关系，删除方向不会删除岗位。", "RELATIONSHIP");
+      if (!direction) fail("招聘需求不存在。");
+      if (direction.positionId) fail("请先解除岗位关系，删除需求不会删除岗位。", "RELATIONSHIP");
       direction.archived = true;
-      addHistory(opportunity, now, "删除误建方向：" + direction.name);
+      addHistory(opportunity, now, "删除误建需求：" + direction.name);
     } else if (command.type === "direction.status") {
       if (!direction || !["待处理", "不再推进"].includes(data.status))
-        fail("方向状态不合法。", "SCHEMA");
+        fail("需求状态不合法。", "SCHEMA");
       if (direction.positionId) fail("已关联岗位，请先处理当前关系。", "RELATIONSHIP");
       if (data.status === "不再推进" && !text(data.reason)) fail("请说明不再推进的原因。");
       direction.status = data.status;
       direction.closeReason = text(data.reason);
       addHistory(opportunity, now, direction.name + "：" + data.status);
-    } else fail("不支持的招聘方向操作。", "SCHEMA");
+    } else fail("不支持的招聘需求操作。", "SCHEMA");
     result.opportunityId = opportunity.id;
   } else if (command.type === "followup.record") {
     validateFollowupOwner(state, data.opportunityId, data.ownerTaskId);
@@ -500,7 +515,7 @@ export function applyOpportunityCommand(current, command, context = {}) {
         state.positions.some((position) => position.id === item.positionId && !position.deletedAt));
       if (!hasPosition || directions.some((item) => item.status === "待处理" ||
         (item.positionId && !state.positions.some((position) => position.id === item.positionId && !position.deletedAt))))
-        fail("请先形成至少一个岗位，并处理所有剩余招聘方向。", "STATE");
+        fail("请先形成至少一个岗位，并处理所有剩余招聘需求。", "STATE");
     }
     if (data.status === "已关闭" && !text(data.reason)) fail("请填写关闭原因。");
     if (data.status === "跟进中" && !text(data.reason)) fail("请填写重新打开的原因。");
@@ -542,6 +557,11 @@ export function applyOpportunityCommand(current, command, context = {}) {
       state.opportunities = state.opportunities.filter((item) => item.id !== opportunity.id);
     }
     result.opportunityId = opportunity.id;
+  } else if (command.type === "position.link-company") {
+    checkWriteAuthorization(state, command, "position");
+    const position = getPosition(state, data.positionId);
+    linkCompany(state, context, position, data.companyLink, now);
+    result = { positionId: position.id, companyId: position.companyId };
   } else if (command.type === "position.create" || command.type === "position.convert") {
     checkWriteAuthorization(state, command, "position");
     if (data.sources) {
@@ -553,13 +573,14 @@ export function applyOpportunityCommand(current, command, context = {}) {
     if (opportunity) {
       assertVersion(opportunity, data.expectedVersion);
       requireFollowing(opportunity);
-      if (direction.status === "不再推进") fail("请先重新打开该招聘方向。", "STATE");
-      if (direction.positionId) fail("该方向已有关联岗位，请先管理现有关系。", "RELATIONSHIP");
+      if (direction.status === "不再推进") fail("请先重新打开该招聘需求。", "STATE");
+      if (direction.positionId) fail("该需求已有关联岗位，请先管理现有关系。", "RELATIONSHIP");
     }
     let position;
     if (data.mode === "existing") {
       if (!opportunity) fail("请选择所属招聘机会。");
       position = getPosition(state, data.positionId);
+      if (data.companyLink) linkCompany(state, context, position, data.companyLink, now);
       if (position.companyId !== opportunity.companyId) fail("只能关联同一公司的岗位。", "RELATIONSHIP");
       if (position.status === "已关闭") fail("已关闭岗位不能建立新机会关系。", "STATE");
       if (state.opportunities.some((item) => item.directions.some((entry) =>
@@ -580,6 +601,7 @@ export function applyOpportunityCommand(current, command, context = {}) {
         ...patch, name: text(patch.name), id: "position-" + crypto.randomUUID(),
         company: patch.companyId ? companyFor(context, patch.companyId).name : text(patch.company),
         status: "招聘中", managed: true, version: 1, createdAt: now, updatedAt: now,
+        ...(data.analysis && command.type === "position.create" ? { hiringAnalysis: data.analysis } : {}),
         skills: patch.skills || [], pipeline: [], stages: structuredClone(PIPELINE_STAGES),
         versions: [], processing: [], matches: [], deletedAt: null,
         origin: { opportunityId: opportunity?.id || "", directionId: direction?.id || "",
@@ -603,13 +625,47 @@ export function applyOpportunityCommand(current, command, context = {}) {
     const opportunity = getOpportunity(state, data.opportunityId);
     requireFollowing(opportunity);
     const direction = getDirection(opportunity, data.directionId);
+    assertVersion(opportunity, data.expectedVersion);
     const prior = direction.positionId;
-    if (!prior) fail("该方向没有当前岗位关系。", "STATE");
+    if (data.expectedPositionId && data.expectedPositionId!==prior) fail("岗位关联已变化，请重新确认。","CONFLICT");
+    if (!prior) fail("该需求没有当前岗位关系。", "STATE");
     direction.positionId = "";
     direction.status = "待处理";
     direction.previousLinks = [...(direction.previousLinks || []), { positionId: prior, at: now }];
     addHistory(opportunity, now, "解除岗位关系，岗位和创建来源保留", { positionId: prior });
-    result.positionId = prior;
+    if (data.after==="replace") {
+      checkWriteAuthorization(state, command, "position");
+      const next=getPosition(state,data.positionId);
+      if (data.companyLink) linkCompany(state, context, next, data.companyLink, now);
+      if (next.id===prior || next.companyId!==opportunity.companyId || next.status==="已关闭" ||
+        state.opportunities.some(o=>o.directions.some(d=>!d.archived&&d.positionId===next.id)))
+        fail("请选同一公司尚未关联的有效岗位。","RELATIONSHIP");
+      Object.assign(direction,{positionId:next.id,status:"已形成或关联岗位",linkMethod:"existing",linkedAt:now});
+      addHistory(opportunity,now,"更换关联岗位："+next.name,{positionId:next.id,directionId:direction.id});
+    } else if (data.after==="delete") {
+      direction.archived=true;
+      addHistory(opportunity,now,"删除需求："+direction.name,{directionId:direction.id});
+    } else if (data.after==="stop") {
+      if(!text(data.reason))fail("请填写不再推进原因。");
+      Object.assign(direction,{status:"不再推进",closeReason:text(data.reason)});
+      addHistory(opportunity,now,"不再推进："+direction.name+" · "+direction.closeReason);
+    }
+    result.positionId = direction.positionId || prior;
+  } else if (command.type === "position.analysis") {
+    checkWriteAuthorization(state, command, "position");
+    const position = getPosition(state, data.id);
+    if ((position.hiringAnalysis?.revision || 0) !== data.expected)
+      fail("分析已被更新，请核对最新结果。", "CONFLICT");
+    if (data.jd && position.jd !== data.jd) {
+      assertVersion(position, data.expectedVersion);
+      position.versions ||= [];
+      position.versions.unshift({version: position.version, jd: position.jd, at: position.updatedAt});
+      position.jd = data.jd;
+      position.version += 1;
+      position.updatedAt = now;
+    }
+    position.hiringAnalysis = {...data.analysis, revision: data.expected + 1};
+    result.positionId = position.id;
   } else if (command.type === "position.update") {
     checkWriteAuthorization(state, command, "position");
     validateSource(data.source);

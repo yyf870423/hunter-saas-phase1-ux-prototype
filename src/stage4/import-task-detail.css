@@ -11,6 +11,12 @@
   color: var(--s1-muted);
   font-size: 12px;
 }
+.s4-data-management-nav + .s4-import-prototype-note {
+  margin-bottom: 12px;
+}
+.s4-import-entry > .s4-post-write-matching {
+  margin-top: 0;
+}
 .s4-import-task-meta,
 .s4-import-items-actions,
 .s4-import-task-parent {

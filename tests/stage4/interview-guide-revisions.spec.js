@@ -293,25 +293,28 @@ test("整理失败保留原要求和版本，明确重试成功才清空", async
 });
 
 for (const width of [1440, 1180, 390]) {
-  test(width + "px 面试资料只收 DOCX 和 PDF，混合拖入不影响已有选择或已存文件", async ({ page }, info) => {
+  test(width + "px 面试资料接受 DOCX、PDF、Excel、TXT 和 MD，混合拖入不影响已有选择或已存文件", async ({ page }, info) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 930 });
     await page.goto(records + "&example=jd");
     await button(page, "新增记录").click();
     const create = dialog(page, "新增沟通记录");
     const edit = dialog(page, "编辑沟通记录");
-    async function dropMixed(form) {
+    async function drop(form, filenames) {
       const zone = form.locator(".s4-file-drop");
-      await expect(form.locator('input[type="file"]')).toHaveAttribute("accept", ".docx,.pdf");
-      await expect(zone).toContainText("支持 DOCX、PDF");
+      await expect(form.locator('input[type="file"]')).toHaveAttribute("accept", ".docx,.pdf,.xls,.xlsx,.txt,.md");
+      await expect(zone).toContainText("支持 DOCX、PDF、Excel（XLS、XLSX）、TXT、MD");
       await zone.scrollIntoViewIfNeeded();
-      await zone.evaluate(target => {
+      await zone.evaluate((target, names) => {
         const dataTransfer = new DataTransfer();
-        for (const name of ["可选.pdf", "旧格式.doc", "表格.xlsx", "图片.png", "记录.txt"]) {
+        for (const name of names) {
           dataTransfer.items.add(new File(["sample"], name));
         }
         target.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
-      });
-      await expect(form.locator(".s4-file-error")).toHaveText("面试资料仅支持 DOCX 和 PDF 文件。");
+      }, filenames);
+    }
+    async function dropMixed(form) {
+      await drop(form, ["可选.pdf", "旧格式.doc", "表格.xlsx", "图片.png", "记录.txt", "未支持.csv"]);
+      await expect(form.locator(".s4-file-error")).toHaveText("面试资料仅支持 DOCX、PDF、Excel（XLS、XLSX）、TXT、MD 文件。");
     }
     await create.locator(".s4-file-drop").scrollIntoViewIfNeeded();
     await capture(page, info, "formats");
@@ -320,29 +323,34 @@ for (const width of [1440, 1180, 390]) {
     await expect(create.locator(".s4-uploaded-files b")).toHaveText(["安排.DOCX"]);
     await choose(create, sample("补充.PDF", "虚构说明"));
     await expect(create.locator(".s4-file-error")).toHaveCount(0);
+    await drop(create, ["轮次.xls", "回访.txt", "要点.MD"]);
+    await expect(create.locator(".s4-uploaded-files b")).toHaveText(["安排.DOCX", "补充.PDF", "轮次.xls", "回访.txt", "要点.MD"]);
     await button(create, "保存记录").click();
     await page.locator(".s4-interview-record-list button").first().click();
     await button(dialog(page, "沟通记录详情"), "编辑").click();
     await dropMixed(edit);
-    await expect(edit.locator(".ax-files article b")).toHaveText(["安排.DOCX", "补充.PDF"]);
+    await expect(edit.locator(".ax-files article b")).toHaveText(["安排.DOCX", "补充.PDF", "轮次.xls", "回访.txt", "要点.MD"]);
     await edit.locator(".s4-file-error").scrollIntoViewIfNeeded();
     await capture(page, info, "formats-rejected");
+    await drop(edit, ["补充.XLSX", "安排.TXT", "说明.md"]);
+    await expect(edit.locator(".s4-file-error")).toHaveCount(0);
+    await expect(edit.locator(".ax-files article b")).toHaveText(["安排.DOCX", "补充.PDF", "轮次.xls", "回访.txt", "要点.MD", "补充.XLSX", "安排.TXT", "说明.md"]);
     await button(edit, "取消").click();
-    await expect(page.locator(".s4-interview-summary dd")).toHaveText(["1", "2", "0"]);
+    await expect(page.locator(".s4-interview-summary dd")).toHaveText(["1", "8", "0"]);
   });
 }
 
-test("新增和编辑均可一次多选，再追加不会覆盖；失效后附件均不再计入", async ({ page }, info) => {
+test("Excel 和 TXT 在新增和编辑均可一次多选，再追加不会覆盖；失效后附件均不再计入", async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(records + "&example=jd");
-  const newFiles = [sample("面试安排.docx", "线上"), sample("面试重点.pdf", "项目")];
+  const newFiles = [sample("面试安排.XLSX", "线上"), sample("面试重点.txt", "项目")];
   const summary = page.locator(".s4-interview-summary dd");
   await button(page, "新增记录").click();
   const create = dialog(page, "新增沟通记录");
   await expect(create.locator('input[type="file"]')).toHaveJSProperty("multiple", true);
   await choose(create, newFiles);
   await choose(create, sample("补充.pdf", "复盘"));
-  await expect(create.locator(".s4-uploaded-files b")).toHaveText(["面试安排.docx", "面试重点.pdf", "补充.pdf"]);
+  await expect(create.locator(".s4-uploaded-files b")).toHaveText(["面试安排.XLSX", "面试重点.txt", "补充.pdf"]);
   await create.locator(".s4-uploaded-files").scrollIntoViewIfNeeded();
   await capture(page, info, "multi-pending");
   await button(create, "保存记录").click();
@@ -352,16 +360,16 @@ test("新增和编辑均可一次多选，再追加不会覆盖；失效后附�
   await button(detail, "编辑").click();
   const edit = dialog(page, "编辑沟通记录");
   await expect(edit.locator('input[type="file"]')).toHaveJSProperty("multiple", true);
-  await choose(edit, [sample("补充二.pdf", "新增"), sample("补充三.docx", "新增")]);
-  await expect(edit.locator(".ax-files article")).toHaveCount(5);
+  await choose(edit, [sample("补充二.xls", "新增"), sample("补充三.TXT", "新增"), sample("补充四.docx", "新增")]);
+  await expect(edit.locator(".ax-files article")).toHaveCount(6);
   await button(edit, "取消").click();
   await page.reload();
-  await expect(summary).toHaveText(["1", "5", "0"]);
+  await expect(summary).toHaveText(["1", "6", "0"]);
   await page.locator(".s4-interview-record-list button").first().click();
-  await expect(detail.locator(".ax-files article b")).toHaveText(["面试安排.docx", "面试重点.pdf", "补充.pdf", "补充二.pdf", "补充三.docx"]);
+  await expect(detail.locator(".ax-files article b")).toHaveText(["面试安排.XLSX", "面试重点.txt", "补充.pdf", "补充二.xls", "补充三.TXT", "补充四.docx"]);
   await button(detail, "标记为已失效").click();
   await expect(summary).toHaveText(["0", "0", "0"]);
-  await expect(detail.locator(".ax-files article")).toHaveCount(5);
+  await expect(detail.locator(".ax-files article")).toHaveCount(6);
 });
 
 test("从旧版修改，过期的准备建议不能随底稿带回新版", async ({ page }) => {

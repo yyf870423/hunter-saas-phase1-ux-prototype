@@ -10,6 +10,45 @@ const initial = () => ({ ...createOpportunitySeed(), clock: "2026-09-08T01:00:00
 const patch = { title: "新一轮研发扩建", companyId: "company-xinglan", contactId: "", summary: "客户确认需要研发工程师", evidence: "电话确认真实需求" };
 const positionPatch = { name: "机器人学习工程师", jd: "负责操作策略研发与真机部署。要求具备机器人学习项目经验。", skills: [] };
 const command = (state, type, data, options = {}) => applyOpportunityCommand(state, { type, data, ...options }, context);
+function standaloneRole() {
+  const { state, result } = command(initial(), "position.create", {
+    patch: { ...positionPatch, company: "星澜" },
+  });
+  const role = state.positions.find(r => r.id === result.positionId);
+  role.matches = ["m-1"];
+  role.pipeline = [{ candidateId: "m-1", stage: "reserve" }];
+  return { state, role, companyLink: { companyId: "company-xinglan", positionVersion: role.version, companyText: "星澜" } };
+}
+
+test("补关联只记录公司，保留原名、JD、匹配、推进和岗位版本", () => {
+  const { state, role, companyLink } = standaloneRole();
+  const next = command(state, "position.link-company", { positionId: role.id, companyLink }).state;
+  assert.equal(next.positions.length, state.positions.length);
+  assert.deepEqual(next.positions.at(-1), { ...role, company: "星澜机器人", companyId: companyLink.companyId,
+    originalCompany: "星澜", updatedAt: state.clock });
+  assert.deepEqual(next.opportunities, state.opportunities);
+  assert.throws(() => command(next, "position.link-company", { positionId: role.id, companyLink }), /已关联/);
+});
+
+test("机会同时确认公司和岗位；只发岗位、过期确认、错公司或已关闭时两者都不写", () => {
+  const { state, role, companyLink } = standaloneRole();
+  const args = { mode: "existing", opportunityId: "opportunity-xinglan", directionId: "direction-learning", positionId: role.id };
+  assert.throws(() => command(state, "position.convert", args), /同一公司/);
+  for (const changes of [{ companyId: "company-tuojie" }, { positionVersion: 0 }, { companyText: "其他" }]) {
+    assert.throws(() => command(state, "position.convert", { ...args, companyLink: { ...companyLink, ...changes } }));
+  }
+  const next = command(state, "position.convert", { ...args, companyLink }).state;
+  assert.equal(next.positions.at(-1).companyId, companyLink.companyId);
+  assert.equal(next.opportunities[0].directions[1].positionId, role.id);
+  assert.equal(next.positions.length, state.positions.length);
+  const unlinked = command(next, "position.unlink", args).state;
+  assert.equal(unlinked.positions.at(-1).companyId, companyLink.companyId);
+  role.status = "已关闭";
+  assert.throws(() => command(state, "position.convert", { ...args, companyLink }), /已关闭/);
+  assert.equal(role.companyId || "", "");
+  assert.equal(state.opportunities[0].directions[1].positionId, "");
+});
+
 test("点击确认事件与用户文字分开保存，非法动作和按钮映射被拒绝", () => {
   const task = command(initial(), "task.create", { kind: "opportunity", title: "核实需求", prompt: "核实需求" });
   const event = { requestKey: "request-v1", action: "opportunity", decision: "approve", label: "确认入库" };
@@ -239,7 +278,7 @@ test("recruiting locks the actual position version and permits explicit current-
   let result;
   ({ state, result } = command(state, "task.create", { kind: "recruiting", title: "招募", prompt: "按当前 JD 招募", positionId }));
   const taskId = result.taskId;
-  ({ state } = command(state, "position.update", { id: positionId, patch: { jd: "新的职责和要求，需要平台开发经验" } }));
+  ({ state } = command(state, "position.update", { id: positionId, patch: { jd: "负责机器人控制平台研发与调试，要求具备平台开发与交付经验。" } }));
   assert.throws(() => command(state, "recruiting.review", { taskId, positionId, candidateIds: [candidates[0].id] }), /已被更新/);
   assert.equal(state.positions.at(-1).pipeline.length, 0);
   ({ state } = command(state, "task.refresh-position", { id: taskId }));
@@ -254,11 +293,25 @@ test("stale matching results cannot replace current results; a failed match pres
   const id = state.positions.at(-1).id;
   ({ state } = command(state, "position.match", { id, phase: "start" }));
   assert.throws(() => command(state, "position.match", { id, phase: "start" }), /正在运行/);
-  ({ state } = command(state, "position.update", { id, patch: { jd: "岗位职责和任职要求已更新" } }));
+  ({ state } = command(state, "position.update", { id, patch: { jd: "负责机器人学习算法升级与实机验证，要求具备强化学习研发经验。" } }));
   assert.throws(() => command(state, "position.match", { id, phase: "complete", candidateIds: [candidates[0].id] }), /已被更新/);
   ({ state } = command(state, "position.match", { id, phase: "complete", failed: true }));
   assert.deepEqual(state.positions.at(-1).matches, []);
   assert.equal(state.positions.at(-1).version, 2);
+});
+
+test("调研来源不冒充任务，公开 JD 与招聘线索保持区分", () => {
+  const {state, result} = command(initial(), "opportunity.save", {
+    patch, source: { id: "research-1", kind: "signal", label: "公司调研 · 招聘页", content: "公开发布日期和需求摘要" },
+    directions: [{ name: "学习工程师", jd: positionPatch.jd }, { name: "实机调试工程师", requirement: "只有团队扩招线索" }],
+  });
+  const entry = state.opportunities.find(o => o.id === result.opportunityId);
+  const info = directionJdInfo(entry.directions[0], entry);
+  assert.equal(info.source.kind, "signal");
+  assert.equal(info.text, positionPatch.jd);
+  assert.match(info.source.content, /公开发布日期/);
+  assert.equal(directionJdInfo(entry.directions[1],entry).text, "");
+  assert.equal(state.tasks.length, 0);
 });
 
 test("retired opportunity import cannot create assets", () => {
@@ -287,8 +340,30 @@ test("split directions, deletion prerequisites and completion with missing linke
   assert.equal(records.length, 2);
   ({ state } = command(state, "position.convert", { opportunityId, directionId: records[0].id, mode: "new", patch: positionPatch }));
   assert.throws(() => command(state, "direction.remove", { opportunityId, id: records[0].id }), /岗位/);
-  assert.throws(() => command(state, "opportunity.transition", { id: opportunityId, status: "已完成" }), /剩余招聘方向/);
+  assert.throws(() => command(state, "opportunity.transition", { id: opportunityId, status: "已完成" }), /剩余招聘需求/);
   ({ state } = command(state, "direction.status", { opportunityId, id: records[1].id, status: "不再推进", reason: "客户取消" }));
   ({ state } = command(state, "position.recycle", { id: state.positions.at(-1).id }));
   assert.throws(() => command(state, "opportunity.transition", { id: opportunityId, status: "已完成" }), /至少一个岗位/);
+});
+
+test("管理已关联需求时保留原岗位；换错公司或旧版本不影响关联",()=>{
+  const setup=conversionSetup();
+  const {opportunityId,directionId}=setup;
+  const first=command(setup.state,"position.convert",{opportunityId,directionId,mode:"new",patch:positionPatch});
+  const next=command(first.state,"position.create",{patch:{...positionPatch,name:"机器人学习研究员",companyId:"company-xinglan"}});
+  const args={opportunityId,directionId,expectedPositionId:first.result.positionId,after:"replace",positionId:next.result.positionId};
+  const {state}=next;
+  assert.throws(()=>command(state,"position.unlink",{...args,expectedVersion:-1}),/已被更新/);
+  assert.throws(()=>command(state,"position.unlink",{...args,positionId:"position-platform"}),/同一公司/);
+  const updated=command(state,"position.unlink",args).state;
+  assert.equal(updated.opportunities.at(-1).directions[0].positionId,args.positionId);
+  assert.deepEqual(updated.positions,state.positions);
+  assert.throws(()=>command(updated,"position.unlink",args),/关联已变化/);
+  for(const after of ["delete","stop"]){
+    const changed=command(state,"position.unlink",{...args,after,reason:"客户计划调整"}).state;
+    assert.deepEqual(changed.positions,state.positions);
+    const row=changed.opportunities.at(-1).directions[0];
+    assert.equal(row.positionId,"");
+    assert.equal(after==="delete"?row.archived:row.status,after==="delete"?true:"不再推进");
+  }
 });

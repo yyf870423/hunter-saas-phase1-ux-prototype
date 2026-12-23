@@ -199,7 +199,7 @@ function InterviewWorkspace({ position, storageKey, scenario }) {
         const item = withFiles(nextRecord, existing ? existing.files : files);
         commit(existing ? records.map(r => r.id === existing.id ? item : r) : [item, ...records]);
         if (existing) setActiveRecord(item);
-      });
+      }, interviewAttachmentOptions);
       setRecordSubmitted(false);
       setNewRecordOpen(false);
       notify("沟通记录已保存", "success");
@@ -224,7 +224,7 @@ function InterviewWorkspace({ position, storageKey, scenario }) {
   function selectFiles(files) {
     const allowed = interviewAttachmentOptions.fileTypes.split(",");
     if (files.some(file => !allowed.some(ext => file.name.toLowerCase().endsWith(ext)))) {
-      setFileError("面试资料仅支持 DOCX 和 PDF 文件。");
+      setFileError(`面试资料仅支持 ${interviewAttachmentOptions.accept} 文件。`);
       return;
     }
     setFileError("");
@@ -236,7 +236,7 @@ function InterviewWorkspace({ position, storageKey, scenario }) {
     if (!files.length || !existing || saving || readOnly) return;
     setSaving(true);
     try {
-      await keepFiles(files, added => replaceFiles([...existing.files, ...added]));
+      await keepFiles(files, added => replaceFiles([...existing.files, ...added]), interviewAttachmentOptions);
       notify("附件已保存", "success");
     } catch (error) {
       setFileError(error.message);

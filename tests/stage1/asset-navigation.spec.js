@@ -10,7 +10,7 @@ import { expectNoHorizontalOverflow, themeColor, trackConsoleErrors } from "./he
 
 test.use({ reducedMotion: "reduce" });
 
-const labels = ["公司", "岗位", "招聘机会", "候选人", "知识图谱"];
+const labels = ["公司", "岗位", "候选人", "知识图谱"];
 const nav = (page) =>
   page.getByRole("navigation", { name: "资产导航", exact: true });
 const other = (page) =>
@@ -43,14 +43,14 @@ const assertSidePanel = async (page) => {
   }).toBeCloseTo(0, 0);
 };
 
-test("默认五项直接平铺，并按所属资产高亮详情", async ({ page }) => {
+test("默认四项直接平铺，招聘机会与联系人高亮公司", async ({ page }) => {
   const check = trackConsoleErrors(page);
   await page.goto("#/home");
   await assertNav(page, [...labels, "其他"]);
   await expect(page.getByRole("button", { name: "打开业务资产" })).toHaveCount(
     0,
   );
-  for (const item of assetNavigationItems.slice(0, 5)) {
+  for (const item of assetNavigationItems.slice(0, labels.length)) {
     await nav(page)
       .getByRole("button", { name: item.label, exact: true })
       .click();
@@ -60,6 +60,8 @@ test("默认五项直接平铺，并按所属资产高亮详情", async ({ page 
     ).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
+  await page.goto("#/opportunities/opportunity-xinglan?tab=directions");
+  await expect(nav(page).getByRole("button", { name: "公司", exact: true })).toHaveAttribute("aria-current", "page");
   await page.goto("#/companies/company-xinglan/contacts/contact-chenyu");
   await expect(
     nav(page).getByRole("button", { name: "公司", exact: true }),
@@ -114,7 +116,6 @@ test("从用户菜单进入导航设置，保存后实时更新且刷新记忆",
   await save(page).click();
   await assertNav(page, [
     "岗位",
-    "招聘机会",
     "候选人",
     "知识图谱",
     "论文",
@@ -123,7 +124,6 @@ test("从用户菜单进入导航设置，保存后实时更新且刷新记忆",
   await page.reload();
   await assertNav(page, [
     "岗位",
-    "招聘机会",
     "候选人",
     "知识图谱",
     "论文",
@@ -161,7 +161,7 @@ test("允许全部放入其他或全部平铺，不产生不可达入口", async
   await assertNav(page, ["其他"]);
   await nav(page).getByRole("button", { name: "其他", exact: true }).click();
   await expect(other(page).locator(".s1-asset-nav-items button")).toHaveCount(
-    7,
+    6,
   );
   await assertSidePanel(page);
   await page.keyboard.press("Escape");
@@ -186,7 +186,6 @@ test("导航配置在同源页面间同步", async ({ page, context }) => {
   await save(page).click();
   await assertNav(second, [
     "岗位",
-    "招聘机会",
     "候选人",
     "知识图谱",
     "专利",
@@ -222,7 +221,7 @@ test("设置覆盖加载、读取失败重试和受限状态", async ({ page }) 
   await page.goto("#/settings/navigation?state=error");
   await expect(page.getByText("设置读取失败", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "重新加载", exact: true }).click();
-  await expect(page.getByRole("switch", { name: /^平铺显示/ })).toHaveCount(7);
+  await expect(page.getByRole("switch", { name: /^平铺显示/ })).toHaveCount(6);
   await page.goto("#/settings/navigation?state=permission-limited");
   await expect(page.getByText("暂无权限修改导航设置。")).toBeVisible();
   for (const control of await page.getByRole("switch").all())
@@ -231,6 +230,7 @@ test("设置覆盖加载、读取失败重试和受限状态", async ({ page }) 
 });
 
 test("配置结构校验保留合法空列表并清理无效值", () => {
+  expect(normalizeAssetNavigation({ version: 1, visibleIds: ["opportunities", "positions"] })).toEqual(["companies", "positions"]);
   expect(normalizeAssetNavigation({ version: 1, visibleIds: [] })).toEqual([]);
   expect(
     normalizeAssetNavigation({
@@ -448,7 +448,7 @@ test("导航设置桌面和手机沿用公共设置布局", async ({ page }) => 
     await page.setViewportSize({ width, height: 900 });
     await page.goto("#/settings/navigation");
     await expect(page.getByRole("switch", { name: /^平铺显示/ })).toHaveCount(
-      7,
+      6,
     );
     await expectNoHorizontalOverflow(page);
     await page.screenshot({

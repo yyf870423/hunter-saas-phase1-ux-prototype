@@ -357,12 +357,12 @@ export function ImportsPage() {
         }
       >
         {step === "file" ? (
-          <div className="s4-import-step">
+          <div className="s4-import-step s4-import-entry">
             <FormField label="资产类型" required>
               <SelectMenu
                 label="选择类型"
                 value={type}
-                options={["候选人", "公司", "岗位", "知识图谱", "论文", "专利"]}
+                options={["候选人", "岗位", "知识图谱", "论文", "专利"]}
                 onChange={setType}
               />
             </FormField>

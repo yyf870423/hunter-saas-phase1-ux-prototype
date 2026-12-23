@@ -840,6 +840,7 @@ export const companies = [
   {
     id: "company-xinglan",
     name: "星澜机器人",
+    valueChain: "工业机器人整机与控制软件研发。\n上游：依赖视觉传感器及精密传动部件。\n下游：面向仓储和柔性制造场景。",
     industries: ["具身智能与机器人", "人工智能", "工业自动化"],
     location: "北京、上海",
     contacts: 2,

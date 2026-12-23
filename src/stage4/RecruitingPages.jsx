@@ -1,5 +1,7 @@
+import { PositionAnalysis } from "./position-analysis/PositionAnalysis";
+import { VisualPreview } from "./position-analysis/VisualPreview";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { RelationshipCanvas } from "../stage3/RelationshipCanvas";
 import { Composer } from "../stage2/automation-ui";
@@ -290,103 +292,6 @@ function buildRecommendationReportRecord() {
   };
 }
 
-function RecruitmentStrategySummary({ strategy, onAnalyze }) {
-  return (
-    <FieldGroup
-      title="招聘难度与找人建议"
-      description="由岗位 AI 解析生成；用于确定先从哪些渠道开始，不会自动启动任务。"
-      action={
-        <Button size="sm" icon="sparkles" onClick={onAnalyze}>
-          重新分析
-        </Button>
-      }
-    >
-      <div className="s4-recruitment-strategy-summary">
-        <section>
-          <span>
-            <small>综合招聘难度</small>
-            <b>{strategy.difficulty}</b>
-            <em>{strategy.score}</em>
-          </span>
-          <div aria-label={`招聘难度 ${strategy.score}`}>
-            {Array.from({ length: 10 }, (_, index) => (
-              <i key={index} className={index < 8 ? "is-active" : ""} />
-            ))}
-          </div>
-        </section>
-        <article>
-          <b>判断依据</b>
-          <p>{strategy.summary}</p>
-          <TagList items={strategy.signals} tone="warning" />
-        </article>
-      </div>
-      <ol className="s4-recruitment-strategy-steps">
-        {strategy.steps.map((step, index) => (
-          <li key={step.title}>
-            <em>{index + 1}</em>
-            <span>
-              <small>
-                {step.channel} · {step.timing}
-              </small>
-              <b>{step.title}</b>
-              <p>{step.description}</p>
-            </span>
-          </li>
-        ))}
-      </ol>
-    </FieldGroup>
-  );
-}
-
-function TargetCompanySuggestions({ items, onAnalyze, onSelect }) {
-  return (
-    <FieldGroup
-      title="建议挖猎的公司"
-      description="结合岗位对标关系、组织变化、股权窗口和人才流动信号生成；建议仅用于确定优先研究范围。"
-      action={
-        <Button size="sm" icon="sparkles" onClick={onAnalyze}>
-          重新分析
-        </Button>
-      }
-    >
-      <div className="s4-target-company-list">
-        {items.map((item) => (
-          <button type="button" key={item.id} onClick={() => onSelect(item)}>
-            <span className="s4-target-company-name">
-              <b>{item.name}</b>
-              <small>{item.targetTeams}</small>
-            </span>
-            <span className="s4-target-company-signal">
-              <StatusBadge
-                tone={
-                  item.signalType === "股权解禁"
-                    ? "warning"
-                    : item.signalType === "组织调整" ||
-                        item.signalType === "业务收缩"
-                      ? "danger"
-                      : "info"
-                }
-              >
-                {item.signalType}
-              </StatusBadge>
-              <p>{item.signal}</p>
-            </span>
-            <span className="s4-target-company-priority">
-              <StatusBadge
-                tone={item.priority === "优先" ? "success" : "neutral"}
-              >
-                {item.priority}
-              </StatusBadge>
-              <small>{item.evidence.length} 项依据</small>
-            </span>
-            <Icon name="chevronRight" />
-          </button>
-        ))}
-      </div>
-    </FieldGroup>
-  );
-}
-
 function PositionProfile({
   detail,
   view,
@@ -404,18 +309,16 @@ function PositionProfile({
   const navigate = useNavigate();
   const notify = useToast();
   const [versionOpen, setVersionOpen] = useState(false);
-  const [selectedVersion, setSelectedVersion] = useState("v3");
+  const [selectedVersion, setSelectedVersion] = useState(null);
   const [editSection, setEditSection] = useState(null);
-  const [activeTargetCompany, setActiveTargetCompany] = useState(null);
   const jdVersions = useMemo(
     () => [
-      {
-        id: "v3",
-        label: "v3 · 当前版本",
-        meta: "2026-08-19 · 岗位解析后用户确认",
-        content: detail.jd,
-        current: true,
-      },
+      ...[{jd:detail.jd,at:detail.updatedAt}, ...detail.versions].map(({jd,at},index)=>{
+        const id="v"+(detail.jdNumber-index);
+        return {id,label:index?id:id+" · 当前版本",current:index===0,content:jd,
+          meta:detail.id==="position-vla"&&id==="v3"?"2026-08-19 · 岗位解析后用户确认":at};
+      }),
+      ...(detail.id==="position-vla"?[
       {
         id: "v2",
         label: "v2",
@@ -428,8 +331,9 @@ function PositionProfile({
         meta: "2026-08-08 · 用户输入",
         content: `岗位职责\n负责公司具身智能 VLA 算法方向，推进模型训练和机器人真机落地，带领算法团队完成客户项目。\n\n任职要求\n熟悉机器人学习、强化学习和多模态大模型，有团队管理经验，能够在北京工作。`,
       },
+      ]:[]),
     ],
-    [detail.jd],
+    [detail.jd, detail.id, detail.jdNumber, detail.updatedAt, detail.versions],
   );
   const activeVersion =
     jdVersions.find((item) => item.id === selectedVersion) || jdVersions[0];
@@ -527,10 +431,10 @@ function PositionProfile({
                 >
                   编辑 JD
                 </Button>
-                <Button size="sm" onClick={() => setVersionOpen(true)}>
+                <Button size="sm" onClick={() => {setSelectedVersion(null);setVersionOpen(true)}}>
                   版本历史
                 </Button>
-                <Button size="sm" icon="sparkles" onClick={onOpenAiSetup}>
+                <Button size="sm" icon="sparkles" disabled={getOpportunityPermission()} onClick={onOpenAiSetup}>
                   AI 解析
                 </Button>
               </div>
@@ -571,135 +475,11 @@ function PositionProfile({
               ))}
             </ol>
           </FieldGroup>
+          {detail.hiringAnalysis?.suggested&&<FieldGroup title="招聘要求建议" description="未计入已确认招聘要求"><p className="s4-long-copy">{detail.hiringAnalysis.suggested}</p></FieldGroup>}
         </>
       ) : (
-        <>
-          <FieldGroup
-            title="岗位解析"
-            description="用于理解岗位和辅助寻访，不自动成为硬要求。"
-            action={
-              <Button
-                size="sm"
-                icon="edit"
-                onClick={() => setEditSection("analysis")}
-              >
-                编辑解析
-              </Button>
-            }
-          >
-            <div className="s4-analysis-list">
-              {detail.analysis.map(([label, value]) => (
-                <article key={label}>
-                  <b>{label}</b>
-                  <p>{value}</p>
-                </article>
-              ))}
-            </div>
-          </FieldGroup>
-          <RecruitmentStrategySummary
-            strategy={detail.recruitmentStrategy}
-            onAnalyze={onOpenAiSetup}
-          />
-          <TargetCompanySuggestions
-            items={detail.targetCompanySuggestions}
-            onAnalyze={onOpenAiSetup}
-            onSelect={setActiveTargetCompany}
-          />
-          <FieldGroup
-            title="寻访关键词"
-            description="最多 5 组，每组最多 2 个词。"
-            action={
-              <Button
-                size="sm"
-                icon="edit"
-                onClick={() => setEditSection("keywords")}
-              >
-                编辑
-              </Button>
-            }
-          >
-            <div className="s4-keyword-groups">
-              {detail.keywordGroups.map((group, index) => (
-                <span key={group.join("-")}>
-                  <em>组合 {index + 1}</em>
-                  {group.map((item) => (
-                    <b key={item}>{item}</b>
-                  ))}
-                </span>
-              ))}
-            </div>
-          </FieldGroup>
-        </>
+        <PositionAnalysis position={detail} seeded={detail.id==="position-vla"}/>
       )}
-      <Drawer
-        open={Boolean(activeTargetCompany)}
-        close={() => setActiveTargetCompany(null)}
-        title="建议挖猎依据"
-        className="s4-target-company-drawer"
-      >
-        {activeTargetCompany ? (
-          <div className="s4-target-company-detail">
-            <header>
-              <span>
-                <small>建议挖猎公司</small>
-                <h3>{activeTargetCompany.name}</h3>
-              </span>
-              <StatusBadge tone="success">
-                {activeTargetCompany.priority}
-              </StatusBadge>
-            </header>
-            <dl>
-              <div>
-                <dt>重点团队</dt>
-                <dd>{activeTargetCompany.targetTeams}</dd>
-              </div>
-              <div>
-                <dt>机会信号</dt>
-                <dd>
-                  <StatusBadge tone="warning">
-                    {activeTargetCompany.signalType}
-                  </StatusBadge>
-                </dd>
-              </div>
-            </dl>
-            <section>
-              <h4>信号摘要</h4>
-              <p>{activeTargetCompany.signal}</p>
-            </section>
-            <section>
-              <h4>与当前岗位的关系</h4>
-              <p>{activeTargetCompany.reason}</p>
-            </section>
-            <section>
-              <h4>分析依据</h4>
-              <div className="s4-target-company-evidence">
-                {activeTargetCompany.evidence.map((item) => (
-                  <button
-                    type="button"
-                    key={item}
-                    onClick={() => notify(`正在打开：${item}`, "info")}
-                  >
-                    <Icon name="file" />
-                    <span>{item}</span>
-                    <Icon name="external" />
-                  </button>
-                ))}
-              </div>
-            </section>
-            <footer>
-              <Button
-                onClick={() =>
-                  activeTargetCompany.companyId
-                    ? navigate(`/companies/${activeTargetCompany.companyId}`)
-                    : notify("该公司尚未建立正式公司资产", "info")
-                }
-              >
-                查看公司资料
-              </Button>
-            </footer>
-          </div>
-        ) : null}
-      </Drawer>
       <Modal
         open={versionOpen}
         close={() => setVersionOpen(false)}
@@ -714,7 +494,7 @@ function PositionProfile({
               disabled={activeVersion.current}
               onClick={() => {
                 setVersionOpen(false);
-                notify(`${activeVersion.id} 已恢复为新版本 v4`);
+                notify(`${activeVersion.id} 已恢复为新版本 v${detail.jdNumber + 1}`);
               }}
             >
               {activeVersion.current ? "当前版本" : `恢复 ${activeVersion.id}`}
@@ -2952,6 +2732,7 @@ export function PositionDetailPage() {
   const [params] = useSearchParams();
   const state = useOpportunityState();
   const navigate = useNavigate();
+  if (positionId === "preview-sensor-flow") return <VisualPreview allowFocus={params.get("layout") === "focus"} />;
   const position = state.positions.find((item) => item.id === positionId && !item.deletedAt) || batchPosition(positionId);
   if (!position) return <NotFoundState label="岗位" onBack={() => navigate("/positions")} />;
   if (params.get("tab") === "matching" && params.get("report")) {
@@ -2962,6 +2743,7 @@ export function PositionDetailPage() {
 
 function LegacyPositionDetailPage() {
   const { positionId } = useParams();
+  const { state: origin } = useLocation();
   useStartAtTop(positionId);
   const navigate = useNavigate();
   const notify = useToast();
@@ -2982,7 +2764,7 @@ function LegacyPositionDetailPage() {
         next.delete(key);
       else next.set(key, value);
     });
-    setParams(next);
+    setParams(next, { state: origin });
   };
   const setAiState = (state) =>
     updateQuery({
@@ -3027,7 +2809,10 @@ function LegacyPositionDetailPage() {
   }, [aiState]);
   if (!item)
     return <NotFoundState label="岗位" onBack={() => navigate("/positions")} />;
-  const detail = { ...positionDetail, ...item, ...item.legacyCounts, sourceOpportunity: item.origin?.label || "用户创建" };
+  const jdNumber=(item.id==="position-vla"?3:1)+(item.versions?.length||0);
+  const detail = { ...positionDetail, ...item, ...item.legacyCounts, sourceOpportunity: item.origin?.label || "用户创建",
+    versions:item.versions||[],jdNumber,jdVersion:item.id==="position-vla"&&jdNumber===3?positionDetail.jdVersion:"v"+jdNumber,
+    confirmedRequirements:item.id==="position-vla"?positionDetail.confirmedRequirements:[] };
   const aiRecord = buildPositionAiRecord(
     ["running", "review", "failed"].includes(aiState) ? aiState : "complete",
   );
@@ -3056,7 +2841,8 @@ function LegacyPositionDetailPage() {
           },
           { label: "岗位资料 v3", tone: "info" },
         ]}
-        onBack={() => navigate("/positions")}
+        backLabel={origin?.fromCompany ? "返回公司" : "返回列表"}
+        onBack={() => navigate(origin?.fromCompany || "/positions")}
         onDelete={() => setDeleteOpen(true)}
       >
         <TooltipText
@@ -3123,7 +2909,7 @@ function LegacyPositionDetailPage() {
           }
           aiState={aiState}
           aiRecord={aiRecord}
-          onOpenAiSetup={() => setAiState("setup")}
+          onOpenAiSetup={() => updateQuery({profile:"analysis",launch:"jd",ai:null})}
           onOpenAiDetails={() =>
             updateQuery({ panel: "details", process: aiRecord.id })
           }

@@ -22,8 +22,8 @@ function openQuestions({ showingSource, questions, settled }, draft) {
  * 补写岗位 JD 的状态：补写中 → 完成 / 失败 / 停止，之后可以采用建议值、按一句话修改、恢复原文。
  * 只改 JD 和用户点了采用（或在一句话里写明）的字段，不覆盖用户正在填的其它内容。
  */
-export function useJdDraft(updateDraft) {
-  const [state, setState] = useState(IDLE);
+export function useJdDraft(updateDraft, initial) {
+  const [state, setState] = useState(() => ({ ...IDLE, ...initial }));
   const timer = useRef(0);
   const patch = (next) => setState((current) => ({ ...current, ...(typeof next === "function" ? next(current) : next) }));
   const later = (work, delay) => {
@@ -49,6 +49,7 @@ export function useJdDraft(updateDraft) {
   };
   return {
     ...state,
+    snapshot: state,
     busy: state.status === "writing" || state.status === "revising",
     /** 还没回答的问题数。 */
     waiting: (draft) => openQuestions(state, draft).filter(({ id }) => !state.settled[id]).length,

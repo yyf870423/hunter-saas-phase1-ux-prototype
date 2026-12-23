@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { PositionCompanyAction } from "./company-research/PositionCompanyLink";
+import { PositionAnalysis } from "./position-analysis/PositionAnalysis";
 import { Button, DefinitionGrid, DetailHeader, DetailTabs, EntitySelect,
   FieldGroup, FormField, Modal, SourceList, StateBanner, StatusBadge, TagList, TextArea, useStartAtTop } from "./asset-ui";
 import { AssetRelatedTasks } from "./AssetRelatedTasks";
@@ -76,6 +78,7 @@ function PositionPipeline({ position }) {
 
 export function CreatedPositionWorkspace({ position }) {
   useStartAtTop(position.id);
+  const { state: origin } = useLocation();
   const state = useOpportunityState();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -89,29 +92,34 @@ export function CreatedPositionWorkspace({ position }) {
   const profile = params.get("profile") || "information";
   const currentOpportunity = state.opportunities.find((item) => !item.deletedAt && item.directions.some((direction) => !direction.archived && direction.positionId === position.id));
   const originOpportunity = state.opportunities.find((item) => item.id === position.origin.opportunityId && !item.deletedAt);
-  const changeTab = (value) => setParams({ tab: value });
+  const changeTab = (value) => setParams({ tab: value }, { state: origin });
   // 匹配进行中数量还在变，完成后再显示。
   const matchCount = position.processing.some((item) => item.type === "matching" && item.status === "running") ? undefined : position.matches.filter((id) => !excludedIds(position.id).includes(id)).length;
   return <div className="s4-detail-page"><DetailHeader icon="briefcase" title={position.name} subtitle={[position.company, position.location].filter(Boolean).join(" · ")}
     badges={[{ label: position.status, tone: position.status === "招聘中" ? "success" : "warning" }, { label: "岗位资料 v" + position.version, tone: "info" }]}
-    onBack={() => navigate("/positions")} onDelete={getOpportunityPermission() ? undefined : () => setRemove(true)}>
+    backLabel={origin?.fromCompany ? "返回公司" : "返回列表"} onBack={() => navigate(origin?.fromCompany || "/positions")} onDelete={getOpportunityPermission() ? undefined : () => setRemove(true)}>
     <Button icon="users" onClick={() => changeTab("matching")}>人岗匹配</Button><Button icon="sparkles" disabled={position.status !== "招聘中" || getOpportunityPermission()} onClick={() => setStart(true)}>开始找人</Button>
   </DetailHeader>
     <DetailTabs value={tab} onChange={changeTab} tabs={[{ value: "profile", label: "岗位资料" }, { value: "pipeline", label: "候选人流程", count: position.pipeline.length },
       { value: "matching", label: "匹配结果", count: matchCount }, { value: "talent-map", label: "人才梳理", count: position.talentMap?.rows.length || 0 }, { value: "interview", label: "面试资料" }, { value: "work", label: "关联任务" }, { value: "history", label: "处理与记录" }].filter(entry => isAssetDetailTabVisible(entry.value))} />
-    {tab === "profile" ? <div className="s4-detail-stack"><DetailTabs value={profile} onChange={(value) => setParams({ tab, profile: value })} tabs={[{ value: "information", label: "岗位信息" }, { value: "analysis", label: "招聘分析" }]} />
-      {profile === "analysis" ? <FieldGroup title="岗位解析"><StateBanner title="尚无已确认招聘分析" /></FieldGroup> : <>
+    {tab === "profile" ? <div className="s4-detail-stack"><DetailTabs value={profile} onChange={(value) => setParams({ tab, profile: value }, { state: origin })} tabs={[{ value: "information", label: "岗位信息" }, { value: "analysis", label: "招聘分析" }]} />
+      {profile === "analysis" ? <PositionAnalysis position={position}/> : <>
         <FieldGroup title="岗位基本资料" action={<div className="s4-command-actions"><Button size="sm" icon="edit" disabled={getOpportunityPermission()} onClick={() => setEdit("base")}>编辑资料</Button>
           <Button size="sm" disabled={getOpportunityPermission()} onClick={() => setStatus(position.status)}>变更状态</Button></div>}>
-          <DefinitionGrid items={[["招聘公司", position.companyId ? <button type="button" className="s4-inline-link" onClick={() => navigate("/companies/" + position.companyId)}>{position.company}</button> : position.company],
+          <DefinitionGrid items={[["招聘公司", position.companyId ? <span className="cr-copy">
+            <span><button type="button" className="s4-inline-link" onClick={() => navigate("/companies/" + position.companyId + "?tab=recruiting")}>{position.company}</button></span>
+            {position.originalCompany && position.originalCompany !== position.company && <small>原名称：{position.originalCompany}</small>}
+          </span> : <span className="cr-line">{position.company}<PositionCompanyAction role={position} /></span>],
             ["招聘状态", <StatusBadge>{position.status}</StatusBadge>], ["工作地点", position.location || "待确认"], ["年薪范围", salaryLabel(position.salary) || "待确认"],
             ["最低工作年限", position.experience || "待确认"], ["学历要求", educationLabel(position) || "待确认"], ["当前来源机会", currentOpportunity ? <button type="button" className="s4-inline-link" onClick={() => navigate("/opportunities/" + currentOpportunity.id + "?tab=directions")}>{currentOpportunity.title}</button> : "未关联"],
             ["最初创建来源", originOpportunity ? <button type="button" className="s4-inline-link" onClick={() => navigate("/opportunities/" + originOpportunity.id)}>{position.origin.label}</button> : position.origin.label]]} />
           <div className="s4-labeled-row"><b>关键技能</b><TagList items={position.skills} tone="info" /></div>
         </FieldGroup>
         <FieldGroup title="当前岗位 JD" description={"v" + position.version + " · 当前有效版本"} action={<div className="s4-command-actions"><Button icon="edit" size="sm" disabled={getOpportunityPermission()} onClick={() => setEdit("jd")}>编辑 JD</Button>
-          <Button size="sm" onClick={() => setVersions(true)}>版本历史</Button></div>}><div className="s4-jd-content">{position.jd.split("\n").map((line, index) => /^(岗位职责|任职要求)$/.test(line) ? <h3 key={index}>{line}</h3> : <p key={index}>{line || " "}</p>)}</div></FieldGroup>
+          <Button size="sm" onClick={() => setVersions(true)}>版本历史</Button>
+          <Button size="sm" icon="sparkles" disabled={getOpportunityPermission()} onClick={()=>setParams({tab,profile:"analysis",launch:"jd"},{state:origin})}>AI 解析</Button></div>}><div className="s4-jd-content">{position.jd.split("\n").map((line, index) => /^(岗位职责|任职要求)$/.test(line) ? <h3 key={index}>{line}</h3> : <p key={index}>{line || " "}</p>)}</div></FieldGroup>
         <FieldGroup title="已确认招聘要求" action={<Button size="sm" icon="edit" disabled={getOpportunityPermission()} onClick={() => setEdit("requirements")}>编辑要求</Button>}><p className="s4-long-copy">{position.requirements || "暂无单独确认的招聘要求"}</p></FieldGroup>
+        {position.hiringAnalysis?.suggested&&<FieldGroup title="招聘要求建议" description="未计入已确认招聘要求"><p className="s4-long-copy">{position.hiringAnalysis.suggested}</p></FieldGroup>}
         <FieldGroup title="用户备注"><p className="s4-long-copy">{position.note || "暂无备注"}</p></FieldGroup>
       </>}
     </div> : tab === "talent-map" ? <PositionTalentMap position={position} /> : tab === "pipeline" ? <PositionPipeline position={position} /> : tab === "matching" ? <MatchingResults key={position.id} created={position} /> : tab === "work" ? <AssetRelatedTasks assetType="position" assetId={position.id} /> : tab === "history" ? <div className="s4-detail-stack">

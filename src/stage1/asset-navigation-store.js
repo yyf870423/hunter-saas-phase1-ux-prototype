@@ -6,7 +6,6 @@ export const assetNavigationKey = "hunter-asset-navigation-v1";
 const assetOrder = [
   "companies",
   "positions",
-  "opportunities",
   "candidates",
   "mappings",
   "papers",
@@ -16,7 +15,7 @@ const catalog = navSections.slice(1).flatMap((section) => section.items);
 export const assetNavigationItems = assetOrder
   .map((id) => catalog.find((item) => item.id === id))
   .filter(Boolean);
-export const defaultVisibleAssetIds = assetOrder.slice(0, 5);
+export const defaultVisibleAssetIds = assetOrder.slice(0, 4);
 export const defaultVisibleGraphTypeIds = defaultGraphTypeIds;
 
 function normalizeIds(value, field, ids, defaults) {
@@ -31,8 +30,12 @@ function normalizeIds(value, field, ids, defaults) {
   return value[field].length && !visibleIds.length ? [...defaults] : visibleIds;
 }
 
-export const normalizeAssetNavigation = (value) =>
-  normalizeIds(value, "visibleIds", assetOrder, defaultVisibleAssetIds);
+export const normalizeAssetNavigation = (value) => {
+  const migrated = Array.isArray(value?.visibleIds) && value.visibleIds.includes("opportunities")
+    ? { ...value, visibleIds: [...value.visibleIds, "companies"] }
+    : value;
+  return normalizeIds(migrated, "visibleIds", assetOrder, defaultVisibleAssetIds);
+};
 export const normalizeGraphTypeNavigation = (value) =>
   normalizeIds(
     value,

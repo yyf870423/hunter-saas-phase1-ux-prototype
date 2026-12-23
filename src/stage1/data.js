@@ -24,7 +24,6 @@ export const navSections = [
     label: "招聘资产",
     items: [
       { id: "companies", label: "公司", icon: "building" },
-      { id: "opportunities", label: "招聘机会", icon: "target" },
       { id: "positions", label: "岗位", icon: "briefcase" },
     ],
   },
