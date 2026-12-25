@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from "react";
 import { initialLinks, libraryWorks } from "./publication-library-data.js";
-import { autoLinks, parseScopeSentence, worksFor } from "./publication-scope.js";
+import { autoLinks, parseScopeSentence, workPeople, worksFor } from "./publication-scope.js";
 import { privateWork } from "./publication-work.js";
 
 // 仅供原型演示：用户选的方向、导入的内容和候选人关联保存在浏览器本地，新标签页也能看到。
-const storageKey = "hunter-publications-v1";
+const storageKey = "hunter-publications-v2";
 const kinds = ["papers", "patents"];
 
 const trashedWorks = () => [
@@ -47,7 +47,7 @@ const sampleImports = () => ({
 });
 
 const freshState = () => ({
-  demo: "fresh", scopes: [], imports: [], privateWorks: [], trash: trashedWorks(), collected: [], refused: [], links: initialLinks,
+  demo: "fresh", scopes: [], imports: [], privateWorks: [], trash: trashedWorks(), links: initialLinks,
 });
 
 const sampleScope = (kind, sentence, name) => {
@@ -88,12 +88,8 @@ export const usePublications = () => useSyncExternalStore(subscribe, () => state
 
 export const resetPublications = (demo = "fresh") => commit(demo === "filled" ? filledState() : freshState());
 
-/** 库里的作品，含运营后来收录的；不含用户单独保存的。 */
-export const collectedLibrary = (current) =>
-  Object.fromEntries(kinds.map((kind) => [kind, [...libraryWorks[kind], ...current.collected.filter((work) => work.kind === kind)]]));
-
 export const findWork = (current, kind, id) =>
-  collectedLibrary(current)[kind].find((work) => work.id === id) ||
+  libraryWorks[kind].find((work) => work.id === id) ||
   current.privateWorks.find((work) => work.kind === kind && work.id === id);
 
 export const importedWorks = (current, kind) =>
@@ -102,9 +98,8 @@ export const importedWorks = (current, kind) =>
 /** 列表能看到的只有两类：所选方向命中的，和自己导入的。 */
 export function visibleWorks(current, kind, tab = "all") {
   if (tab === "imported") return importedWorks(current, kind);
-  const library = collectedLibrary(current);
   const scopes = current.scopes.filter((scope) => scope.kind === kind && (tab === "all" || scope.id === tab));
-  const works = scopes.flatMap((scope) => worksFor(kind, scope.conditions, library));
+  const works = scopes.flatMap((scope) => worksFor(kind, scope.conditions));
   if (tab === "all") works.push(...importedWorks(current, kind));
   return [...new Map(works.map((work) => [work.id, work])).values()];
 }
@@ -150,13 +145,13 @@ export function removeImported(ids) {
 
 const sameTitle = (left, right) => left.trim().toLowerCase() === right.trim().toLowerCase();
 /** 删除期间库里已经收录了同一篇时，返回库里的那篇。 */
-export const collectedTwin = (current, work) =>
-  collectedLibrary(current)[work.kind].find((item) => sameTitle(item.title, work.title));
+export const collectedTwin = (work) =>
+  libraryWorks[work.kind].find((item) => sameTitle(item.title, work.title));
 
 export function restoreWork(id) {
   const work = state.trash.find((item) => item.id === id);
   if (!work) return;
-  const twin = collectedTwin(state, work);
+  const twin = collectedTwin(work);
   const { deletedAt, remaining, ...restored } = work;
   commit({
     ...state,
@@ -169,23 +164,29 @@ export function restoreWork(id) {
 }
 export const purgeWork = (id) => commit({ ...state, trash: state.trash.filter((item) => item.id !== id) });
 
-/** 用户确认、否认或解除关联。用户的决定优先，系统重新比对时不改。 */
-export function decideLink(workId, person, candidateId, status) {
-  const others = state.links.filter((item) => !(item.workId === workId && item.person === person && item.candidateId === candidateId));
-  const existing = state.links.filter((item) => item.workId === workId && item.person === person && item.status === "linked");
-  const kept = status === "linked" ? others.filter((item) => !existing.includes(item)) : others;
-  commit({ ...state, links: [...kept, { workId, person, candidateId, status, source: "user", reason: "你确认过是本人" }] });
+const pairOf = (item) => `${item.workId}|${item.person}|${item.candidateId}`;
+/** 用户确认、否认或解除关联，可以一次处理很多条，返回撤销的方法。用户的决定优先，系统重新比对时不改。 */
+export function decideLinks(items, status) {
+  const pairs = new Set(items.map(pairOf));
+  // 同一处署名只能是一个人：确认时替换掉原来关联的人。
+  const people = new Set(items.map((item) => `${item.workId}|${item.person}`));
+  const replaced = (item) => pairs.has(pairOf(item)) || (status === "linked" && item.status === "linked" && people.has(`${item.workId}|${item.person}`));
+  const before = state.links.filter(replaced);
+  const decided = items.map(({ workId, person, candidateId }) =>
+    ({ workId, person, candidateId, status, source: "user", reason: status === "linked" ? "你确认过是本人" : "你说过不是本人" }));
+  commit({ ...state, links: [...state.links.filter((item) => !replaced(item)), ...decided] });
+  return () => commit({ ...state, links: [...state.links.filter((item) => !pairs.has(pairOf(item))), ...before] });
 }
+export const decideLink = (workId, person, candidateId, status) => decideLinks([{ workId, person, candidateId }], status);
 
-/** 运营收录：进入 Hunter 的库，用户单独保存的那份换成库里的，候选人关联保留。 */
-export function collectWork(id, fields) {
-  const work = state.privateWorks.find((item) => item.id === id);
-  if (!work) return;
-  const { private: _own, fileName, ...collected } = work;
+/** 单独保存的可以改；作者或单位变了要重新和候选人比对，用户判断过的不动。 */
+export function updatePrivateWork(id, fields) {
+  const work = { ...state.privateWorks.find((item) => item.id === id), ...fields };
+  const kept = state.links.filter((item) => item.workId !== id || (item.source === "user" && workPeople(work).includes(item.person)));
+  const decided = new Set(kept.map(pairOf));
   commit({
     ...state,
-    privateWorks: state.privateWorks.filter((item) => item.id !== id),
-    collected: [...state.collected, { ...collected, ...fields }],
+    privateWorks: state.privateWorks.map((item) => (item.id === id ? work : item)),
+    links: [...kept, ...autoLinks(work).filter((item) => !decided.has(pairOf(item)))],
   });
 }
-export const refuseWork = (id) => commit({ ...state, refused: [...state.refused, id] });

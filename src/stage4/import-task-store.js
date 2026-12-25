@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { createImportDetailSamples, createPublicationImportTask, importTaskSummary, replaceImportItem } from "./import-task-details";
-import { answerTwin, completeTitle, finishPublicationItems, importedFrom } from "./publication-import";
-import { addImports, collectedLibrary, publicationState } from "./publication-store";
+import { answerTwin, completeTitle, discardFile, finishPublicationItems, importedFrom, keepFile } from "./publication-import";
+import { libraryWorks } from "./publication-library-data";
+import { addImports, publicationState } from "./publication-store";
 
 let tasks = createImportDetailSamples();
 const listeners = new Set();
@@ -37,7 +38,7 @@ export function finishPublicationImport(taskId) {
   settle(taskId, task => importTaskSummary({
     ...task,
     updatedAt: "刚刚",
-    items: finishPublicationItems(task.publication, task.items, collectedLibrary(publicationState()),
+    items: finishPublicationItems(task.publication, task.items, libraryWorks,
       publicationState().imports.map(item => item.workId), publicationState().privateWorks),
   }));
 }
@@ -50,7 +51,11 @@ export function startPublicationImport(kind, entries, file) {
 }
 
 export const completeImportTitle = (task, item, title) =>
-  settle(task.id, current => replaceImportItem(current, completeTitle(task.publication, item, title, collectedLibrary(publicationState()), publicationState().privateWorks)));
+  settle(task.id, current => replaceImportItem(current, completeTitle(task.publication, item, title, libraryWorks, publicationState().privateWorks)));
 
 export const answerImportTwin = (task, item, same) =>
   settle(task.id, current => replaceImportItem(current, answerTwin(task.publication, item, same)));
+
+/** 内容不像论文（专利）的：用户决定保存还是不保存。 */
+export const answerImportFile = (task, item, keep) =>
+  settle(task.id, current => replaceImportItem(current, keep ? keepFile(task.publication, item, libraryWorks, publicationState().privateWorks) : discardFile(item)));

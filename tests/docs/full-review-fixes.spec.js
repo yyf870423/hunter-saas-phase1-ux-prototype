@@ -90,15 +90,16 @@ test("周期运行的否定与仅分析不能隐式解决身份冲突", async ({
 });
 
 for (const [device, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 844]]) {
-  test(`${device}：库里的论文不能删除，自己导入的可以；分页数量与实际一致`, async ({ page }) => {
+  test(`${device}：库里的论文不能编辑和删除，单独保存的可以；分页数量与实际一致`, async ({ page }) => {
     const errors = trackConsoleErrors(page);
     await page.setViewportSize({ width, height });
     await page.goto("#/papers/paper-vla-survey");
     await expect(page.locator(".s4-detail-page h1")).toBeVisible();
     await expect(button(page, "删除")).toHaveCount(0);
+    await expect(button(page, "编辑")).toHaveCount(0);
     await page.goto("#/papers?state=filled");
     await page.goto("#/papers/paper-private-report");
-    await expect(button(page, "编辑")).toHaveCount(0);
+    await expect(button(page, "编辑")).toBeVisible();
     await button(page, "删除").click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await capture(page, `${device}-paper-delete`);

@@ -21,6 +21,7 @@ import {
 } from "./import-task-details";
 import { BatchMatchingSummary } from "./AutoMatching";
 import { importedPeople, importedPositions } from "./auto-matching-demo";
+import { publicationOutcome } from "./publication-import";
 import "./import-task-detail.css";
 
 const completionText = {
@@ -120,7 +121,7 @@ function FieldPending({ item }) {
   );
 }
 
-function ItemDetail({ item, kind, onComplete, onAnswerTwin }) {
+function ItemDetail({ item, kind, onComplete, onAnswerTwin, onAnswerFile }) {
   return (
     <div className="s4-import-item-detail">
       <dl>
@@ -172,13 +173,19 @@ function ItemDetail({ item, kind, onComplete, onAnswerTwin }) {
           </Button>
         </div>
       ) : null}
+      {item.notWork ? (
+        <div className="s4-import-item-actions">
+          <Button onClick={() => onAnswerFile(item, true)}>仍然保存</Button>
+          <Button tone="primary" onClick={() => onAnswerFile(item, false)}>不保存</Button>
+        </div>
+      ) : null}
       {item.twinId ? (
         <>
           <div className="s4-duplicate-compare">
             <article>
               <small>你导入的</small>
               <b>{item.name}</b>
-              <p>{item.raw.replace(item.name, "").trim()}</p>
+              <p>{item.raw.replace(item.name, "").trim() || item.source}</p>
             </article>
             <Icon name="refresh" />
             <article>
@@ -210,6 +217,25 @@ function ItemDetail({ item, kind, onComplete, onAnswerTwin }) {
   );
 }
 
+/** 同一种待确认有好几份时，可以一次处理完。补标题只能逐份来。 */
+function PendingTogether({ task, onAnswerTwin, onAnswerFile }) {
+  const notify = useToast();
+  const waiting = (outcome) => task.items.filter((item) => item.status === "pending" && publicationOutcome(item) === outcome);
+  const unit = task.publication === "patents" ? "件" : "篇";
+  return [
+    ["twin", `标题和库里的一样、编号不同`, `都算同一${unit}`, (item) => onAnswerTwin(task, item, true)],
+    ["not-work", `内容不像${task.type}`, "都不保存", (item) => onAnswerFile(task, item, false)],
+  ].map(([outcome, text, action, answer]) => {
+    const items = waiting(outcome);
+    return items.length > 1 ? (
+      <p key={outcome}>
+        {items.length} 份{text}。
+        <button type="button" className="s4-inline-link is-control is-compact" onClick={() => { items.forEach(answer); notify(`${items.length} 份已处理`); }}>{action}</button>
+      </p>
+    ) : null;
+  });
+}
+
 export function ImportTaskDetail({
   task,
   taskId,
@@ -221,6 +247,7 @@ export function ImportTaskDetail({
   onCompleteName,
   onCompleteTitle,
   onAnswerTwin,
+  onAnswerFile,
   onOpenImported,
   view = "ready",
 }) {
@@ -386,11 +413,12 @@ export function ImportTaskDetail({
                   {task.publication && counts.success ? (
                     <p>
                       成功 {counts.success}：库里已有 {counts.library}，单独保存 {counts.private}。
-                      <button type="button" className="s4-inline-link" onClick={() => onOpenImported(task.publication)}>
+                      <button type="button" className="s4-inline-link is-control is-compact" onClick={() => onOpenImported(task.publication)}>
                         查看我导入的{task.type}
                       </button>
                     </p>
                   ) : null}
+                  {task.publication ? <PendingTogether task={task} onAnswerTwin={onAnswerTwin} onAnswerFile={onAnswerFile} /> : null}
                   {counts.fieldPending ? (
                     <p>
                       成功 {counts.success}，其中 {counts.fieldPending} 条含字段待核（已计入成功，不额外增加人数）。
@@ -571,6 +599,9 @@ export function ImportTaskDetail({
                                       <ItemDetail item={item} kind={task.publication} onComplete={setNaming} onAnswerTwin={(row, same) => {
                                         onAnswerTwin(task, row, same);
                                         notify(same ? "已换成库里的" : "已单独保存");
+                                      }} onAnswerFile={(row, keep) => {
+                                        onAnswerFile(task, row, keep);
+                                        notify(keep ? "已继续保存" : "没有保存这份文件");
                                       }} />
                                     </section>
                                   </td>

@@ -1286,20 +1286,11 @@ export const riskItems = [
   },
 ];
 
-// 用户单独保存、有公开编号、库里没有的论文和专利；不含是谁保存的。
-export const publicationIntakeSamples = [
-  { id: "intake-1", kind: "papers", title: "Contact-Rich Assembly with Residual Policies", titleZh: "基于残差策略的接触装配", year: 2026, authors: ["Jie Luo", "Ming Zhao"], institutions: ["Tsinghua University"], doi: "10.48999/assembly.2026.044", directions: ["机器人操作", "机器人学习"], industries: ["具身智能与机器人"], summary: "用少量真机数据修正基础策略，完成插接、拧紧等接触装配任务。", teams: "4 个", savedAt: "12-24", status: "待处理" },
-  { id: "intake-2", kind: "patents", title: "一种机器人末端力控的标定方法", year: 2026, inventors: ["周凯"], applicant: "上海柔触科技有限公司", publicationNo: "CN119500321A", directions: ["传感器与测量"], industries: ["具身智能与机器人"], summary: "在不拆卸末端工具的情况下完成力传感器标定，缩短产线停机时间。", teams: "3 个", savedAt: "12-23", status: "待处理" },
-  { id: "intake-3", kind: "papers", title: "Efficient Long-Context Serving on Edge Clusters", titleZh: "边缘集群上的长上下文推理服务", year: 2025, authors: ["Yan Shi"], institutions: ["Peking University"], arxivId: "2512.09113", directions: ["模型推理系统"], industries: ["人工智能"], summary: "在算力有限的边缘集群上提供长文本推理服务的调度方法。", teams: "2 个", savedAt: "12-21", status: "已收录" },
-  { id: "intake-4", kind: "papers", title: "Notes on Robot Teleoperation", year: 2023, authors: [], institutions: [], doi: "10.48999/notes.2023.3", directions: [], industries: [], summary: "", teams: "1 个", savedAt: "12-18", status: "不收录" },
-];
-
 export const operationsNav = [
   { label: "运营概况", icon: "dashboard", to: "/ops/overview" },
   { label: "用户与工作空间", icon: "users", to: "/ops/users-workspaces" },
   { label: "订阅与额度", icon: "creditCard", to: "/ops/subscriptions" },
   { label: "运行与故障", icon: "activity", to: "/ops/tasks", badge: 3 },
   { label: "系统能力", icon: "database", to: "/ops/capabilities" },
-  { label: "论文专利收录", icon: "paper", to: "/ops/publications" },
   { label: "支持与审计", icon: "shield", to: "/ops/support" },
 ];

@@ -1330,14 +1330,13 @@ test("论文作者与机构紧凑展示并支持查看全部作者", async ({ pa
   await expect(
     people.getByText("Shanghai AI Laboratory", { exact: true }),
   ).toBeVisible();
-  const more = people.getByRole("button", { name: /还有 15 位作者/ });
+  const more = people.getByRole("button", { name: /还有 79 位作者/ });
   await expect(more).toBeVisible();
   await more.click();
   const remaining = page.getByRole("dialog", { name: "其余作者" });
   await expect(remaining).toBeVisible();
-  await expect(remaining.locator(".s4-authorship-list article")).toHaveCount(
-    15,
-  );
+  // 一次最多列 50 位，其余靠搜索。
+  await expect(remaining.locator(".s4-authorship-list article")).toHaveCount(50);
   await expect(
     remaining.getByText("Shanghai Jiao Tong University", { exact: true }),
   ).toBeVisible();
@@ -1357,7 +1356,7 @@ test("论文作者与机构紧凑展示并支持查看全部作者", async ({ pa
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("#/papers/paper-vla-survey");
   await expectNoHorizontalOverflow(page);
-  await page.getByRole("button", { name: /还有 15 位作者/ }).click();
+  await page.getByRole("button", { name: /还有 79 位作者/ }).click();
   const mobilePanel = page.getByRole("dialog", { name: "其余作者" });
   const panelBox = await mobilePanel.boundingBox();
   expect(panelBox.x).toBeGreaterThanOrEqual(8);
@@ -1492,7 +1491,7 @@ test("论文作者身份和专利发明人身份使用同一审核边界", async
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("#/papers/paper-vla-survey");
-  await page.evaluate(() => localStorage.removeItem("hunter-publications-v1"));
+  await page.evaluate(() => localStorage.removeItem("hunter-publications-v2"));
   await page.reload();
   await page.getByRole("button", { name: "Yifan Jiang", exact: true }).click();
   await expect(

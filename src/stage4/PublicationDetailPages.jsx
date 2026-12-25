@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
+import { SearchField } from "../stage1/ui";
 import {
   Button,
   DefinitionGrid,
@@ -17,12 +18,14 @@ import {
   SourceList,
   StatusBadge,
   TagList,
+  TextArea,
+  TextInput,
   useToast,
 } from "./asset-ui";
 import { AssetRelatedTasks } from "./AssetRelatedTasks";
 import { candidates } from "./data";
 import { openFilePreview } from "./file-preview";
-import { decideLink, findWork, removeImported, usePublications, workLinks } from "./publication-store";
+import { decideLink, findWork, removeImported, updatePrivateWork, usePublications, workLinks } from "./publication-store";
 import { candidateName } from "./publication-ui";
 import "./publications.css";
 
@@ -441,8 +444,13 @@ function AcademicPeopleList({
         name,
         affiliations: institutions[index] ? [institutions[index]] : [],
       }));
-  const visiblePeople = personRecords.slice(0, 5);
-  const hiddenPeople = personRecords.slice(5);
+  // 作者可能上千位：先显示前 5 位和跟候选人有关的，其余展开后可以搜索。
+  const shown = (record, index) => index < 5 || links.some((item) => item.person === record.name);
+  const visiblePeople = personRecords.filter(shown);
+  const hiddenPeople = personRecords.filter((record, index) => !shown(record, index));
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const matched = hiddenPeople.filter((record) => !needle || `${record.name} ${record.affiliations.join(" ")}`.toLowerCase().includes(needle));
   useEffect(() => {
     if (!moreOpen) return undefined;
     const close = (event) => {
@@ -547,8 +555,11 @@ function AcademicPeopleList({
                 <Icon name="close" />
               </button>
             </header>
+            {hiddenPeople.length > 20 ? <SearchField value={query} onChange={setQuery} placeholder={`搜索${noun}${kind === "papers" ? "或单位" : ""}`} /> : null}
             <div className="s4-authorship-list">
-              {hiddenPeople.map(personItem)}
+              {matched.slice(0, 50).map(personItem)}
+              {matched.length > 50 ? <p className="s4-publication-cell-note">还有 {matched.length - 50} 位没有列出，搜索姓名可以找到。</p> : null}
+              {matched.length ? null : <p className="s4-publication-cell-note">没有这位{noun}。</p>}
             </div>
           </FloatingPanel>
         </div>
@@ -565,6 +576,7 @@ function useWorkDetail(kind, id) {
   const work = findWork(state, kind, id);
   const [identity, setIdentity] = useState(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   const back = () => navigate(location.state?.from || `/${kind}`);
   const links = work ? workLinks(state, work.id) : [];
   const label = kind === "papers" ? "论文" : "专利";
@@ -583,6 +595,7 @@ function useWorkDetail(kind, id) {
         <PersonIdentityReview kind={kind} work={work} person={identity.person} institution={identity.institution} close={() => setIdentity(null)}
           sourceMeta={kind === "papers" ? `${work.year} · ${work.venue}` : `${work.type} · ${work.applicationNo}`} />
       ) : null}
+      {editing ? <EditWorkModal kind={kind} work={work} close={() => setEditing(false)} /> : null}
       <DeleteAssetModal
         open={deleteOpen} close={() => setDeleteOpen(false)} assetLabel={label} assetName={work.title}
         impact="只删除单独保存的这一份。候选人不会删除，恢复后关联也会恢复。"
@@ -590,7 +603,43 @@ function useWorkDetail(kind, id) {
       />
     </>
   ) : null;
-  return { navigate, work, back, people, overlays, onDelete: work?.private ? () => setDeleteOpen(true) : undefined };
+  return { navigate, work, back, people, overlays, onEdit: work?.private ? () => setEditing(true) : undefined, onDelete: work?.private ? () => setDeleteOpen(true) : undefined };
+}
+
+/** 单独保存的内容从文件里自动读出，读错了可以改。库里的不能改。 */
+function EditWorkModal({ kind, work, close }) {
+  const notify = useToast();
+  const papers = kind === "papers";
+  const [title, setTitle] = useState(work.title);
+  const [year, setYear] = useState(String(work.year || ""));
+  const [place, setPlace] = useState(papers ? work.venue : work.applicant);
+  const [people, setPeople] = useState((papers ? work.authorships.map(([name, units]) => [name, ...units].join("，")) : work.inventors).join("\n"));
+  const badYear = Boolean(year.trim()) && !/^(19|20)\d{2}$/.test(year.trim());
+  const save = () => {
+    const lines = people.split("\n").map((line) => line.split(/[，,]/).map((part) => part.trim()).filter(Boolean)).filter((parts) => parts.length);
+    const names = lines.map(([name]) => name);
+    updatePrivateWork(work.id, {
+      title: title.trim(), year: year.trim() ? Number(year) : undefined,
+      ...(papers
+        ? { venue: place.trim(), authorships: lines.map(([name, ...units]) => [name, units]), authors: names, institutions: [...new Set(lines.flatMap(([, ...units]) => units))] }
+        : { applicant: place.trim(), inventors: names }),
+    });
+    notify("已保存，并重新和候选人比对");
+    close();
+  };
+  return (
+    <Modal open close={close} title={`编辑${papers ? "论文" : "专利"}`}
+      footer={<><Button onClick={close}>取消</Button><Button tone="primary" disabled={!title.trim() || badYear} onClick={save}>保存</Button></>}>
+      <div className="s4-form-grid">
+        <FormField label={papers ? "标题" : "专利名称"} required span={2}><TextInput ariaLabel="标题" value={title} onChange={setTitle} /></FormField>
+        <FormField label={papers ? "会议或期刊" : "申请人"}><TextInput ariaLabel={papers ? "会议或期刊" : "申请人"} value={place} onChange={setPlace} /></FormField>
+        <FormField label="年份" error={badYear ? "填四位数字的年份" : undefined}><TextInput ariaLabel="年份" inputMode="numeric" value={year} onChange={setYear} /></FormField>
+        <FormField label={papers ? "作者，一行一位，姓名后面用逗号隔开单位" : "发明人，一行一位"} span={2}>
+          <TextArea ariaLabel={papers ? "作者" : "发明人"} rows={5} value={people} onChange={setPeople} placeholder={papers ? "Hao Lin，Tuojie Robotics" : "林昊"} />
+        </FormField>
+      </div>
+    </Modal>
+  );
 }
 
 const privateBadge = (work) => (work.private ? [{ label: "单独保存", tone: "neutral" }] : []);
@@ -611,7 +660,7 @@ function WorkCategories({ work }) {
 
 export function PaperDetailPage() {
   const { paperId } = useParams();
-  const { navigate, work, back, people, overlays, onDelete } = useWorkDetail("papers", paperId);
+  const { navigate, work, back, people, overlays, onEdit, onDelete } = useWorkDetail("papers", paperId);
   if (!work) return <NotFoundState label="论文" onBack={() => navigate("/papers")} />;
   const sources = [
     ...(work.doi ? [{ title: "出版页面", description: work.doi, meta: "", href: `https://doi.org/${work.doi}` }] : []),
@@ -621,7 +670,7 @@ export function PaperDetailPage() {
   return (
     <div className="s4-detail-page s4-academic-detail">
       <DetailHeader icon="paper" title={work.title} subtitle={[work.year, work.venue].filter(Boolean).join(" · ")}
-        badges={privateBadge(work)} onBack={back} onDelete={onDelete} />
+        badges={privateBadge(work)} onBack={back} onEdit={onEdit} onDelete={onDelete} />
       {work.titleZh ? (
         <section className="s4-paper-hero">
           <small>中文标题</small>
@@ -648,13 +697,13 @@ export function PaperDetailPage() {
 
 export function PatentDetailPage() {
   const { patentId } = useParams();
-  const { navigate, work, back, people, overlays, onDelete } = useWorkDetail("patents", patentId);
+  const { navigate, work, back, people, overlays, onEdit, onDelete } = useWorkDetail("patents", patentId);
   if (!work) return <NotFoundState label="专利" onBack={() => navigate("/patents")} />;
   const files = uploadedFile(work);
   return (
     <div className="s4-detail-page s4-academic-detail">
       <DetailHeader icon="patent" title={work.title} subtitle={[work.type, work.applicant].filter(Boolean).join(" · ")}
-        badges={privateBadge(work)} onBack={back} onDelete={onDelete} />
+        badges={privateBadge(work)} onBack={back} onEdit={onEdit} onDelete={onDelete} />
       <div className="s4-detail-stack">
         <FieldGroup title="专利摘要"><p className="s4-long-copy">{work.summary || "没有摘要"}</p></FieldGroup>
         <WorkCategories work={work} />

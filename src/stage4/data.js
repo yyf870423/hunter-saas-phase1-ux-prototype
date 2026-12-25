@@ -1079,6 +1079,12 @@ export const landscapes = [
   },
 ];
 
+// 综述常有几十到上千位作者，用来看人多时怎么找。
+const manyAuthors = ["Bowen", "Chenxi", "Dawei", "Enze", "Fangyuan", "Guanyu", "Haoran", "Jialin"].flatMap((given, row) =>
+  ["Ding", "Fan", "Guo", "Hou", "Kang", "Mao", "Pan", "Shi"].map((family, column) => [
+    `${given} ${family}`,
+    [["Tsinghua University", "Peking University", "Fudan University", "Zhejiang University", "Nanjing University"][(row + column) % 5]],
+  ]));
 const paperRecords = [
   {
     id: "paper-vla-survey",
@@ -1107,6 +1113,7 @@ const paperRecords = [
       ["Qian Yu", ["Shanghai Jiao Tong University"]],
       ["Jingwen Luo", ["Shanghai AI Laboratory"]],
       ["Daniel Wu", ["Qiongding AI"]],
+      ...manyAuthors,
     ],
     citations: 42,
     tags: ["VLA", "机器人学习", "多模态决策"],
@@ -1298,7 +1305,7 @@ export const patents = [
     applicant: "深圳灵跃科技有限公司",
     inventors: ["陈楚宁", "李博", "许佳"],
     applicationNo: "CN202510987654.2",
-    publicationNo: "CN117654321A",
+    publicationNo: "CN117654321B",
     applicationDate: "2025-08-09",
     grantDate: "2026-06-20",
     legalStatus: "授权有效",
@@ -1353,7 +1360,7 @@ export const patents = [
     applicant: "拓界机器人（上海）有限公司",
     inventors: ["林昊", "王奕"],
     applicationNo: "CN202511223344.6",
-    publicationNo: "CN117887766A",
+    publicationNo: "CN117887766B",
     applicationDate: "2025-09-03",
     grantDate: "2026-07-15",
     legalStatus: "授权有效",
@@ -1461,7 +1468,7 @@ export const patents = [
     applicant: "深圳灵跃科技有限公司",
     inventors: ["李博", "陈楚宁"],
     applicationNo: "CN202510334455.8",
-    publicationNo: "CN117223344A",
+    publicationNo: "CN117223344B",
     applicationDate: "2025-03-08",
     grantDate: "2026-05-30",
     legalStatus: "授权有效",
@@ -1587,7 +1594,7 @@ export const importTasks = [
     id: "import-papers",
     name: "星澜机器人论文结果导入",
     type: "论文",
-    file: "academic-search-20260820.xlsx",
+    file: "500 份论文文件",
     progress: 68,
     result: "已处理 340 / 500",
     status: "处理中",

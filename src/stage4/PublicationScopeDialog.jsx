@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, CustomCheckbox, FormField, Modal, SelectMenu, StateBanner, TagList, TextArea, TextInput, useToast } from "./asset-ui";
-import { candidateNames, unitAliases } from "./publication-library-data";
-import { emptyConditions, hasConditions, parseScopeSentence, sortWorks, worksFor, yearLabel } from "./publication-scope";
-import { addScopes, collectedLibrary, updateScope, usePublications, workLinks } from "./publication-store";
+import { candidateNames, libraryWorks, unitAliases } from "./publication-library-data";
+import { emptyConditions, hasConditions, parseScopeSentence, patentTypeOptions, sortWorks, venueOptions, worksFor, yearLabel } from "./publication-scope";
+import { addScopes, updateScope, usePublications, workLinks } from "./publication-store";
 import { publicationText } from "./publication-ui";
 import { professionalDirections, publicationIndustries } from "./publication-vocabulary";
 
@@ -72,20 +72,19 @@ export function PublicationScopeDialog({ kind, sentence: initialSentence = "", s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const library = useMemo(() => collectedLibrary(state), [state]);
   const found = useMemo(
-    () => Object.fromEntries(["papers", "patents"].map((item) => [item, sortWorks(worksFor(item, conditions, library), conditions, state.links)])),
-    [conditions, library, state.links],
+    () => Object.fromEntries(["papers", "patents"].map((item) => [item, sortWorks(worksFor(item, conditions), conditions, state.links)])),
+    [conditions, state.links],
   );
   const works = selectedKinds.flatMap((item) => found[item]);
   const related = works.filter((work) => workLinks(state, work.id).length).length;
   const ready = hasConditions(conditions) && selectedKinds.length > 0;
-  const broad = ready && !conditions.directions.length && !conditions.keywords.length && !conditions.units.length && !conditions.people.length && Boolean(conditions.industries.length);
+  const broad = ready && !conditions.directions.length && !conditions.keywords.length && !conditions.units.length && !conditions.people.length && !conditions.venues.length && !conditions.patentTypes.length && Boolean(conditions.industries.length);
   const suggestions = broad
     ? [...new Set(works.flatMap((work) => work.directions))].slice(0, 5)
     : [];
   const shows = (key) => conditions[key].length > 0 || extra.includes(key);
-  const hidden = [["industries", "行业"], ["units", text.units], ["people", text.people], ["keywords", "关键词"]].filter(([key]) => !shows(key));
+  const hidden = [kind === "papers" ? ["venues", "会议或期刊"] : ["patentTypes", "专利类型"], ["industries", "行业"], ["units", text.units], ["people", text.people], ["keywords", "关键词"], ["excludes", "不要的"]].filter(([key]) => !shows(key));
   const total = selectedKinds.map((item) => `${found[item].length} ${publicationText[item].unit}${publicationText[item].label}`).join("、");
 
   const save = () => {
@@ -157,6 +156,26 @@ export function PublicationScopeDialog({ kind, sentence: initialSentence = "", s
                 ) : null}
               </FormField>
             ) : null}
+            {shows("excludes") ? (
+              <FormField label="不要的" span={2}>
+                <SelectMenu label="添加不要的词或单位" ariaLabel="不要的" multiple searchable creatable value={conditions.excludes} options={conditions.excludes}
+                  onChange={(excludes) => patch({ excludes })} />
+                <ChosenTags items={conditions.excludes} onChange={(excludes) => patch({ excludes })} />
+              </FormField>
+            ) : null}
+            {shows("patentTypes") ? (
+              <FormField label="专利类型" span={2}>
+                <SelectMenu label="选择专利类型" ariaLabel="专利类型" multiple value={conditions.patentTypes} options={patentTypeOptions} onChange={(patentTypes) => patch({ patentTypes })} />
+                <ChosenTags items={conditions.patentTypes} onChange={(patentTypes) => patch({ patentTypes })} />
+              </FormField>
+            ) : null}
+            {shows("venues") ? (
+              <FormField label="会议或期刊" span={2}>
+                <SelectMenu label="选择会议或期刊" ariaLabel="会议或期刊" multiple searchable searchPlaceholder="搜索会议或期刊" emptyLabel="库里没有这个会议或期刊"
+                  value={conditions.venues} options={venueOptions} onChange={(venues) => patch({ venues })} />
+                <ChosenTags items={conditions.venues} onChange={(venues) => patch({ venues })} />
+              </FormField>
+            ) : null}
             {shows("industries") ? (
               <FormField label="行业" span={2}>
                 <SelectMenu label="选择行业" ariaLabel="行业" multiple searchable searchPlaceholder="搜索行业" emptyLabel="没有这个行业"
@@ -177,6 +196,11 @@ export function PublicationScopeDialog({ kind, sentence: initialSentence = "", s
                   options={[...new Set([...conditions.people, ...Object.values(candidateNames).map(([first]) => first)])]} onChange={(people) => patch({ people })} />
                 <ChosenTags items={conditions.people} onChange={(people) => patch({ people })} />
               </FormField>
+            ) : null}
+            {(kind === "papers" && conditions.units.length) || conditions.people.length ? (
+              <div className="s4-form-span-2">
+                <CustomCheckbox checked={conditions.firstAuthor} label={kind === "papers" ? "只看第一作者" : "只看第一发明人"} onChange={(firstAuthor) => patch({ firstAuthor })} />
+              </div>
             ) : null}
           </div>
           {hidden.length ? (
@@ -208,7 +232,7 @@ export function PublicationScopeDialog({ kind, sentence: initialSentence = "", s
         </div>
       )}
       <p className="s4-import-prototype-note s4-publication-note">
-        【原型说明，正式实现不展示】示例库只有 {library.papers.length} 篇论文、{library.patents.length} 件专利，数量比真实库少很多。输入“模拟断网”可以看失败提示。
+        【原型说明，正式实现不展示】示例库只有 {libraryWorks.papers.length} 篇论文、{libraryWorks.patents.length} 件专利，只认得一部分说法，比正式产品差很多。输入“模拟断网”可以看失败提示。
       </p>
     </Modal>
   );

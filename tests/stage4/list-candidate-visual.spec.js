@@ -276,7 +276,7 @@ test("论文和专利人物信息在大量作者下保持紧凑可读", async ({
     fullPage: true,
   });
   await page.getByRole("button", { name: "关闭", exact: true }).click();
-  await page.getByRole("button", { name: /还有 15 位作者/ }).click();
+  await page.getByRole("button", { name: /还有 79 位作者/ }).click();
   await expect(page.getByRole("dialog", { name: "其余作者" })).toBeVisible();
   await page.screenshot({
     path: `${output}/paper-detail-authors-popover.png`,

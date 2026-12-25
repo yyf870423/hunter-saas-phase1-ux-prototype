@@ -199,27 +199,27 @@ function paperItems() {
       private: ["库里没有，已单独保存", "只有你能看到。可以在论文详情里删除。"],
       failed: retryable
         ? ["保存时服务中断，这一条还没有保存", "可以重试这一条，其他记录不受影响。"]
-        : ["这一行没有标题，也没有编号", "在原表格补上标题或编号后，重新导入这一行。"],
+        : ["文件有密码，打不开", "去掉密码后重新上传这一份。"],
       pending: needsTitle
-        ? ["库里没有这个编号，缺少标题", "补上标题就可以保存。"]
+        ? ["没有认出标题，可能是扫描件", "补上标题就可以继续。"]
         : ["标题和库里的一样，但编号不同", "看一下是不是同一篇。"],
       skipped: ["已经导入过", "不用处理。"],
       processing: ["正在和论文库比对", "关闭详情不影响导入。"],
       queued: ["等待处理", "会依次处理。"],
     }[status];
     const twin = libraryTwin;
+    const fileName = `论文 ${String(index + 1).padStart(3, "0")}.pdf`;
     return {
-      id: `paper-row-${index + 2}`,
+      id: `paper-file-${index + 1}`,
       name:
-        status === "failed" && !retryable
-          ? "没有内容的一行"
-          : needsTitle
-            ? "10.48999/unknown.2026.31"
-            : status === "pending"
-              ? twin.title
-              : title,
-      source: `论文清单 · 第 ${index + 2} 行`,
-      raw: needsTitle ? "10.48999/unknown.2026.31" : status === "pending" ? `${twin.title} 10.48999/preprint.52` : title,
+        (status === "failed" && !retryable) || needsTitle
+          ? fileName
+          : status === "pending"
+            ? twin.title
+            : title,
+      source: fileName,
+      fileName,
+      raw: needsTitle ? "" : status === "pending" ? `${twin.title} 10.48999/preprint.52` : title,
       status,
       stage:
         status === "processing" ? "比对论文库" : status === "queued" ? "等待处理" : "处理结束",
@@ -350,7 +350,7 @@ export function createImportDetailSamples() {
   return importTasks.map((task) =>
     importTaskSummary({
       ...task,
-      unit: task.type === "候选人" ? "份文件" : "行记录",
+      unit: ["候选人", "论文"].includes(task.type) ? "份文件" : "行记录",
       createdAt: task.id === "import-resumes" ? "今天 09:40:02" : task.time,
       updatedAt:
         task.id === "import-resumes" ? "今天 09:42:18" : "今天 10:18:32",
@@ -480,7 +480,7 @@ export function createPublicationImportTask(kind, entries, file) {
     type,
     publication: kind,
     file,
-    unit: "条",
+    unit: "份文件",
     time: "刚刚",
     createdAt: "刚刚",
     updatedAt: "刚刚",

@@ -115,3 +115,47 @@ test("姓名和任职单位都对得上的，示例里都有关联；对不上�
   const missing = [...libraryPapers, ...libraryPatents].flatMap(autoLinks).map(key).filter((item) => !listed.has(item));
   assert.deepEqual(missing, []);
 });
+
+test("会议、第一作者、不要的，都能换成条件", () => {
+  const { conditions } = parseScopeSentence("ICRA 和 RSS 上的机器人抓取，不要综述", "papers");
+  assert.deepEqual(conditions.venues, ["ICRA", "RSS"]);
+  assert.deepEqual(conditions.excludes, ["综述", "survey", "review"]);
+  assert.deepEqual(ids(worksFor("papers", conditions)), ["paper-grasp-clutter", "paper-grasp-foundation"]);
+  assert.equal(describeConditions(conditions), "机器人操作 · ICRA、RSS · 写到“抓取”“grasp” · 不要“综述”“survey”“review”");
+  const first = parseScopeSentence("清华一作的", "papers").conditions;
+  assert.deepEqual([first.units, first.firstAuthor], [["清华大学"], true]);
+  const works = worksFor("papers", first);
+  assert.ok(works.length > 0);
+  assert.ok(works.every((work) => work.authorships[0][1].includes("Tsinghua University")));
+  assert.ok(works.length < worksFor("papers", { ...first, firstAuthor: false }).length);
+});
+
+test("顶会按固定名单，不含预印本；通讯作者库里没有", () => {
+  const { conditions, unsupported } = parseScopeSentence("具身智能的顶会论文，通讯作者是上海人工智能实验室的", "papers");
+  assert.deepEqual(conditions.venues, ["顶会"]);
+  assert.deepEqual(unsupported, ["通讯作者"]);
+  assert.ok(worksFor("papers", { ...conditions, units: [] }).every((work) => !["arXiv", "Science Robotics"].includes(work.venue)));
+});
+
+test("专利类型从公开号判断：实用新型、已授权的发明都能选", () => {
+  const utility = parseScopeSentence("机器人的实用新型", "patents").conditions;
+  assert.deepEqual(utility.patentTypes, ["实用新型"]);
+  const works = worksFor("patents", utility);
+  assert.ok(works.length > 0 && works.every((work) => work.publicationNo.endsWith("U")));
+  const granted = parseScopeSentence("已经授权的机器人抓取发明专利", "patents");
+  assert.deepEqual([granted.conditions.patentTypes, granted.unsupported], [["已授权的发明"], []]);
+  const invented = worksFor("patents", parseScopeSentence("已授权的发明专利", "patents").conditions);
+  assert.ok(invented.length > 0 && invented.every((work) => work.publicationNo.endsWith("B")));
+  assert.deepEqual(parseScopeSentence("还在有效期内的机器人抓取专利", "patents").unsupported, ["法律状态"]);
+  // 论文没有专利类型，带着这个条件时不受影响。
+  assert.deepEqual(worksFor("papers", { ...utility, patentTypes: [] }), worksFor("papers", utility));
+});
+
+test("不要的可以是公司，中英文名都排除", () => {
+  const { conditions } = parseScopeSentence("机器人抓取，不要拓界机器人", "patents");
+  assert.deepEqual(conditions.excludes, ["拓界机器人"]);
+  assert.deepEqual(conditions.units, []);
+  const works = worksFor("patents", conditions);
+  assert.ok(works.length > 0 && works.every((work) => !work.applicant.includes("拓界")));
+  assert.ok(worksFor("papers", conditions).every((work) => !work.institutions.includes("Tuojie Robotics")));
+});

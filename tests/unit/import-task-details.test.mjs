@@ -48,12 +48,12 @@ test("状态与名称、原始位置、错误原因组合筛选", () => {
   const task = createImportDetailSamples()[1];
   assert.equal(filterImportItems(task.items, "active").length, 160);
   assert.equal(
-    filterImportItems(task.items, "failed", "没有标题，也没有编号").length,
+    filterImportItems(task.items, "failed", "文件有密码").length,
     2,
   );
   assert.equal(
-    filterImportItems(task.items, "all", "第 5 行")[0].id,
-    "paper-row-5",
+    filterImportItems(task.items, "all", "论文 005.pdf")[0].id,
+    "paper-file-5",
   );
   assert.equal(
     filterImportItems(task.items, "success", "服务中断").length,

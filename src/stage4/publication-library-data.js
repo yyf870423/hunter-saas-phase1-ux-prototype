@@ -104,6 +104,29 @@ const summaryPatents = [
     "提供一种车载激光雷达自清洁视窗，在视窗边缘布置喷嘴和导流结构，根据回波强度判断污损位置，只清洗受影响的区域。相比整面清洗可以节约大部分清洗液，并避免清洗过程中感知中断。"],
 ];
 
+// 同名同公司的专利很多时怎么判断：王奕所在公司有一批署名“王奕”的专利，来自几组不同的人。
+const xinglan = "星澜机器人（北京）有限公司";
+const sameNameTeams = [
+  [["陈雨", "韩磊", "周启明"], 94, 2021, ["机械结构与传动", "电机与驱动", "可靠性与寿命工程"],
+    ["谐波减速器", "关节模组", "中空轴走线", "力矩电机", "关节制动器", "足端缓冲机构", "腰部传动机构", "膝关节连杆", "末端法兰", "髋关节轴承"]],
+  [["吴越", "冯凯"], 41, 2022, ["传感器与测量", "信号处理与状态估计"], ["六维力传感器", "关节编码器", "电流采样电路", "惯性测量单元", "足底压力垫"]],
+  [["何苗"], 23, 2023, ["软件测试与调试", "数据治理"], ["整机测试用例", "设备运行日志", "固件版本"]],
+  ...["线束护套", "充电触点", "包装托盘", "急停按钮", "外壳卡扣", "散热风道", "标定支架", "搬运把手", "维修工装"].map((part, index) => [[], 1, 2018 + index % 7, ["机械加工与制造"], [part]]),
+];
+const treatments = ["装配方法", "温度补偿方法", "间隙检测装置", "密封结构", "寿命测试方法", "轻量化结构", "标定方法", "故障诊断方法", "润滑结构", "减振装置"];
+const sameNamePatents = sameNameTeams.flatMap(([partners, total, since, directions, parts], team) =>
+  Array.from({ length: total }, (_, index) => {
+    const part = parts[index % parts.length];
+    const treatment = treatments[(Math.floor(index / parts.length) + team) % treatments.length];
+    const year = since + (index % (2026 - since + 1));
+    const serial = String(team * 100 + index).padStart(4, "0");
+    const utility = /结构|装置/.test(treatment);
+    return [`patent-xinglan-${serial}`, `一种机器人${part}的${treatment}`, xinglan,
+      partners.length ? ["王奕", ...partners.filter((_name, at) => partners.length < 3 || at !== index % 3)] : ["王奕"],
+      `CN${year}1${serial}377.${index % 10}`, `CN${utility ? 2191 : 1165}${serial}${10 + index % 89}${utility ? "U" : index % 2 ? "B" : "A"}`, `${year}-${String(1 + index % 12).padStart(2, "0")}-16`, year,
+      [directions[index % directions.length]], ["具身智能与机器人"], `公开一种机器人${part}的${treatment}，用于提高长时间运行时的稳定性，并减少现场维护次数。`];
+  }));
+
 const patentType = (publicationNo) => (publicationNo.endsWith("U") ? "实用新型" : "发明专利");
 
 export const libraryPapers = [
@@ -129,7 +152,7 @@ export const libraryPatents = [
     applicationDate: patent.applicationDate, grantDate: patent.grantDate, year: Number((patent.applicationDate || "").slice(0, 4)),
     directions: patentMeta[patent.id][0], industries: patentMeta[patent.id][1], summary: patent.summary,
   })),
-  ...summaryPatents.map(([id, title, applicant, inventors, applicationNo, publicationNo, applicationDate, year, directions, industries, summary]) => ({
+  ...[...summaryPatents, ...sameNamePatents].map(([id, title, applicant, inventors, applicationNo, publicationNo, applicationDate, year, directions, industries, summary]) => ({
     id, kind: "patents", title, type: patentType(publicationNo), applicant, inventors, applicationNo, publicationNo,
     applicationDate, grantDate: "—", year, directions, industries, summary,
   })),
@@ -199,4 +222,5 @@ export const initialLinks = [
   link("patent-grasp-pose", "赵星羽", "candidate-zhaoxingyu", applied("星澜机器人")),
   link("patent-bin-picking", "林昊", "candidate-linhao", applied("拓界机器人")),
   link("patent-tool-change", "林昊", "candidate-linhao", "申请人不是任职过的公司，研究方向和简历一致", "possible"),
+  ...sameNamePatents.map(([id]) => link(id, "王奕", "candidate-wangyi", common(23), "possible")),
 ];

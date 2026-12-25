@@ -8,6 +8,7 @@ import {
   Button,
   CustomCheckbox,
   DatePicker,
+  EntitySelect,
   FilterBar,
   Modal,
   Pagination,
@@ -26,6 +27,7 @@ import { publicationText, relationBadge } from "./publication-ui";
 import { PublicationScopeDialog, scopeExamples } from "./PublicationScopeDialog";
 import "./publications.css";
 
+const maxTabs = 5;
 const relationOptions = ["已关联候选人", "可能是候选人", "没有关联"];
 const relationOf = (links) =>
   links.some((item) => item.status === "linked") ? relationOptions[0] : links.length ? relationOptions[1] : relationOptions[2];
@@ -45,7 +47,7 @@ function ScopeStart({ kind, onSearch, onImport }) {
       <div className="s4-scope-examples">
         {scopeExamples[kind].map((example) => <Button key={example} size="sm" onClick={() => onSearch(example)}>{example}</Button>)}
       </div>
-      <button type="button" className="s4-inline-link" onClick={onImport}>已经有{label}了？直接导入</button>
+      <button type="button" className="s4-inline-link is-control" onClick={onImport}>已经有{label}文件？直接导入</button>
     </section>
   );
 }
@@ -100,6 +102,9 @@ export function PublicationListPage({ kind }) {
   const requested = params.get("scope") || "all";
   const tab = requested === "imported" ? (importedCount ? requested : "all") : scopes.some((scope) => scope.id === requested) ? requested : "all";
   const scope = scopes.find((item) => item.id === tab);
+  // 方向多了，前几个留在标签上，其余收进下拉；正在看的始终在标签上。
+  const onTabs = scopes.length <= maxTabs + 1 ? scopes : [...scopes.slice(0, maxTabs), ...(scope && scopes.indexOf(scope) >= maxTabs ? [scope] : [])];
+  const inMenu = scopes.filter((item) => !onTabs.includes(item));
   const query = params.get("q") || "";
   const years = listParam("years");
   const relations = listParam("relation");
@@ -142,9 +147,11 @@ export function PublicationListPage({ kind }) {
               <Tabs label={`${text.label}方向`} value={tab} onChange={(value) => setQuery({ scope: value === "all" ? "" : value })}
                 items={[
                   { value: "all", label: "全部", count: visibleWorks(state, kind).length },
-                  ...scopes.map((item) => ({ value: item.id, label: item.name, count: visibleWorks(state, kind, item.id).length })),
+                  ...onTabs.map((item) => ({ value: item.id, label: item.name, count: visibleWorks(state, kind, item.id).length })),
                   ...(importedCount ? [{ value: "imported", label: "我导入的", count: importedCount }] : []),
                 ]} />
+              {inMenu.length ? <EntitySelect label={`其他 ${inMenu.length} 个方向`} ariaLabel="其他方向" searchable value="" onChange={(value) => setQuery({ scope: value })}
+                options={inMenu.map((item) => ({ value: item.id, label: item.name }))} /> : null}
             </div>
             {scope ? (
               <div className="s4-scope-line">
@@ -193,8 +200,8 @@ export function PublicationListPage({ kind }) {
       </AssetListState>
       <p className="s4-import-prototype-note s4-publication-note">
         【原型说明，正式实现不展示】{state.demo === "filled" || started
-          ? <button type="button" className="s4-inline-link" onClick={() => { resetPublications(); setParams({}); }}>回到第一次打开的样子</button>
-          : <button type="button" className="s4-inline-link" onClick={() => resetPublications("filled")}>直接看已经选好方向的样子</button>}
+          ? <button type="button" className="s4-inline-link is-control is-compact" onClick={() => { resetPublications(); setParams({}); }}>回到第一次打开的样子</button>
+          : <button type="button" className="s4-inline-link is-control is-compact" onClick={() => resetPublications("filled")}>直接看已经选好方向的样子</button>}
       </p>
       {dialog ? <PublicationScopeDialog key={dialog.scope?.id || dialog.sentence || "new"} kind={kind} scope={dialog.scope} sentence={dialog.sentence} close={() => setDialog(null)}
         onAdded={(added) => setQuery({ scope: added.find((item) => item.kind === kind)?.id })} /> : null}
