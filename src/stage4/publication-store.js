@@ -127,21 +127,27 @@ const timers = {};
 export const usePublicationRun = (kind) => useSyncExternalStore(subscribe, () => runs[kind], () => runs[kind]);
 const setRun = (kind, run) => { runs[kind] = run; tell(); };
 
-function place(answer, results, before) {
-  const { state: next, added } = putFound(dropFound(state, before?.added), results);
+/** 只往列表里加，不拿走以前找到的。already：同一次里前面已经加过的。 */
+function place(answer, results, already = {}) {
+  const { state: next, added } = putFound(state, results);
   commit(next);
   const related = Object.values(results).flat().filter((id) => workLinks(state, id).length).length;
-  return { ...answer, results, added, related };
+  return {
+    ...answer, results, related, listed: listedWorks(state, answer.kinds[0]).length,
+    added: Object.fromEntries(Object.entries(added).map(([kind, ids]) => [kind, [...(already[kind] || []), ...ids]])),
+  };
 }
 function finish(kind, sentence, answer, base) {
   if (answer.type === "undo") {
+    const count = Object.values(base.added).flat().length;
     commit(dropFound(state, base.added));
-    return setRun(kind, { status: "done", sentence, answer: { type: "ask", text: "刚才放进来的已经移出列表。" } });
+    const [noun, unit] = base.kinds.length > 1 ? ["论文和专利", "项"] : base.kinds[0] === "papers" ? ["论文", "篇"] : ["专利", "件"];
+    const text = count ? `刚才新加的 ${count} ${unit}已经移出列表。` : `刚才那句没有新加${noun}，列表没有变。要去掉的可以勾选后移出。`;
+    return setRun(kind, { status: "done", sentence, answer: { type: "ask", text }, base: count ? base.before : base });
   }
-  if (answer.type !== "found") return setRun(kind, { status: "done", sentence, answer, base });
-  // 接着说的，换掉上一次放进来的那批。
-  const placed = place(answer, answer.results, answer.follow ? base : null);
-  Object.assign(placed, { sentence, before: answer.follow ? base : null });
+  if (answer.type !== "found") return setRun(kind, { status: "done", sentence, answer: { ...answer, listed: listedWorks(state, kind).length }, base });
+  const placed = place(answer, answer.results);
+  Object.assign(placed, { sentence, before: base });
   setRun(kind, { status: "done", sentence, answer: placed, base: placed });
 }
 
@@ -170,21 +176,17 @@ export function stopSearch(kind) {
   window.clearTimeout(timers[kind]);
   setRun(kind, runs[kind]?.before);
 }
-/** 撤销这一次。接着说改出来的，回到改之前那批。 */
+/** 撤销这一次：只移出这次新加的，再显示上一次的结果。 */
 export function undoSearch(kind) {
-  const { answer } = runs[kind];
-  if (!answer.before) {
-    commit(dropFound(state, answer.added));
-    return setRun(kind, undefined);
-  }
-  const placed = place(answer.before, answer.before.results, answer);
-  setRun(kind, { status: "done", sentence: placed.sentence, answer: placed, base: placed });
+  const { added, before } = runs[kind].answer;
+  commit(dropFound(state, added));
+  setRun(kind, before ? { status: "done", sentence: before.sentence, answer: { ...before, listed: listedWorks(state, before.kinds[0]).length }, base: before } : undefined);
 }
 /** 把剩下的也放进来。 */
 export function placeRest(kind) {
   const { answer, ...run } = runs[kind];
   const all = Object.fromEntries(answer.kinds.map((one) => [one, [...answer.results[one], ...answer.rest[one]]]));
-  const placed = place({ ...answer, rest: Object.fromEntries(answer.kinds.map((one) => [one, []])) }, all, answer);
+  const placed = place({ ...answer, rest: Object.fromEntries(answer.kinds.map((one) => [one, []])) }, all, answer.added);
   setRun(kind, { ...run, answer: placed, base: placed });
 }
 

@@ -52,7 +52,7 @@ export function searchWith(conditions, kinds, rest = {}) {
   };
 }
 
-/** 一句话 → 找到什么。last 是页面上还显示着的上一次，接着说时在它的基础上改。 */
+/** 一句话 → 找到什么。last 是页面上还显示着的上一次，接着说时在它的条件上改。 */
 export function answerSentence({ sentence, kind, last }) {
   const said = sentence.trim();
   const [noun] = nouns[kind];
@@ -83,10 +83,10 @@ export function answerSentence({ sentence, kind, last }) {
   return searchWith(parsed.conditions, parsed.kinds, { follow: false, unsupported: parsed.unsupported });
 }
 
-const listed = (kinds, counts) => kinds.filter((kind) => counts[kind]).map((kind) => `${counts[kind]} ${nouns[kind][1]}${nouns[kind][0]}`).join("、");
+const listedText = (kinds, counts) => kinds.filter((kind) => counts[kind]).map((kind) => `${counts[kind]} ${nouns[kind][1]}${nouns[kind][0]}`).join("、");
 const size = (groups = {}) => Object.values(groups).reduce((sum, ids) => sum + ids.length, 0);
 
-/** answer 加上 added（这次新放进列表的）和 related（和候选人有关的数量）→ 给用户看的话。 */
+/** answer 加上 added（这次新加进列表的）、related（和候选人有关的数量）、listed（列表现在一共几篇）→ 给用户看的话。 */
 export function replyText(answer, kind) {
   const note = answer.unsupported?.length ? `库里没有“${answer.unsupported.join("”“")}”，这部分没有用上。` : "";
   if (answer.type === "ask") return { text: answer.text, note };
@@ -95,22 +95,23 @@ export function replyText(answer, kind) {
     const names = answer.kinds.map((one) => nouns[one][0]).join("和");
     // 只按原话查题目和摘要的，直接说没有写到这个词的；其余说明是按什么找的。
     const literal = how === `写到${answer.conditions.keywords.map((word) => `“${word}”`).join("或")}`;
-    return { text: `没有找到${literal ? `${how}的` : "符合的"}${names}${answer.follow ? "，列表没有变" : ""}。`, how: literal ? "" : how, note };
+    return { text: `没有找到${literal ? `${how}的` : "符合的"}${names}${answer.listed ? "，下面还是原来的列表" : ""}。`, how: literal ? "" : how, note };
   }
-  const placed = size(answer.results), added = size(answer.added), known = placed - added;
+  // 列表只增不减：说清这次找到几篇、新加几篇、现在一共几篇。
+  const placed = size(answer.results), added = size(answer.added), known = placed - added, listed = answer.listed || placed;
   const several = answer.kinds.length > 1, elsewhereOnly = !several && answer.kinds[0] !== kind;
   const counts = Object.fromEntries(answer.kinds.map((one) => [one, answer.results[one].length + answer.rest[one].length]));
   const unit = several ? "项" : nouns[answer.kinds[0]][1];
-  const total = several || elsewhereOnly ? listed(answer.kinds, counts) : `${answer.total} ${unit}`;
-  const where = several ? "各自的列表" : elsewhereOnly ? `${nouns[answer.kinds[0]][0]}列表` : "列表";
-  const changed = answer.follow && !elsewhereOnly;
-  const parts = [changed ? `改好了，现在是 ${total}` : `找到 ${total}`];
+  const parts = [`找到 ${several || elsewhereOnly ? listedText(answer.kinds, counts) : `${answer.total} ${unit}`}`];
   if (answer.total > placed) parts.push(`先放进最相关的 ${placed} ${unit}`);
-  else if (changed) { /* 换掉的是刚才那批，不用再说放进列表 */ }
-  else if (!added) return { text: `找到 ${total}，列表里都已经有了，现在排在最前面。`, how, note };
-  else if (known) parts.push(`其中 ${known} ${unit}列表里已有`, `新放进 ${added} ${unit}`);
-  else parts.push(`已放进${where}`);
-  if (answer.related) parts.push(answer.related === placed && (changed || !known) ? "都和候选人有关" : `${known && !changed ? "" : "其中 "}${answer.related} ${unit}和候选人有关`);
+  if (answer.related) parts.push(answer.related === placed ? "都和候选人有关" : `其中 ${answer.related} ${unit}和候选人有关`);
+  if (!added) parts.push("列表里都已经有了", "现在排在最前面");
+  else if (several || elsewhereOnly) parts.push(`已放进${several ? "各自的" : nouns[answer.kinds[0]][0]}列表`);
+  else {
+    if (known) parts.push(`${known} ${unit}列表里已有`, `新加 ${added} ${unit}`);
+    else if (answer.total === placed) parts.push(`已${listed > placed ? "加" : "放"}进列表`);
+    if (listed > placed) parts.push(`现在一共 ${listed} ${unit}`);
+  }
   return { text: `${parts.join("，")}。`, how, note };
 }
 

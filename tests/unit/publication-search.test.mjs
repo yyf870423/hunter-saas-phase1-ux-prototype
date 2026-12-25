@@ -62,7 +62,8 @@ test("找不到时说清楚，并给出能找到的放宽办法", () => {
   const none = ask("131431");
   assert.equal(none.type, "none");
   assert.deepEqual(none.relax, []);
-  assert.match(replyText(none, "papers").text, /没有找到.*131431/);
+  assert.equal(replyText(none, "papers").text, "没有找到写到“131431”的论文。");
+  assert.equal(replyText({ ...none, listed: 4 }, "papers").text, "没有找到写到“131431”的论文，下面还是原来的列表。");
   const strict = ask("SOSP 上的机器人抓取，近两年的");
   assert.equal(strict.type, "none");
   assert.equal(strict.relax[0].label, "不限会议或期刊");
@@ -79,10 +80,10 @@ test("一次找到很多时，先放最相关的一批，其余能全部放进�
 
 test("回复说清找到几篇、列表里已有几篇、几篇和候选人有关", () => {
   const four = { ...grasp, results: { papers: ["a", "b", "c", "d"] }, total: 4, related: 4 };
-  assert.equal(replyText({ ...four, added: { papers: ["a", "b", "c", "d"] } }, "papers").text, "找到 4 篇，已放进列表，都和候选人有关。");
-  assert.equal(replyText({ ...four, related: 1, added: { papers: ["a"] } }, "papers").text, "找到 4 篇，其中 3 篇列表里已有，新放进 1 篇，1 篇和候选人有关。");
-  assert.equal(replyText({ ...four, added: { papers: [] } }, "papers").text, "找到 4 篇，列表里都已经有了，现在排在最前面。");
-  assert.equal(replyText({ ...four, follow: true, total: 2, results: { papers: ["a", "b"] }, related: 2, added: { papers: ["a", "b"] } }, "papers").text, "改好了，现在是 2 篇，都和候选人有关。");
+  assert.equal(replyText({ ...four, added: { papers: ["a", "b", "c", "d"] } }, "papers").text, "找到 4 篇，都和候选人有关，已放进列表。");
+  assert.equal(replyText({ ...four, related: 1, listed: 9, added: { papers: ["a"] } }, "papers").text, "找到 4 篇，其中 1 篇和候选人有关，3 篇列表里已有，新加 1 篇，现在一共 9 篇。");
+  assert.equal(replyText({ ...four, listed: 9, added: { papers: ["a", "b", "c", "d"] } }, "papers").text, "找到 4 篇，都和候选人有关，已加进列表，现在一共 9 篇。");
+  assert.equal(replyText({ ...four, added: { papers: [] } }, "papers").text, "找到 4 篇，都和候选人有关，列表里都已经有了，现在排在最前面。");
   const both = { ...four, kinds: ["papers", "patents"], rest: { papers: [], patents: [] }, results: { papers: ["a"], patents: ["p", "q"] }, total: 3, related: 0, added: { papers: ["a"], patents: ["p", "q"] } };
   assert.equal(replyText(both, "papers").text, "找到 1 篇论文、2 件专利，已放进各自的列表。");
 });

@@ -65,7 +65,7 @@ export function PublicationAsk({ kind, compact = false }) {
   const composer = (
     <Composer
       compact={compact} ariaLabel={`想看哪方面的${label}`} value={value} onChange={setValue} streaming={running}
-      placeholder={compact ? (run?.base ? `接着说，例如“只要今年的”；也可以换个方面` : `还想看哪方面的${label}？`) : `例如：${examples[kind][0]}`}
+      placeholder={compact ? (run?.base ? `接着说，例如“年份放宽到五年”；也可以换个方面` : `还想看哪方面的${label}？找到的会加进列表`) : `例如：${examples[kind][0]}`}
       onSend={(sentence) => { setValue(""); startSearch(kind, sentence); }}
       onStop={() => { setValue(run.sentence); stopSearch(kind); }}
     />

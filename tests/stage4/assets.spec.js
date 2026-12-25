@@ -1173,10 +1173,12 @@ test("论文和专利列表提供足够的摘要信息", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole("button", { name: "专利类型", exact: true }).click();
   await page.getByRole("button", { name: "实用新型", exact: true }).click();
-  await expect(page.getByText("灵巧手关节传动机构及机器人")).toBeVisible();
   await expect(
     page.getByText("一种面向多任务机器人的操作策略训练方法"),
   ).toHaveCount(0);
+  // 专利类型看公开号：U 是实用新型，B 是已授权的发明。
+  await expect(page.getByText("灵巧手关节传动机构及机器人")).toHaveCount(0);
+  await expect(page.getByText("一种机械臂腕部力矩传感装置")).toBeVisible();
 });
 
 test("Tooltip 只服务截断文本和隐藏标签且 Tab 使用统一组件", async ({

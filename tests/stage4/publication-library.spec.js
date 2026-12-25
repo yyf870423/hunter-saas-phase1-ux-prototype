@@ -32,38 +32,51 @@ test("第一次打开是空的；说一句话直接开始找，找到的直接�
   await expect(cards(page)).toHaveCount(4);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("tab")).toHaveCount(0);
-  await expect(turn(page)).toContainText("找到 4 篇，已放进列表，都和候选人有关。");
+  await expect(turn(page)).toContainText("找到 4 篇，都和候选人有关，已放进列表。");
   await expect(turn(page)).toContainText("按这样找的：机器人操作 · 2025—2026 年");
   await expect(cards(page).first()).toContainText("已关联 林昊");
 });
 
-test("接着说可以改这一次的结果，撤销回到改之前；再撤销就都移出", async ({ page }) => {
+test("每次找到的都加进列表，接着说也不会让之前的变少；撤销只去掉这次新加的", async ({ page }) => {
   await page.goto("#/papers");
   await say(page, "机器人抓取，近两年的");
   await say(page, "只要今年的");
-  await expect(turn(page)).toContainText("改好了，现在是 2 篇");
-  await expect(cards(page)).toHaveCount(2);
-  await page.getByRole("button", { name: "撤销", exact: true }).click();
+  await expect(turn(page)).toContainText("找到 2 篇，都和候选人有关，列表里都已经有了，现在排在最前面。");
   await expect(cards(page)).toHaveCount(4);
-  await expect(turn(page)).toContainText("机器人抓取，近两年的");
+  await expect(page.getByRole("button", { name: "撤销", exact: true })).toHaveCount(0);
+  await say(page, "刚才这些不要了");
+  await expect(turn(page)).toContainText("刚才那句没有新加论文，列表没有变");
+  await expect(cards(page)).toHaveCount(4);
+  await page.goto("about:blank");
+  await page.goto("#/papers");
+  await expect(cards(page)).toHaveCount(4);
+  await expect(turn(page)).toHaveCount(0);
+  await say(page, "机器人抓取，近两年的");
   // 去看一篇再回来，还能接着说。
   await cards(page).first().getByRole("button", { name: "查看详情" }).click();
   await page.goBack();
   await say(page, "年份放宽到五年");
+  await expect(turn(page)).toContainText("4 篇列表里已有，新加 1 篇。");
   await expect(cards(page)).toHaveCount(5);
+  await page.getByRole("button", { name: "撤销", exact: true }).click();
+  await expect(cards(page)).toHaveCount(4);
+  await expect(turn(page)).toContainText("机器人抓取，近两年的");
+  await say(page, "大模型推理加速");
+  await expect(page.locator(".s4-result-count")).toHaveText("9 条");
   await say(page, "刚才这些不要了");
-  await expect(cards(page)).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "想看哪方面的论文？" })).toBeVisible();
+  await expect(turn(page)).toContainText("刚才新加的 5 篇已经移出列表。");
+  await expect(cards(page)).toHaveCount(4);
 });
 
 test("换个方面再说，加在同一个列表里，新的在最前；已有的不重复", async ({ page }) => {
   await page.goto("#/papers");
   await say(page, "机器人抓取，近两年的");
   await say(page, "大模型推理加速");
+  await expect(turn(page)).toContainText("已加进列表，现在一共 9 篇。");
   await expect(page.locator(".s4-result-count")).toHaveText("9 条");
   await expect(cards(page).first()).toContainText("Speculative Decoding");
   await say(page, "机器人抓取");
-  await expect(turn(page)).toContainText("其中 4 篇列表里已有，新放进 1 篇");
+  await expect(turn(page)).toContainText("4 篇列表里已有，新加 1 篇，现在一共 10 篇。");
   await expect(page.locator(".s4-result-count")).toHaveText("10 条");
   await expect(cards(page).first()).toContainText("Reliable Grasping");
 });
@@ -78,7 +91,7 @@ test("找不到时说清楚，给出能找到的放宽办法；列表不变", as
   await page.getByRole("button", { name: "不限会议或期刊（4 篇）" }).click();
   await expect(cards(page)).toHaveCount(4);
   await say(page, "只要 SOSP 的");
-  await expect(turn(page)).toContainText("没有找到符合的论文，列表没有变。");
+  await expect(turn(page)).toContainText("没有找到符合的论文，下面还是原来的列表。");
   await expect(cards(page)).toHaveCount(4);
 });
 
@@ -125,7 +138,7 @@ test("一次找到很多时先放最相关的 100 件，其余一下就能放进
 test("论文和专利都要时，各自进各自的列表", async ({ page }) => {
   await page.goto("#/papers");
   await say(page, "机器人抓取，相关专利也一起加上");
-  await expect(turn(page)).toContainText("找到 5 篇论文、5 件专利，已放进各自的列表");
+  await expect(turn(page)).toContainText("找到 5 篇论文、5 件专利，其中 7 项和候选人有关，已放进各自的列表。");
   await page.getByRole("button", { name: "去看专利" }).click();
   await expect(cards(page)).toHaveCount(5);
 });
@@ -156,8 +169,8 @@ test("亲手移出过的，接着说时不再放回来", async ({ page }) => {
   await expect(cards(page)).toHaveCount(3);
   await expect(turn(page)).toHaveCount(0);
   await say(page, "只要今年的");
-  await expect(turn(page)).toContainText("改好了，现在是 1 篇");
-  await expect(cards(page)).toHaveCount(1);
+  await expect(turn(page)).toContainText("找到 1 篇");
+  await expect(cards(page)).toHaveCount(3);
   await expect(cards(page).filter({ hasText: title })).toHaveCount(0);
 });
 
