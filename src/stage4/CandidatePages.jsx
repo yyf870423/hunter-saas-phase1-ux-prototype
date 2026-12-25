@@ -2012,7 +2012,7 @@ function RelationsTab({ processingRecords, onOpenProcessing, candidateId, candid
             {relationView === "employment" ? (
               <CandidateEmploymentRelationsTable />
             ) : relationView === "outcomes" ? (
-              <CandidateOutcomes candidateId={candidateId} candidateName={candidateName} claims={claims} />
+              <CandidateOutcomes key={candidateId} candidateId={candidateId} candidateName={candidateName} claims={claims} />
             ) : (
               <CandidateAcademicRelationsTable />
             )}

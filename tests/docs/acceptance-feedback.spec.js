@@ -76,7 +76,7 @@ for (const [device, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 
     await expect(page).toHaveURL(/#\/tasks\/task-interview-summary$/);
   });
 
-  test(`${device}：论文专利均无编辑；库里的不能删除，只有自己导入的能多选移除`, async ({ page }) => {
+  test(`${device}：库里的论文专利不能编辑和删除；列表里的能多选移出`, async ({ page }) => {
     const errors = trackConsoleErrors(page);
     await page.setViewportSize({ width, height });
     for (const [kind, id] of [["papers", "paper-vla-survey"], ["patents", "patent-manipulation"]]) {
@@ -85,17 +85,14 @@ for (const [device, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 
       await capture(page, `${device}-${kind}-detail`);
       await expect(button(page, "删除")).toHaveCount(0);
       await page.goto(`#/${kind}?state=filled`);
-      await expect(page.locator(".s4-academic-list").getByRole("checkbox")).toHaveCount(0);
-      if (kind === "patents") { await capture(page, `${device}-${kind}-bulk`); continue; }
-      await page.getByRole("tab", { name: /我导入的/ }).click();
-      await page.getByRole("checkbox").nth(0).click();
-      await page.getByRole("checkbox").nth(1).click();
+      await page.locator(".s4-academic-list").getByRole("checkbox").nth(0).click();
+      await page.locator(".s4-academic-list").getByRole("checkbox").nth(1).click();
       const actions = page.locator(".s4-floating-bulk");
-      await expect(actions.getByRole("button")).toHaveText(["移除", "取消"]);
+      await expect(actions.getByRole("button")).toHaveText([/^全选 \d+ [篇件]$/, "移出列表", "取消"]);
       await expect(button(page, "加入知识图谱")).toHaveCount(0);
       await capture(page, `${device}-${kind}-bulk`);
-      await actions.getByRole("button", { name: "移除", exact: true }).click();
-      await expect(page.getByRole("dialog")).toContainText("2 篇");
+      await actions.getByRole("button", { name: "移出列表", exact: true }).click();
+      await expect(page.getByRole("dialog")).toContainText(kind === "papers" ? "2 篇" : "2 件");
       await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).click();
       await expect(page.getByRole("checkbox").nth(0)).toBeChecked();
       await expect(page.getByRole("checkbox").nth(1)).toBeChecked();

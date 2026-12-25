@@ -86,7 +86,7 @@ test("和候选人有关的排在最前", () => {
 
 test("条件说明用一行写清", () => {
   const { conditions } = parseScopeSentence("机器人抓取，近两年的", "papers");
-  assert.equal(describeConditions(conditions), "机器人操作 · 2025—2026 年 · 写到“抓取”“grasp”");
+  assert.equal(describeConditions(conditions), "机器人操作 · 2025—2026 年 · 写到“抓取”或“grasp”");
 });
 
 test("导入比对：编号一致直接用库里的；标题一致但编号不同要确认；只有编号要补标题", () => {
@@ -121,7 +121,7 @@ test("会议、第一作者、不要的，都能换成条件", () => {
   assert.deepEqual(conditions.venues, ["ICRA", "RSS"]);
   assert.deepEqual(conditions.excludes, ["综述", "survey", "review"]);
   assert.deepEqual(ids(worksFor("papers", conditions)), ["paper-grasp-clutter", "paper-grasp-foundation"]);
-  assert.equal(describeConditions(conditions), "机器人操作 · ICRA、RSS · 写到“抓取”“grasp” · 不要“综述”“survey”“review”");
+  assert.equal(describeConditions(conditions), "机器人操作 · ICRA、RSS · 写到“抓取”或“grasp” · 不要“综述”“survey”“review”");
   const first = parseScopeSentence("清华一作的", "papers").conditions;
   assert.deepEqual([first.units, first.firstAuthor], [["清华大学"], true]);
   const works = worksFor("papers", first);

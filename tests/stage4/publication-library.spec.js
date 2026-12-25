@@ -11,76 +11,164 @@ test.beforeEach(({ page }) => {
 });
 test.afterEach(({ page }) => expect(page.failures).toEqual([]));
 
-async function search(page, sentence) {
-  await page.getByRole("textbox", { name: /想看哪方面的/ }).fill(sentence);
-  await page.getByRole("button", { name: "查找", exact: true }).click();
+const ask = (page) => page.getByRole("textbox", { name: /想看哪方面的/ });
+const turn = (page) => page.locator(".s4-ask-turn");
+async function say(page, sentence) {
+  await ask(page).fill(sentence);
+  await ask(page).press("Enter");
+  await expect(turn(page)).toContainText(sentence);
+  await expect(turn(page)).not.toContainText("库里找");
 }
 
-test("第一次打开是空的；说一句话、核对条件后才显示", async ({ page }) => {
+test("第一次打开是空的；说一句话直接开始找，找到的直接进列表，不弹窗", async ({ page }) => {
   await page.goto("#/papers");
   await expect(page.getByRole("heading", { name: "想看哪方面的论文？" })).toBeVisible();
   await expect(cards(page)).toHaveCount(0);
-  await search(page, "机器人抓取，近两年的");
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("正在理解这句话");
-  await expect(dialog.getByLabel("名称")).toHaveValue("机器人抓取");
-  await expect(dialog.getByRole("button", { name: "年份", exact: true })).toContainText("近 2 年");
-  await expect(dialog).toContainText("找到 4 篇论文，其中 4 项和候选人有关");
-  // 条件改动后数量跟着变。
-  await dialog.getByRole("checkbox", { name: "只看题目或摘要写到这些词的" }).click();
-  await expect(dialog).not.toContainText("找到 4 篇论文，");
-  await dialog.getByRole("checkbox", { name: "只看题目或摘要写到这些词的" }).click();
-  await dialog.getByRole("checkbox", { name: /^专利/ }).click();
-  await dialog.getByRole("button", { name: "显示这些" }).click();
-  await expect(page.getByRole("tab", { name: /机器人抓取/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "发送" })).toBeDisabled();
+  await page.getByRole("button", { name: "机器人抓取，近两年的" }).click();
+  await expect(ask(page)).toHaveValue("机器人抓取，近两年的");
+  await page.getByRole("button", { name: "发送" }).click();
+  await expect(page.getByRole("status")).toContainText("正在从论文库里找");
   await expect(cards(page)).toHaveCount(4);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  await expect(turn(page)).toContainText("找到 4 篇，已放进列表，都和候选人有关。");
+  await expect(turn(page)).toContainText("按这样找的：机器人操作 · 2025—2026 年");
   await expect(cards(page).first()).toContainText("已关联 林昊");
+});
+
+test("接着说可以改这一次的结果，撤销回到改之前；再撤销就都移出", async ({ page }) => {
+  await page.goto("#/papers");
+  await say(page, "机器人抓取，近两年的");
+  await say(page, "只要今年的");
+  await expect(turn(page)).toContainText("改好了，现在是 2 篇");
+  await expect(cards(page)).toHaveCount(2);
+  await page.getByRole("button", { name: "撤销", exact: true }).click();
+  await expect(cards(page)).toHaveCount(4);
+  await expect(turn(page)).toContainText("机器人抓取，近两年的");
+  // 去看一篇再回来，还能接着说。
+  await cards(page).first().getByRole("button", { name: "查看详情" }).click();
+  await page.goBack();
+  await say(page, "年份放宽到五年");
+  await expect(cards(page)).toHaveCount(5);
+  await say(page, "刚才这些不要了");
+  await expect(cards(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "想看哪方面的论文？" })).toBeVisible();
+});
+
+test("换个方面再说，加在同一个列表里，新的在最前；已有的不重复", async ({ page }) => {
+  await page.goto("#/papers");
+  await say(page, "机器人抓取，近两年的");
+  await say(page, "大模型推理加速");
+  await expect(page.locator(".s4-result-count")).toHaveText("9 条");
+  await expect(cards(page).first()).toContainText("Speculative Decoding");
+  await say(page, "机器人抓取");
+  await expect(turn(page)).toContainText("其中 4 篇列表里已有，新放进 1 篇");
+  await expect(page.locator(".s4-result-count")).toHaveText("10 条");
+  await expect(cards(page).first()).toContainText("Reliable Grasping");
+});
+
+test("找不到时说清楚，给出能找到的放宽办法；列表不变", async ({ page }) => {
+  await page.goto("#/papers");
+  await say(page, "131431");
+  await expect(turn(page)).toContainText("没有找到写到“131431”的论文。");
+  await expect(cards(page)).toHaveCount(0);
+  await say(page, "SOSP 上的机器人抓取，近两年的");
+  await expect(turn(page)).toContainText("没有找到符合的论文。");
+  await page.getByRole("button", { name: "不限会议或期刊（4 篇）" }).click();
+  await expect(cards(page)).toHaveCount(4);
+  await say(page, "只要 SOSP 的");
+  await expect(turn(page)).toContainText("没有找到符合的论文，列表没有变。");
+  await expect(cards(page)).toHaveCount(4);
+});
+
+test("库里没有的信息、不是找论文的话，都用一句话回应", async ({ page }) => {
+  await page.goto("#/papers");
+  await say(page, "随便看看");
+  await expect(turn(page)).toContainText("想看哪方面的？");
+  await say(page, "全部论文都给我看");
+  await expect(turn(page)).toContainText("没法一次都放进来");
+  await expect(cards(page)).toHaveCount(0);
+  await say(page, "北京团队做的自动驾驶感知，被引高的");
+  await expect(turn(page)).toContainText("库里没有“团队所在地”“被引次数”，这部分没有用上。");
+  await expect(cards(page).first()).toBeVisible();
+  await say(page, "找 20 个做具身智能的候选人");
+  await page.getByRole("button", { name: "到任务里说" }).click();
+  await expect(page).toHaveURL(/#\/new/);
+});
+
+test("断网时红字提示并能重试；停止后原话回到输入框", async ({ page }) => {
+  await page.goto("#/papers");
+  await ask(page).fill("模拟断网");
+  await ask(page).press("Enter");
+  await expect(turn(page)).toContainText("网络连接中断，没有完成");
+  await expect(turn(page).getByRole("button", { name: "重试" })).toBeEnabled();
+  await ask(page).fill("具身智能");
+  await ask(page).press("Enter");
+  await page.getByRole("button", { name: "停止" }).click();
+  await expect(ask(page)).toHaveValue("具身智能");
+  await page.waitForTimeout(1300);
+  await expect(cards(page)).toHaveCount(0);
+});
+
+test("一次找到很多时先放最相关的 100 件，其余一下就能放进来", async ({ page }) => {
   await page.goto("#/patents");
-  await expect(page.getByRole("tab", { name: /机器人抓取/ })).toBeVisible();
+  await say(page, "星澜机器人的专利");
+  await expect(turn(page)).toContainText(/找到 \d+ 件，先放进最相关的 100 件/);
+  await expect(page.locator(".s4-result-count")).toHaveText("100 条");
+  await page.getByRole("button", { name: /^其余 \d+ 件也放进来$/ }).click();
+  await expect(page.locator(".s4-result-count")).toHaveText("183 条");
+  await page.getByRole("button", { name: "撤销", exact: true }).click();
+  await expect(cards(page)).toHaveCount(0);
 });
 
-test("库里没有的条件、对不上的说法、太宽的范围和断网都有说明", async ({ page }) => {
+test("论文和专利都要时，各自进各自的列表", async ({ page }) => {
   await page.goto("#/papers");
-  await search(page, "北京团队做的自动驾驶感知，被引高的");
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("“团队所在地”“被引次数”用不上");
-  await dialog.getByRole("button", { name: "改一下说法" }).click();
-  await dialog.getByLabel(/想看哪方面的/).fill("孟德尔遗传");
-  await dialog.getByRole("button", { name: "查找", exact: true }).click();
-  await expect(dialog).toContainText("没有对应的专业方向");
-  await expect(dialog).toContainText("库里暂时没有");
-  await expect(dialog.getByRole("button", { name: "先保存条件" })).toBeEnabled();
-  await dialog.getByRole("button", { name: "改一下说法" }).click();
-  await dialog.getByLabel(/想看哪方面的/).fill("模拟断网");
-  await dialog.getByRole("button", { name: "查找", exact: true }).click();
-  await expect(dialog).toContainText("网络连接中断，没有完成");
-  await expect(dialog.getByLabel(/想看哪方面的/)).toHaveValue("模拟断网");
-  await expect(dialog.getByRole("button", { name: "重试" })).toBeEnabled();
+  await say(page, "机器人抓取，相关专利也一起加上");
+  await expect(turn(page)).toContainText("找到 5 篇论文、5 件专利，已放进各自的列表");
+  await page.getByRole("button", { name: "去看专利" }).click();
+  await expect(cards(page)).toHaveCount(5);
 });
 
-test("保存了条件但库里没有时，说明以后会自动出现", async ({ page }) => {
+test("移出列表不影响候选人的关联；以后可以再找回来", async ({ page }) => {
   await page.goto("#/papers");
-  await search(page, "孟德尔遗传");
-  await page.getByRole("dialog").getByRole("button", { name: "先保存条件" }).click();
-  await expect(page.getByText("库里暂时没有符合的论文")).toBeVisible();
-  await expect(page.getByRole("button", { name: "修改条件" })).toBeVisible();
-});
-
-test("方向可以修改和去掉，去掉不影响候选人的关联", async ({ page }) => {
-  await page.goto("#/papers?state=filled");
-  await page.getByRole("tab", { name: /具身智能/ }).click();
-  await expect(page.locator(".s4-scope-line")).toContainText("机器人学习、机器人操作");
-  await page.getByRole("button", { name: "修改", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("名称").fill("机器人学习");
-  await dialog.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(page.getByRole("tab", { name: /机器人学习/ })).toBeVisible();
-  await page.getByRole("button", { name: "去掉", exact: true }).click();
+  await say(page, "机器人抓取，近两年的");
+  await cards(page).first().getByRole("checkbox").click();
+  await page.locator(".s4-floating-bulk").getByRole("button", { name: "全选 4 篇" }).click();
+  await page.locator(".s4-floating-bulk").getByRole("button", { name: "移出列表" }).click();
   await expect(page.getByRole("dialog")).toContainText("已经关联到候选人的不受影响");
-  await page.getByRole("dialog").getByRole("button", { name: "去掉", exact: true }).click();
-  await expect(page.getByRole("tab", { name: /机器人学习/ })).toHaveCount(0);
+  await page.getByRole("dialog").getByRole("button", { name: "移出", exact: true }).click();
+  await expect(cards(page)).toHaveCount(0);
   await page.goto(outcomes);
-  await expect(page.locator(".s4-outcome-table")).toContainText("机器人视觉语言动作模型综述");
+  await expect(page.locator(".s4-outcome-table")).toContainText("杂乱料箱中的接触感知抓取策略");
+  await page.goto("#/papers");
+  await say(page, "机器人抓取，近两年的");
+  await expect(cards(page)).toHaveCount(4);
+});
+
+test("亲手移出过的，接着说时不再放回来", async ({ page }) => {
+  await page.goto("#/papers");
+  await say(page, "机器人抓取，近两年的");
+  const title = await cards(page).first().getByRole("heading").textContent();
+  await cards(page).first().getByRole("checkbox").click();
+  await page.locator(".s4-floating-bulk").getByRole("button", { name: "移出列表" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "移出", exact: true }).click();
+  await expect(cards(page)).toHaveCount(3);
+  await expect(turn(page)).toHaveCount(0);
+  await say(page, "只要今年的");
+  await expect(turn(page)).toContainText("改好了，现在是 1 篇");
+  await expect(cards(page)).toHaveCount(1);
+  await expect(cards(page).filter({ hasText: title })).toHaveCount(0);
+});
+
+test("列表可以按专业方向、候选人和来源筛选", async ({ page }) => {
+  await page.goto("#/papers?state=filled");
+  await page.getByRole("button", { name: "专业方向", exact: true }).click();
+  await option(page, "数据工程").click();
+  await expect(cards(page).filter({ hasNotText: "数据工程" })).toHaveCount(0);
+  for (const card of await cards(page).all()) await expect(card).toContainText("数据工程");
+  await page.goto(`#/papers?source=${encodeURIComponent("我导入的")}`);
+  await expect(cards(page)).toHaveCount(4);
 });
 
 test("加载中、失败、权限受限都有对应状态", async ({ page }) => {
@@ -218,7 +306,7 @@ test("库里没有的同一篇再导入一次，不会多存一份", async ({ pa
   await page.getByRole("button", { name: "查看每条结果" }).click();
   await expect(page.getByRole("dialog").first()).toContainText("成功 1");
   await expect(page.getByRole("dialog").first()).toContainText("已跳过 2");
-  await page.goto("#/papers?scope=imported");
+  await page.goto(`#/papers?source=${encodeURIComponent("我导入的")}`);
   await expect(cards(page)).toHaveCount(2);
 });
 
@@ -262,12 +350,21 @@ const manyPossible = "#/candidates/candidate-wangyi?tab=relations&relation=outco
 test("可能是本人的有一百多项：按一起署名的人分组，一次判断一组，可以撤销", async ({ page }) => {
   await page.goto(manyPossible);
   const possible = page.getByRole("region", { name: "可能是本人的成果" });
+  const linked = page.getByRole("region", { name: "已关联的成果" });
   await expect(possible.locator("header")).toContainText("可能是本人（169）");
+  // 已经有确认过的，两部分都看得到。
+  await expect(linked.locator("header")).toContainText("已关联（15）");
+  await expect(linked).toContainText("你确认过是本人");
+  // 一页 10 条全部直接显示，不用在表格里再滚。
+  await expect(linked.locator("tbody tr")).toHaveCount(10);
+  expect(await linked.locator(".s4-large-relations-scroll").evaluate((box) => box.scrollHeight - box.clientHeight)).toBeLessThanOrEqual(1);
+  await expect(possible.locator("article")).toHaveCount(0);
+  await possible.getByRole("button", { name: "去判断" }).click();
   await expect(possible.locator("article")).toHaveCount(4);
   await possible.locator("article").first().getByRole("button", { name: "都是本人" }).click();
   await expect(page.locator(".s4-state-banner")).toContainText("96 件专利已关联到王奕");
   await expect(possible.locator("header")).toContainText("可能是本人（73）");
-  await expect(page.locator(".s4-table-count")).toHaveText("96 项成果");
+  await expect(linked.locator("header")).toContainText("已关联（111）");
   await page.getByRole("button", { name: "撤销" }).click();
   await expect(possible.locator("header")).toContainText("可能是本人（169）");
   await possible.locator("article").nth(1).getByRole("button", { name: "都不是本人" }).click();
@@ -278,6 +375,7 @@ test("可能是本人的有一百多项：按一起署名的人分组，一次�
 test("一组里有对有错时逐条看：搜索、勾选、全选；判断错了可以改回", async ({ page }) => {
   await page.goto(manyPossible);
   const possible = page.getByRole("region", { name: "可能是本人的成果" });
+  await possible.getByRole("button", { name: "去判断" }).click();
   await possible.locator("article").first().getByRole("button", { name: "逐条看" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("全选 96 项");
@@ -296,38 +394,24 @@ test("一组里有对有错时逐条看：搜索、勾选、全选；判断错�
 
 test("已经关联的也能勾选一批，一起改成不是本人", async ({ page }) => {
   await page.goto(outcomes);
-  const count = page.locator(".s4-table-count");
+  const count = page.getByRole("region", { name: "已关联的成果" }).locator("header b");
   const before = Number((await count.textContent()).match(/\d+/)[0]);
   await page.locator(".s4-outcome-table tbody").getByRole("checkbox").nth(0).click();
   await page.locator(".s4-outcome-table tbody").getByRole("checkbox").nth(1).click();
   await page.locator(".s4-floating-bulk").getByRole("button", { name: "不是本人" }).click();
-  await expect(count).toHaveText(`${before - 2} 项成果`);
+  await expect(count).toHaveText(`已关联（${before - 2}）`);
 });
 
-test("会议、第一作者、不要的都能用；通讯作者说明用不上", async ({ page }) => {
+test("会议、专利类型、不要的都能直接说；用不上的说明", async ({ page }) => {
   await page.goto("#/papers");
-  await search(page, "ICRA 和 RSS 上的机器人抓取，不要综述，通讯作者是清华的");
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("“通讯作者”用不上");
-  await expect(dialog.getByRole("button", { name: "会议或期刊", exact: true })).toBeVisible();
-  await expect(dialog).toContainText("不要的");
-  await expect(dialog.getByRole("checkbox", { name: "只看第一作者" })).toBeVisible();
-});
-
-test("专利类型能当条件；不要的可以是公司；是否有效说明用不上", async ({ page }) => {
+  await say(page, "ICRA 和 RSS 上的机器人抓取，不要综述，通讯作者是清华的");
+  await expect(turn(page)).toContainText("库里没有“通讯作者”");
+  await expect(turn(page)).toContainText("ICRA、RSS");
   await page.goto("#/patents");
-  await search(page, "机器人的实用新型，不要拓界机器人");
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("button", { name: "专利类型", exact: true })).toContainText("1");
-  await expect(dialog).toContainText("不要的");
-  await dialog.getByRole("button", { name: "显示这些" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await say(page, "机器人的实用新型，不要拓界机器人");
   await expect(cards(page).first()).toBeVisible();
   await expect(cards(page).filter({ hasText: "拓界机器人" })).toHaveCount(0);
   await expect(cards(page).filter({ hasText: "发明专利" })).toHaveCount(0);
-  await page.getByRole("button", { name: "添加方向" }).click();
-  await search(page, "还在有效期内的机器人抓取专利");
-  await expect(page.getByRole("dialog")).toContainText("“法律状态”用不上");
 });
 
 test("从候选人页能看出正在比对", async ({ page }) => {
@@ -335,30 +419,17 @@ test("从候选人页能看出正在比对", async ({ page }) => {
   await expect(page.getByText("正在整个论文库和专利库里找")).toBeVisible();
 });
 
-test("方向很多时，多出来的收进下拉，选中后回到标签上", async ({ page }) => {
-  await page.goto("#/papers");
-  for (const sentence of ["触觉", "世界模型", "灵巧手", "电池", "智能体", "后训练", "仿真"]) {
-    if (await page.getByRole("button", { name: "添加方向" }).count()) await page.getByRole("button", { name: "添加方向" }).click();
-    await search(page, sentence);
-    await page.getByRole("dialog").getByRole("button", { name: /显示这些|先保存条件/ }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-  }
-  await page.getByRole("tab", { name: /全部/ }).click();
-  await expect(page.locator(".s4-scope-tabs").getByRole("tab")).toHaveCount(6);
-  await page.getByRole("button", { name: "其他方向" }).click();
-  await option(page, "仿真").click();
-  await expect(page.getByRole("tab", { name: /仿真/ })).toHaveAttribute("aria-selected", "true");
-});
-
 test("我导入的：移除时分清进回收站和不再显示；可以恢复和永久删除", async ({ page }) => {
+  const mine = `#/papers?source=${encodeURIComponent("我导入的")}`;
   await page.goto("#/papers?state=filled");
-  await page.getByRole("tab", { name: /我导入的/ }).click();
+  await expect(cards(page).first()).toBeVisible();
+  await page.goto(mine);
   await cards(page).filter({ hasText: "多任务机器人策略评测" }).getByRole("checkbox").click();
   await cards(page).filter({ hasText: "Vision-Language-Action" }).getByRole("checkbox").click();
-  await page.locator(".s4-floating-bulk").getByRole("button", { name: "移除" }).click();
+  await page.locator(".s4-floating-bulk").getByRole("button", { name: "移出列表" }).click();
   await expect(page.getByRole("dialog")).toContainText("单独保存的 1 篇进回收站");
-  await expect(page.getByRole("dialog")).toContainText("库里已有的 1 篇不再列在“我导入的”");
-  await page.getByRole("dialog").getByRole("button", { name: "移除" }).click();
+  await expect(page.getByRole("dialog")).toContainText("库里的 1 篇不再显示在列表里");
+  await page.getByRole("dialog").getByRole("button", { name: "移出", exact: true }).click();
   await expect(cards(page)).toHaveCount(2);
   await page.goto("#/recycle-bin");
   const row = (text) => page.locator(".s4-recycle-table article").filter({ hasText: text });
@@ -372,8 +443,7 @@ test("我导入的：移除时分清进回收站和不再显示；可以恢复�
   await expect(page.getByRole("dialog")).toContainText("论文库不受影响");
   await page.getByRole("dialog").getByRole("button", { name: "确认永久删除" }).click();
   await expect(row("Learning Dexterous Manipulation")).toHaveCount(0);
-  await page.goto("#/papers");
-  await page.getByRole("tab", { name: /我导入的/ }).click();
+  await page.goto(mine);
   await expect(cards(page).filter({ hasText: "多任务机器人策略评测" })).toContainText("已关联 林昊");
 });
 

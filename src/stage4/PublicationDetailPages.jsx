@@ -25,7 +25,7 @@ import {
 import { AssetRelatedTasks } from "./AssetRelatedTasks";
 import { candidates } from "./data";
 import { openFilePreview } from "./file-preview";
-import { decideLink, findWork, removeImported, updatePrivateWork, usePublications, workLinks } from "./publication-store";
+import { decideLink, findWork, removeWorks, updatePrivateWork, usePublications, workLinks } from "./publication-store";
 import { candidateName } from "./publication-ui";
 import "./publications.css";
 
@@ -599,7 +599,7 @@ function useWorkDetail(kind, id) {
       <DeleteAssetModal
         open={deleteOpen} close={() => setDeleteOpen(false)} assetLabel={label} assetName={work.title}
         impact="只删除单独保存的这一份。候选人不会删除，恢复后关联也会恢复。"
-        onConfirm={() => { back(); removeImported([work.id]); notify(`${label}已进入回收站`); }}
+        onConfirm={() => { back(); removeWorks([work.id]); notify(`${label}已进入回收站`); }}
       />
     </>
   ) : null;

@@ -220,7 +220,7 @@ export function ImportsPage() {
       notify("导入处理已开始，当前页面会持续更新状态", "info");
     }, 750);
   };
-  const openImported = (kind) => navigate(`/${kind}?scope=imported`);
+  const openImported = (kind) => navigate(`/${kind}?source=${encodeURIComponent("我导入的")}`);
   const createdNow = localTasks.find((task) => task.id === createdTask?.id) || createdTask;
   const closeWizard = () => {
     setWizardOpen(false);

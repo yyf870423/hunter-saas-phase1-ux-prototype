@@ -1,132 +1,80 @@
-.s4-scope-start {
+.s4-ask-start {
   display: grid;
   justify-items: center;
-  gap: 12px;
-  padding: 56px 20px 48px;
-  text-align: center;
+  padding: 48px 20px 40px;
   background: var(--s1-surface);
   border: 1px solid var(--s1-line);
   border-radius: 9px;
 }
-.s4-scope-start > i {
+.s4-ask-start > i {
   display: grid;
   width: 44px;
   height: 44px;
+  margin-bottom: 12px;
   place-items: center;
   color: var(--s1-accent);
   background: var(--s1-accent-soft);
   border-radius: 12px;
 }
-.s4-scope-start > i svg {
+.s4-ask-start > i svg {
   width: 20px;
 }
-.s4-scope-start h2 {
-  margin: 0;
+.s4-ask-start h2 {
+  margin: 0 0 20px;
   font-size: 20px;
   line-height: 28px;
 }
-.s4-scope-start > p {
-  margin: 0;
-  color: var(--s1-muted);
-  font-size: 13px;
+.s4-ask-start > .s4-ask {
+  width: min(800px, 100%);
 }
-.s4-scope-start-input {
-  display: grid;
-  width: min(640px, 100%);
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 10px;
-  margin-top: 8px;
+.s4-ask {
+  margin-bottom: 14px;
 }
-.s4-scope-examples {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-}
-.s4-scope-input {
-  display: grid;
-  gap: 12px;
-}
-.s4-scope-input .s4-scope-examples,
-.s4-state-banner .s4-scope-examples {
-  justify-content: flex-start;
-}
-.s4-scope-parsing {
-  display: grid;
-  min-height: 160px;
-  place-content: center;
-  justify-items: center;
-  gap: 10px;
-  color: var(--s1-muted);
-  font-size: 13px;
-}
-.s4-scope-parsing p {
-  margin: 0;
-}
-.s4-scope-editor {
-  display: grid;
-  gap: 16px;
-}
-.s4-scope-editor .s4-form-field {
-  align-content: start;
-}
-.s4-scope-more {
+.s4-ask-turn {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  color: var(--s1-muted);
-  font-size: 12px;
-}
-.s4-scope-result {
-  display: grid;
-  gap: 8px;
-  padding: 14px 16px;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 14px 10px 4px;
   font-size: 13px;
   line-height: 20px;
-  background: var(--s1-surface-soft, var(--s1-accent-soft));
-  border: 1px solid var(--s1-line);
-  border-radius: 9px;
 }
-.s4-scope-result p,
-.s4-scope-result ul {
+.s4-ask-turn > div:first-child {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 420px;
+  gap: 4px;
+}
+.s4-ask-turn > :is(q, .s2-agent-work, .s4-state-banner) {
+  flex: 1 0 100%;
   margin: 0;
 }
-.s4-scope-result ul {
-  padding-left: 18px;
+.s4-ask-turn q {
   color: var(--s1-muted);
+  quotes: "“" "”";
 }
-.s4-scope-kinds {
+.s4-ask-turn div > p {
+  margin: 0;
+}
+.s4-ask-turn div > small {
+  color: var(--s1-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+.s4-ask-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 18px;
-}
-.s4-scope-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin-bottom: 12px;
-}
-.s4-scope-tabs > :first-child {
-  max-width: 100%;
-  overflow-x: auto;
-}
-.s4-scope-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
-  color: var(--s1-muted);
-  font-size: 13px;
 }
-.s4-scope-line > span {
-  margin-right: 6px;
+.s4-ask-actions:empty {
+  display: none;
 }
-.s4-academic-list.is-plain > article {
-  grid-template-columns: minmax(0, 1fr) 150px;
+/* 往下看列表时，说完话的结果先收起；滚回顶部再出现。 */
+@media (min-width: 768px) and (min-height: 600px) {
+  .is-list-scrolled > .s4-ask > .s4-ask-turn {
+    display: none;
+  }
 }
 .s4-publication-badges {
   display: flex;
@@ -172,6 +120,11 @@
   color: var(--s1-muted);
   font-size: 12px;
 }
+/* 每页的条数全部直接显示，不在表格里再滚一层。 */
+.s4-outcomes .s4-large-relations-scroll {
+  max-height: none;
+  scrollbar-gutter: auto;
+}
 .s4-outcomes {
   display: grid;
   gap: 14px;
@@ -187,6 +140,23 @@
 .s4-possible-works > header {
   padding: 11px 14px;
   font-size: 13px;
+}
+.s4-possible-works > header:has(> span) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.s4-linked-head {
+  padding: 11px 14px 0;
+  font-size: 13px;
+}
+.s4-linked-head small {
+  display: block;
+  margin-top: 3px;
+  color: var(--s1-muted);
+  font-size: 12px;
+  line-height: 18px;
 }
 .s4-possible-works > footer {
   padding: 8px 14px;
@@ -281,21 +251,14 @@
   margin-top: 12px;
 }
 @media (max-width: 760px) {
-  .s4-scope-start {
+  .s4-ask-start {
     padding: 32px 14px 28px;
   }
-  .s4-scope-start-input,
-  .s4-possible-works article,
-  .s4-academic-list.is-plain > article {
+  .s4-possible-works article {
     grid-template-columns: minmax(0, 1fr);
   }
   .s4-publication-badges {
     justify-content: flex-start;
-  }
-}
-@media (max-width: 760px) {
-  .s4-academic-list.is-plain > article > aside {
-    grid-column: 1;
   }
 }
 .s4-outcome-actions {

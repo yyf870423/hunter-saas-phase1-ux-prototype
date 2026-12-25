@@ -87,6 +87,15 @@ const morePapers = [
   ["paper-battery-electrolyte", 2025, "Nature Energy", "Low-Temperature Electrolytes for Fast-Charging Cells", "面向快充电池的低温电解液",
     [["Ming Li", [tsinghua]], ["Hao Lin", ["University of Science and Technology of China"]]], ["电化学与储能", "材料设计与表征"], ["新能源"],
     "提出一种在零下 20 度仍能快速充电的电解液配方，通过调整溶剂化结构降低界面阻抗。软包电池在低温下 15 分钟充到 70%，循环 800 次容量保持 86%，并给出放大生产时的成本估算。", "10.1038/s41560-025-01721-4", null],
+  ["paper-wangyi-assembly", 2026, "ICRA", "Force-Adaptive Assembly Policies Learned from Few Demonstrations", "少量示范学习的力自适应装配策略",
+    [["Yi Wang", ["Xinglan Robotics"]], ["Fan Meng", ["Xinglan Robotics"]]], ["机器人学习", "机器人操作"], ["具身智能与机器人", "工业自动化"],
+    "研究机械臂在装配中怎样根据受力调整动作。方法先从二十次人工示范中学出基本动作，再在真机上用力反馈修正，插接、拧紧和卡扣三类工序的一次成功率平均达到 93%，换一种零件时只需要补采几次示范。", null, "2601.05518"],
+  ["paper-wangyi-residual", 2025, "CoRL", "Residual Reinforcement Learning on Real Robot Arms", "真实机械臂上的残差强化学习",
+    [["Qi Luo", ["Xinglan Robotics"]], ["Yi Wang", ["Xinglan Robotics"]]], ["强化学习", "机器人学习"], ["具身智能与机器人"],
+    "在已有控制器之外，再学一个小幅修正动作的策略，让机械臂可以直接在真机上安全地继续学习。文中给出限制修正幅度的办法和自动复位流程，连续训练 36 小时没有人工干预，精细对位任务的误差减少一半。", "10.5555/corl.2025.1108", "2509.02764"],
+  ["paper-wangyi-teaching", 2023, "IROS", "Selecting Useful Teleoperation Data for Policy Learning", "为策略学习挑选有用的遥操作数据",
+    [["Yi Wang", ["Xinglan Robotics"]], ["Fan Meng", ["Xinglan Robotics"]], ["Qi Luo", ["Xinglan Robotics"]]], ["机器人学习", "数据工程"], ["具身智能与机器人"],
+    "遥操作采集的数据质量参差不齐，直接用来训练会拉低策略效果。提出一种按动作连贯程度和任务进展打分的筛选方法，只用四成数据就达到全部数据的训练效果，并说明哪几类操作员失误对策略影响最大。", "10.1109/IROS.2023.10341982", null],
 ];
 
 const summaryPatents = [
@@ -127,6 +136,14 @@ const sameNamePatents = sameNameTeams.flatMap(([partners, total, since, directio
       [directions[index % directions.length]], ["具身智能与机器人"], `公开一种机器人${part}的${treatment}，用于提高长时间运行时的稳定性，并减少现场维护次数。`];
   }));
 
+// 王奕已经确认过是本人的一批专利，和上面待判断的来自不同的人。
+const confirmedPatents = ["示教数据", "动作轨迹", "训练样本", "仿真场景"].flatMap((part, row) => ["筛选方法", "生成方法", "标注方法"].map((way, column) => {
+  const index = row * 3 + column, year = 2022 + index % 5;
+  return [`patent-wangyi-${index}`, `一种机器人${part}的${way}`, xinglan, index % 2 ? ["孟凡", "王奕"] : ["王奕", "罗琪", "孟凡"],
+    `CN${year}1088${20 + index}166.${index % 10}`, `CN11708${1100 + index}${index % 3 ? "B" : "A"}`, `${year}-${String(1 + index).padStart(2, "0")}-09`, year,
+    [index % 3 ? "机器人学习" : "数据工程"], ["具身智能与机器人"], `公开一种机器人${part}的${way}，用于减少训练机器人时的人工整理工作，并让不同批次的数据保持一致。`];
+}));
+
 const patentType = (publicationNo) => (publicationNo.endsWith("U") ? "实用新型" : "发明专利");
 
 export const libraryPapers = [
@@ -152,7 +169,7 @@ export const libraryPatents = [
     applicationDate: patent.applicationDate, grantDate: patent.grantDate, year: Number((patent.applicationDate || "").slice(0, 4)),
     directions: patentMeta[patent.id][0], industries: patentMeta[patent.id][1], summary: patent.summary,
   })),
-  ...[...summaryPatents, ...sameNamePatents].map(([id, title, applicant, inventors, applicationNo, publicationNo, applicationDate, year, directions, industries, summary]) => ({
+  ...[...summaryPatents, ...confirmedPatents, ...sameNamePatents].map(([id, title, applicant, inventors, applicationNo, publicationNo, applicationDate, year, directions, industries, summary]) => ({
     id, kind: "patents", title, type: patentType(publicationNo), applicant, inventors, applicationNo, publicationNo,
     applicationDate, grantDate: "—", year, directions, industries, summary,
   })),
@@ -166,6 +183,8 @@ export const unitAliases = [
   ["复旦大学", "复旦", "Fudan University"], ["上海人工智能实验室", lab], ["拓界机器人", "拓界", tuojie], ["星澜机器人", "星澜", "Xinglan Robotics"],
   ["灵跃科技", "灵跃", "Lingyue AI"], ["穹顶智能", "Qiongding AI"], ["腾讯", "Tencent Robotics X"], ["华为", "Huawei Noah's Ark Lab"],
   ["阿里云", "Alibaba Cloud"], ["小鹏汽车", "小鹏", "XPeng Motors"], ["理想汽车", "Li Auto"], ["地平线", "Horizon Robotics"], ["达摩院", "DAMO Academy"], ["大疆", "DJI Automotive"], ["银河通用", "Galbot"],
+  // 库里没有这家公司的作品：用来看“没有”时怎么回复。
+  ["宁德时代", "CATL"],
 ];
 
 // 候选人的中文名和拼音写法。
@@ -222,5 +241,7 @@ export const initialLinks = [
   link("patent-grasp-pose", "赵星羽", "candidate-zhaoxingyu", applied("星澜机器人")),
   link("patent-bin-picking", "林昊", "candidate-linhao", applied("拓界机器人")),
   link("patent-tool-change", "林昊", "candidate-linhao", "申请人不是任职过的公司，研究方向和简历一致", "possible"),
+  ...["paper-wangyi-assembly", "paper-wangyi-residual", "paper-wangyi-teaching"].map((id) => link(id, "Yi Wang", "candidate-wangyi", "简历里写明了这篇论文")),
+  ...confirmedPatents.map(([id]) => ({ ...link(id, "王奕", "candidate-wangyi", "你确认过是本人"), source: "user" })),
   ...sameNamePatents.map(([id]) => link(id, "王奕", "candidate-wangyi", common(23), "possible")),
 ];

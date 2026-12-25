@@ -1114,14 +1114,17 @@ test("阶段四次级控件不是装饰按钮", async ({ page }) => {
 });
 
 test("论文和专利列表提供足够的摘要信息", async ({ page }) => {
-  await page.goto("#/papers?state=filled&scope=imported");
+  await page.goto("#/papers?state=filled");
   const paperSummaries = page.locator(".s4-academic-summary");
-  // 产品决策 2026-12-25：列表只显示选过的方向、自己导入的和候选人关联的。
+  // 产品决策 2026-12-25：列表只显示说一句话找到的和自己导入的。
   expect(await paperSummaries.count()).toBeGreaterThan(0);
   expect((await paperSummaries.first().textContent()).length).toBeGreaterThan(
     70,
   );
   await expect(page.locator(".s4-tag-overflow").first()).toHaveText("+1");
+  // 滚动后页头会收起，等位置稳定再移上去。
+  await page.locator(".s4-tag-overflow").first().scrollIntoViewIfNeeded();
+  await expect(page.locator(".s4-page")).toHaveClass(/is-list-scrolled/);
   await page.locator(".s4-tag-overflow").first().hover();
   await expect(page.getByRole("tooltip")).toBeVisible();
   await expect(
@@ -1491,7 +1494,7 @@ test("论文作者身份和专利发明人身份使用同一审核边界", async
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("#/papers/paper-vla-survey");
-  await page.evaluate(() => localStorage.removeItem("hunter-publications-v2"));
+  await page.evaluate(() => localStorage.removeItem("hunter-publications-v3"));
   await page.reload();
   await page.getByRole("button", { name: "Yifan Jiang", exact: true }).click();
   await expect(

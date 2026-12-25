@@ -120,6 +120,9 @@ export function Composer({
   onStop,
   disabled = false,
   processingDelayMs,
+  // 资产页“说一句话就找”也用它：不传 onAttachmentsChange、onAuthChange 就没有附件和授权模式；compact 是列表上方的单行样子。
+  ariaLabel = "任务对话输入",
+  compact = false,
 }) {
   const conversation = useTaskConversation();
   disabled = disabled || Boolean(conversation?.turn) || Boolean(conversation?.outputBusy);
@@ -130,12 +133,12 @@ export function Composer({
     const textarea = textareaRef.current;
     if (!textarea) return;
     textarea.style.height = "0px";
-    const nextHeight = Math.min(Math.max(textarea.scrollHeight, 54), 150);
+    const nextHeight = Math.min(Math.max(textarea.scrollHeight, compact ? 35 : 54), 150);
     textarea.style.height = `${nextHeight}px`;
     textarea.style.overflowY = textarea.scrollHeight > 150 ? "auto" : "hidden";
-  }, [value]);
+  }, [value, compact]);
   const addFiles = (incoming) => {
-    if (disabled) return;
+    if (disabled || !onAttachmentsChange) return;
     const allowed = incoming.filter((file) => {
       const extension = file.name.split(".").pop()?.toLowerCase();
       return (
@@ -178,7 +181,7 @@ export function Composer({
     } else onSend(text, files);
   };
   return (
-    <div className={`s2-composer ${disabled && !conversation?.turn ? "is-disabled" : ""}`}>
+    <div className={`s2-composer ${compact ? "is-compact" : ""} ${disabled && !conversation?.turn ? "is-disabled" : ""}`}>
       {attachments.length ? (
         <div className="s2-attachments">
           {attachments.map((file, index) => (
@@ -217,8 +220,8 @@ export function Composer({
         ref={textareaRef}
         value={value}
         disabled={disabled}
-        aria-label="任务对话输入"
-        rows={2}
+        aria-label={ariaLabel}
+        rows={compact ? 1 : 2}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
@@ -234,7 +237,7 @@ export function Composer({
       />
       <div className="s2-composer-toolbar">
         <div>
-          <IconButton
+          {onAttachmentsChange ? <><IconButton
             icon="file"
             label="添加文件或截图"
             disabled={disabled}
@@ -251,12 +254,12 @@ export function Composer({
               addFiles(files);
               event.target.value = "";
             }}
-          />
-          <AuthorizationSelector
+          /></> : null}
+          {onAuthChange ? <AuthorizationSelector
             value={authMode}
             onChange={onAuthChange}
             disabled={disabled}
-          />
+          /> : null}
         </div>
         {streaming || conversation?.turn || conversation?.outputBusy ? (
           <Button tone="secondary" icon="pause" disabled={conversation?.turn?.executing} onClick={conversation?.turn ? conversation.stop : conversation?.outputBusy ? () => { conversation.stopOutput(); onStop?.(); } : onStop}>

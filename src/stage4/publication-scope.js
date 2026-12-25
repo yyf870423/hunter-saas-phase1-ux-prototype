@@ -7,8 +7,8 @@ const currentYear = 2026;
 // “顶会”按固定名单算，不含期刊和预印本。
 const topVenues = ["AAAI", "ACL", "ASPLOS", "CoRL", "CVPR", "ECCV", "EMNLP", "ICCV", "ICLR", "ICML", "ICRA", "IJCAI", "IROS", "KDD", "MLSys", "NeurIPS", "OSDI", "RSS", "SIGIR", "SOSP"];
 // 从公开号判断：U 是实用新型，B 是已授权的发明，A 是还在申请的发明。
-export const patentTypeOptions = ["发明专利", "已授权的发明", "实用新型"];
-export const venueOptions = ["顶会", ...topVenues, "arXiv", "Nature Energy", "Science Robotics"];
+const patentTypeOptions = ["发明专利", "已授权的发明", "实用新型"];
+const venueOptions = ["顶会", ...topVenues, "arXiv", "Nature Energy", "Science Robotics"];
 
 // [说法, 对应的专业方向, 比专业方向更细的词]
 const topics = [
@@ -35,13 +35,13 @@ const unsupportedTerms = [
 ];
 
 const filler = /我想看|我想找|想看|想找|帮我找|帮我看|给我|找一下|看看|有没有|相关的?|方面的?|方向的?|领域的?|做|的?(论文|专利|文章|文献)|(和|与|以及)(论文|专利)|最好|只要|只看|作者是|上面?(?=的|\s|$)|的|高|是/g;
-const yearText = /(近|最近)\s*([一二两三四五六七八九十\d]+)\s*年|(20\d{2})\s*年?\s*(以后|之后|以来|至今|起)|(20\d{2})\s*[-—到至]\s*(20\d{2})\s*年?|(20\d{2})\s*年/;
+const yearText = /今年|(近|最近)\s*([一二两三四五六七八九十\d]+)\s*年|(20\d{2})\s*年?\s*(以后|之后|以来|至今|起)|(20\d{2})\s*[-—到至]\s*(20\d{2})\s*年?|(20\d{2})\s*年/;
 const chineseNumbers = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
 const unique = (items) => [...new Set(items)];
 
 export const emptyConditions = () => ({
   directions: [], industries: [], from: null, to: null, venues: [], patentTypes: [], units: [], people: [], firstAuthor: false,
-  keywords: [], mustInclude: false, excludes: [],
+  keywords: [], mustInclude: false, also: [], excludes: [],
 });
 
 export const hasConditions = (conditions) =>
@@ -51,6 +51,7 @@ export const hasConditions = (conditions) =>
 function parseYears(text) {
   const match = text.match(yearText);
   if (!match) return { from: null, to: null };
+  if (match[0] === "今年") return { from: currentYear, to: currentYear };
   if (match[2]) return { from: currentYear - (chineseNumbers[match[2]] || Number(match[2])) + 1, to: currentYear };
   if (match[3]) return { from: Number(match[3]) + (/以后|之后/.test(match[4]) ? 1 : 0), to: currentYear };
   if (match[5]) return { from: Number(match[5]), to: Number(match[6]) };
@@ -63,7 +64,7 @@ export function parseScopeSentence(sentence, kind) {
   const avoided = rest.match(/(?:不要|别要|不看|排除|去掉)\s*([^，。,；;]+)/);
   if (avoided) {
     rest = rest.replace(avoided[0], " ");
-    conditions.excludes = avoided[1].split(/[、和与]/).map((word) => word.replace(/(类|方面)?的?(论文|专利|文章)?$/, "").trim()).filter(Boolean)
+    conditions.excludes = avoided[1].split(/[、和与]/).map((word) => word.replace(/(类|方面)?的?(论文|专利|文章)?了?$/, "").trim()).filter(Boolean)
       .flatMap((word) => (word === "综述" ? ["综述", "survey", "review"] : [word]));
   }
   conditions.venues = venueOptions.filter((name) => (name === "顶会" ? /顶会|顶级会议/.test(rest) : new RegExp(`(^|[^a-z])${name}([^a-z]|$)`, "i").test(rest)));
@@ -72,7 +73,9 @@ export function parseScopeSentence(sentence, kind) {
   rest = rest.replace(/实用新型|(已经?|获得?)授权的?|授权的|发明专利/g, " ");
   rest = rest.replace(/顶会|顶级会议|共同一作|一作|第一作者|第一发明人/g, " ");
   for (const name of conditions.venues) rest = rest.replace(new RegExp(name, "i"), " ");
-  const kinds = [/论文|文章|文献/.test(sentence) && "papers", /专利/.test(sentence) && "patents"].filter(Boolean);
+  const said = [/论文|文章|文献/.test(sentence) && "papers", /专利/.test(sentence) && "patents"].filter(Boolean);
+  // “相关专利也一起加上”是两样都要；只说到另一类，就找另一类。
+  const kinds = said.length === 1 && said[0] !== kind && /也|一起|顺便|还要/.test(sentence) ? ["papers", "patents"] : said.length ? said : [kind];
 
   for (const names of unitAliases) {
     const found = names.find((name) => rest.toLowerCase().includes(name.toLowerCase()));
@@ -109,7 +112,7 @@ export function parseScopeSentence(sentence, kind) {
   if (unmatched) conditions.keywords = phrase.split(" ").slice(0, 4);
   conditions.mustInclude = Boolean(conditions.keywords.length);
   const name = (phrase.split(" ").find((word) => word.length > 1) || conditions.units[0] || conditions.people[0] || conditions.venues[0] || conditions.directions[0] || "").slice(0, 14);
-  return { name, conditions, unsupported, unmatched, kinds: kinds.length > 1 ? kinds : [kind] };
+  return { name, conditions, unsupported, unmatched, kinds };
 }
 
 const unitNames = (unit) => unitAliases.find((names) => names.includes(unit)) || [unit];
@@ -140,6 +143,7 @@ export function matchesConditions(work, conditions) {
   if (people.length && !people.some((person) => personNames(person).some((name) => signedPeople.includes(name)))) return false;
   // 不要的可以是词，也可以是单位；单位的中英文名都算。
   const described = [workText(work), ...work.directions, ...work.industries, ...workUnits(work)].join(" ");
+  if (conditions.also?.some((word) => !contains(workText(work), word))) return false;
   if (excludes.some((word) => unitNames(word).some((name) => contains(described, name)))) return false;
   return true;
 }
@@ -170,8 +174,9 @@ export function describeConditions(conditions) {
     conditions.patentTypes.join("、"),
     [...conditions.units, ...conditions.people].join("、") + (conditions.firstAuthor && conditions.units.length + conditions.people.length ? "（第一作者）" : ""),
     conditions.keywords.length
-      ? `${conditions.mustInclude ? "写到" : "优先"}${conditions.keywords.map((word) => `“${word}”`).join("")}`
+      ? `${conditions.mustInclude ? "写到" : "优先"}${conditions.keywords.map((word) => `“${word}”`).join("或")}`
       : "",
+    conditions.also?.length ? `也要写到${conditions.also.map((word) => `“${word}”`).join("")}` : "",
     conditions.excludes.length ? `不要${conditions.excludes.map((word) => `“${word}”`).join("")}` : "",
   ].filter(Boolean).join(" · ");
 }

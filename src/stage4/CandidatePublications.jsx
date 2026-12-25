@@ -131,10 +131,11 @@ function JudgeModal({ title, items, decided = false, close, onDecide }) {
 const fewEnough = 5;
 const shownGroups = 5;
 
-/** 几条时逐条判断；多了按一起署名的人分组，一次判断一组。 */
-function PossibleWorks({ links, onDecide, onOpen }) {
+/** 几条时逐条判断；多了按一起署名的人分组，一次判断一组。folded：已经有确认过的成果时先收起，不把它们挤下去。 */
+function PossibleWorks({ links, folded, onDecide, onOpen }) {
   const navigate = useNavigate();
   const [expanded, setExpanded] = useState(false);
+  const [open, setOpen] = useState(!folded);
   const { groups, rest } = useMemo(() => groupPossible(links), [links]);
   if (!links.length) return null;
   if (links.length <= fewEnough) return (
@@ -159,10 +160,13 @@ function PossibleWorks({ links, onDecide, onOpen }) {
   return (
     <section className="s4-possible-works" aria-label="可能是本人的成果">
       <header>
-        <b>可能是本人（{links.length}）</b>
-        <small>{reasons.length === 1 ? `${reasons[0]}。` : ""}{groups.length ? "已按一起署名的人分组，可以一次判断一组。" : ""}</small>
+        <span>
+          <b>可能是本人（{links.length}）</b>
+          <small>{reasons.length === 1 ? `${reasons[0]}。` : ""}{groups.length ? "已按一起署名的人分组，可以一次判断一组。" : ""}</small>
+        </span>
+        {folded ? <Button size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "收起" : "去判断"}</Button> : null}
       </header>
-      {visible.map((group) => (
+      {open ? visible.map((group) => (
         <article key={group.id}>
           <span>
             <b>和{partnersText(group.people)}一起署名的 {itemsText(group.items)}</b>
@@ -174,9 +178,9 @@ function PossibleWorks({ links, onDecide, onOpen }) {
             <Button size="sm" tone="primary" onClick={() => onDecide(group.items, "linked", group)}>都是本人</Button>
           </div>
         </article>
-      ))}
-      {groups.length > visible.length ? <footer><Button size="sm" tone="ghost" onClick={() => setExpanded(true)}>再看 {groups.length - visible.length} 组</Button></footer> : null}
-      {rest.length ? (
+      )) : null}
+      {open && groups.length > visible.length ? <footer><Button size="sm" tone="ghost" onClick={() => setExpanded(true)}>再看 {groups.length - visible.length} 组</Button></footer> : null}
+      {open && rest.length ? (
         <article>
           <span>
             <b>没有分到组的 {itemsText(rest)}</b>
@@ -213,6 +217,8 @@ export function CandidateOutcomes({ candidateId, candidateName, claims }) {
   const linked = candidateLinks(state, candidateId, "linked");
   const possible = candidateLinks(state, candidateId, "possible");
   const rejected = candidateLinks(state, candidateId, "rejected");
+  // 打开页面时就有确认过的，才先收起；判断过程中不变。
+  const [hadLinked] = useState(linked.length > 0);
   const groups = directionSummary(linked);
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -241,9 +247,10 @@ export function CandidateOutcomes({ candidateId, candidateName, claims }) {
     <div className="s4-outcomes">
       {params.get("outcomes") === "matching" ? <StateBanner title="正在整个论文库和专利库里找" description="找到的会陆续出现在这里，不用等在这一页。" /> : null}
       {last ? <StateBanner tone="success" icon="check" title={last.title} description={last.note} action={<Button size="sm" onClick={() => { last.undo(); setLast(null); }}>撤销</Button>} /> : null}
-      <PossibleWorks links={possible} onDecide={decide} onOpen={openJudge} />
+      <PossibleWorks key={`${candidateId}-${hadLinked}`} links={possible} folded={hadLinked} onDecide={decide} onOpen={openJudge} />
       {linked.length || claims.length ? (
-        <div className="s4-large-relations">
+        <div className="s4-large-relations" role="region" aria-label="已关联的成果">
+          <header className="s4-linked-head"><b>已关联（{linked.length}）</b>{claims.length ? <small>另有 {claims.length} 条是简历里写到、库里没有对上的，照原文列出。</small> : null}</header>
           <div className="s4-large-relations-toolbar">
             <div className="s4-inline-search">
               <Icon name="search" />
@@ -253,7 +260,7 @@ export function CandidateOutcomes({ candidateId, candidateName, claims }) {
               <EntitySelect label="全部方向" ariaLabel="按方向筛选" searchable={groups.length > 10} value={direction || "all"} onChange={(name) => setDirection(name === "all" ? "" : name)}
                 options={[{ value: "all", label: "全部方向" }, ...groups.map((group) => ({ value: group.name, label: `${group.name} · ${countText(group)}` }))]} />
             ) : null}
-            <span className="s4-table-count">{rows.length} 项成果</span>
+            {query.trim() || direction ? <span className="s4-table-count">{rows.length} 项符合</span> : null}
           </div>
           <div className="s4-large-relations-scroll">
             <table className="s4-outcome-table">

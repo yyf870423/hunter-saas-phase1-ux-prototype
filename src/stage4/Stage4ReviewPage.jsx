@@ -141,17 +141,17 @@ const groups = [
   {
     number: "05",
     title: "论文与专利",
-    description: "按方向从库里选、导入、和候选人关联。",
+    description: "说一句话从库里找、导入、和候选人关联。",
     links: [
-      ["论文（第一次打开）", "/papers", "说一句话选方向，或直接导入"],
-      ["论文（已选好方向）", "/papers?state=filled", "切换方向、修改条件、我导入的"],
+      ["论文（第一次打开）", "/papers", "说一句话就找，找到的直接进列表"],
+      ["论文（列表里已有内容）", "/papers?state=filled", "接着说、撤销、筛选、移出列表"],
       [
         "论文详情",
         "/papers/paper-vla-survey",
         "双语摘要、作者机构、确认和解除关联",
       ],
-      ["专利（已选好方向）", "/patents?state=filled", "专利类型、发明人和申请人搜索"],
-      ["导入论文", "/data/imports?type=papers", "上传文件或粘贴编号，六种结果"],
+      ["专利（列表里已有内容）", "/patents?state=filled", "专利类型、发明人和申请人搜索"],
+      ["导入论文", "/data/imports?type=papers", "上传 PDF 或 Word，七种结果"],
       ["候选人的论文和专利", "/candidates/candidate-linhao?tab=relations&relation=outcomes", "可能是本人、已关联和依据"],
       [
         "专利详情",

@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from "react";
 import { initialLinks, libraryWorks } from "./publication-library-data.js";
-import { autoLinks, parseScopeSentence, workPeople, worksFor } from "./publication-scope.js";
+import { autoLinks, workPeople } from "./publication-scope.js";
+import { answerSentence, searchWith } from "./publication-search.js";
 import { privateWork } from "./publication-work.js";
 
-// 仅供原型演示：用户选的方向、导入的内容和候选人关联保存在浏览器本地，新标签页也能看到。
-const storageKey = "hunter-publications-v2";
+// 仅供原型演示：列表里有哪些作品（found 找到的、imports 导入的）和候选人关联保存在浏览器本地，新标签页也能看到。
+// 只记作品，不记当时的说法和条件。
+const storageKey = "hunter-publications-v3";
 const kinds = ["papers", "patents"];
 
 const trashedWorks = () => [
@@ -47,25 +49,16 @@ const sampleImports = () => ({
 });
 
 const freshState = () => ({
-  demo: "fresh", scopes: [], imports: [], privateWorks: [], trash: trashedWorks(), links: initialLinks,
+  demo: "fresh", found: [], imports: [], privateWorks: [], trash: trashedWorks(), links: initialLinks,
 });
 
-const sampleScope = (kind, sentence, name) => {
-  const parsed = parseScopeSentence(sentence, kind);
-  return { id: `scope-${kind}-${name}`, kind, sentence, name, conditions: parsed.conditions };
+const sampleFound = [["papers", "大模型推理加速"], ["papers", "具身智能"], ["papers", "机器人抓取，近两年的"], ["patents", "具身智能"], ["patents", "机器人抓取"]];
+
+const filledState = () => {
+  const samples = sampleImports();
+  const base = { ...freshState(), ...samples, demo: "filled", links: [...initialLinks, ...samples.privateWorks.flatMap(autoLinks)] };
+  return sampleFound.reduce((current, [kind, sentence]) => putFound(current, answerSentence({ sentence, kind }).results).state, base);
 };
-
-const filledState = () => ({
-  ...freshState(), ...sampleImports(), demo: "filled",
-  links: [...initialLinks, ...sampleImports().privateWorks.flatMap(autoLinks)],
-  scopes: [
-    sampleScope("papers", "机器人抓取，近两年的", "机器人抓取"),
-    sampleScope("papers", "具身智能", "具身智能"),
-    sampleScope("papers", "大模型推理加速", "大模型推理加速"),
-    sampleScope("patents", "机器人抓取", "机器人抓取"),
-    sampleScope("patents", "具身智能", "具身智能"),
-  ],
-});
 
 function load() {
   try { return JSON.parse(localStorage.getItem(storageKey)) || freshState(); }
@@ -86,23 +79,39 @@ const subscribe = (listener) => { listeners.add(listener); return () => listener
 export const publicationState = () => state;
 export const usePublications = () => useSyncExternalStore(subscribe, () => state, () => state);
 
-export const resetPublications = (demo = "fresh") => commit(demo === "filled" ? filledState() : freshState());
+export const resetPublications = (demo = "fresh") => {
+  for (const kind of kinds) { window.clearTimeout(timers[kind]); runs[kind] = undefined; }
+  commit(demo === "filled" ? filledState() : freshState());
+};
 
 export const findWork = (current, kind, id) =>
   libraryWorks[kind].find((work) => work.id === id) ||
   current.privateWorks.find((work) => work.kind === kind && work.id === id);
 
-export const importedWorks = (current, kind) =>
-  current.imports.filter((item) => item.kind === kind).map((item) => findWork(current, kind, item.workId)).filter(Boolean);
-
-/** 列表能看到的只有两类：所选方向命中的，和自己导入的。 */
-export function visibleWorks(current, kind, tab = "all") {
-  if (tab === "imported") return importedWorks(current, kind);
-  const scopes = current.scopes.filter((scope) => scope.kind === kind && (tab === "all" || scope.id === tab));
-  const works = scopes.flatMap((scope) => worksFor(kind, scope.conditions));
-  if (tab === "all") works.push(...importedWorks(current, kind));
-  return [...new Map(works.map((work) => [work.id, work])).values()];
+/** 列表里的作品：找到的和导入的合在一起，最近放进来的在前。 */
+export function listedWorks(current, kind) {
+  const entries = [...current.found, ...current.imports].filter((item) => item.kind === kind).sort((a, b) => (b.at || 0) - (a.at || 0));
+  return [...new Set(entries.map((item) => item.workId))].map((id) => findWork(current, kind, id)).filter(Boolean);
 }
+
+const nextAt = (current) => Math.max(0, ...[...current.found, ...current.imports].map((item) => item.at || 0)) + 1;
+/** 把一批作品放到列表最前面，返回哪些是新放进来的。 */
+function putFound(current, results) {
+  const at = nextAt(current);
+  const inList = new Set([...current.found, ...current.imports].map((item) => item.workId));
+  const ids = new Set(Object.values(results).flat());
+  return {
+    added: Object.fromEntries(Object.entries(results).map(([kind, list]) => [kind, list.filter((id) => !inList.has(id))])),
+    state: { ...current, found: [
+      ...Object.entries(results).flatMap(([kind, list]) => list.map((workId) => ({ kind, workId, at }))),
+      ...current.found.filter((item) => !ids.has(item.workId)),
+    ] },
+  };
+}
+const dropFound = (current, added) => {
+  const ids = new Set(Object.values(added || {}).flat());
+  return { ...current, found: current.found.filter((item) => !ids.has(item.workId)) };
+};
 
 export const workLinks = (current, workId) => current.links.filter((item) => item.workId === workId && item.status !== "rejected");
 export const candidateLinks = (current, candidateId, status) =>
@@ -111,14 +120,73 @@ export const candidateLinks = (current, candidateId, status) =>
     .map((item) => ({ ...item, work: findWork(current, item.workId.startsWith("patent") ? "patents" : "papers", item.workId) }))
     .filter((item) => item.work);
 
-export function addScopes(scopes) {
-  const added = scopes.map((scope) => ({ ...scope, id: `scope-${crypto.randomUUID()}` }));
-  commit({ ...state, scopes: [...state.scopes, ...added] });
-  return added;
+// 每个页面最近说的一句：run.answer 是正在显示的回复，run.base 是能接着改的那次结果。
+// 只在打开期间保留，离开页面再回来还能接着说；不存起来。
+const runs = {};
+const timers = {};
+export const usePublicationRun = (kind) => useSyncExternalStore(subscribe, () => runs[kind], () => runs[kind]);
+const setRun = (kind, run) => { runs[kind] = run; tell(); };
+
+function place(answer, results, before) {
+  const { state: next, added } = putFound(dropFound(state, before?.added), results);
+  commit(next);
+  const related = Object.values(results).flat().filter((id) => workLinks(state, id).length).length;
+  return { ...answer, results, added, related };
 }
-export const updateScope = (id, patch) =>
-  commit({ ...state, scopes: state.scopes.map((scope) => (scope.id === id ? { ...scope, ...patch } : scope)) });
-export const removeScope = (id) => commit({ ...state, scopes: state.scopes.filter((scope) => scope.id !== id) });
+function finish(kind, sentence, answer, base) {
+  if (answer.type === "undo") {
+    commit(dropFound(state, base.added));
+    return setRun(kind, { status: "done", sentence, answer: { type: "ask", text: "刚才放进来的已经移出列表。" } });
+  }
+  if (answer.type !== "found") return setRun(kind, { status: "done", sentence, answer, base });
+  // 接着说的，换掉上一次放进来的那批。
+  const placed = place(answer, answer.results, answer.follow ? base : null);
+  Object.assign(placed, { sentence, before: answer.follow ? base : null });
+  setRun(kind, { status: "done", sentence, answer: placed, base: placed });
+}
+
+/** 用户亲手移出过的，接着说时不再放回来。 */
+function withoutRemoved(answer, removed) {
+  if (!answer.follow || !removed?.length) return answer;
+  const keep = (groups = {}) => Object.fromEntries(Object.entries(groups).map(([kind, ids]) => [kind, ids.filter((id) => !removed.includes(id))]));
+  const results = keep(answer.results), rest = keep(answer.rest);
+  const total = [...Object.values(results), ...Object.values(rest)].flat().length;
+  return { ...answer, results, rest, total, removed, type: answer.type === "found" && !total ? "none" : answer.type };
+}
+
+/** 说一句话就开始找，找到的直接放进列表。looser：用户点了“不限年份”这类放宽。 */
+export function startSearch(kind, sentence, looser) {
+  const before = runs[kind];
+  const base = before?.base;
+  window.clearTimeout(timers[kind]);
+  setRun(kind, { status: "running", sentence, before, base });
+  timers[kind] = window.setTimeout(() => {
+    if (sentence.includes("模拟断网")) return setRun(kind, { status: "failed", sentence, base });
+    const answer = looser ? searchWith(looser.conditions, looser.kinds, { follow: looser.follow }) : answerSentence({ sentence, kind, last: base });
+    finish(kind, sentence, withoutRemoved(answer, base?.removed), base);
+  }, 1100);
+}
+export function stopSearch(kind) {
+  window.clearTimeout(timers[kind]);
+  setRun(kind, runs[kind]?.before);
+}
+/** 撤销这一次。接着说改出来的，回到改之前那批。 */
+export function undoSearch(kind) {
+  const { answer } = runs[kind];
+  if (!answer.before) {
+    commit(dropFound(state, answer.added));
+    return setRun(kind, undefined);
+  }
+  const placed = place(answer.before, answer.before.results, answer);
+  setRun(kind, { status: "done", sentence: placed.sentence, answer: placed, base: placed });
+}
+/** 把剩下的也放进来。 */
+export function placeRest(kind) {
+  const { answer, ...run } = runs[kind];
+  const all = Object.fromEntries(answer.kinds.map((one) => [one, [...answer.results[one], ...answer.rest[one]]]));
+  const placed = place({ ...answer, rest: Object.fromEntries(answer.kinds.map((one) => [one, []])) }, all, answer);
+  setRun(kind, { ...run, answer: placed, base: placed });
+}
 
 /** works：库里已有的传 { workId }，单独保存的传 { work }。 */
 export function addImports(kind, works) {
@@ -128,19 +196,26 @@ export function addImports(kind, works) {
   commit({
     ...state,
     privateWorks: [...own, ...state.privateWorks],
-    imports: [...added.map((workId) => ({ kind, workId })), ...state.imports],
+    imports: [...added.map((workId) => ({ kind, workId, at: nextAt(state) })), ...state.imports],
     links: [...state.links, ...own.flatMap(autoLinks)],
   });
 }
 
-export function removeImported(ids) {
+/** 移出列表：单独保存的进回收站，库里的只是不再显示。 */
+export function removeWorks(ids) {
   const own = state.privateWorks.filter((work) => ids.includes(work.id));
   commit({
     ...state,
+    found: state.found.filter((item) => !ids.includes(item.workId)),
     imports: state.imports.filter((item) => !ids.includes(item.workId)),
     privateWorks: state.privateWorks.filter((work) => !ids.includes(work.id)),
     trash: [...own.map((work) => ({ ...work, deletedAt: "刚刚", remaining: 30 })), ...state.trash],
   });
+  // 刚才那句回复里的数量已经不对了，不再显示；列表里还有内容时仍然可以接着说。
+  for (const kind of kinds) {
+    const base = runs[kind]?.base;
+    if (runs[kind] && runs[kind].status !== "running") setRun(kind, base && listedWorks(state, kind).length ? { status: "quiet", base: { ...base, removed: [...(base.removed || []), ...ids] } } : undefined);
+  }
 }
 
 const sameTitle = (left, right) => left.trim().toLowerCase() === right.trim().toLowerCase();
@@ -159,7 +234,7 @@ export function restoreWork(id) {
     privateWorks: twin ? state.privateWorks : [restored, ...state.privateWorks],
     imports: state.imports.some((item) => item.workId === (twin?.id || id))
       ? state.imports
-      : [{ kind: work.kind, workId: twin?.id || id }, ...state.imports],
+      : [{ kind: work.kind, workId: twin?.id || id, at: nextAt(state) }, ...state.imports],
   });
 }
 export const purgeWork = (id) => commit({ ...state, trash: state.trash.filter((item) => item.id !== id) });

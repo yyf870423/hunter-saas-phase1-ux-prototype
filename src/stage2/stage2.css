@@ -1393,6 +1393,15 @@
 .s2-composer.is-disabled {
   opacity: 0.58;
 }
+.s2-composer.is-compact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px;
+}
+.s2-composer.is-compact textarea {
+  min-height: 35px;
+}
 
 .s2-composer-toolbar {
   display: flex;
