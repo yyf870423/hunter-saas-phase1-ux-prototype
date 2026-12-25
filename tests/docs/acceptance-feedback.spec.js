@@ -76,25 +76,26 @@ for (const [device, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 
     await expect(page).toHaveURL(/#\/tasks\/task-interview-summary$/);
   });
 
-  test(`${device}：论文专利均无编辑，多选操作仅删除并保留取消`, async ({ page }) => {
+  test(`${device}：论文专利均无编辑；库里的不能删除，只有自己导入的能多选移除`, async ({ page }) => {
     const errors = trackConsoleErrors(page);
     await page.setViewportSize({ width, height });
     for (const [kind, id] of [["papers", "paper-vla-survey"], ["patents", "patent-manipulation"]]) {
       await page.goto(`#/${kind}/${id}`);
       await expect(button(page, "编辑")).toHaveCount(0);
       await capture(page, `${device}-${kind}-detail`);
-      await button(page, "删除").click();
-      await expect(page.getByRole("dialog")).toBeVisible();
-      await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).click();
-      await page.goto(`#/${kind}`);
+      await expect(button(page, "删除")).toHaveCount(0);
+      await page.goto(`#/${kind}?state=filled`);
+      await expect(page.locator(".s4-academic-list").getByRole("checkbox")).toHaveCount(0);
+      if (kind === "patents") { await capture(page, `${device}-${kind}-bulk`); continue; }
+      await page.getByRole("tab", { name: /我导入的/ }).click();
       await page.getByRole("checkbox").nth(0).click();
       await page.getByRole("checkbox").nth(1).click();
       const actions = page.locator(".s4-floating-bulk");
-      await expect(actions.getByRole("button")).toHaveText(["删除", "取消"]);
+      await expect(actions.getByRole("button")).toHaveText(["移除", "取消"]);
       await expect(button(page, "加入知识图谱")).toHaveCount(0);
       await capture(page, `${device}-${kind}-bulk`);
-      await actions.getByRole("button", { name: "删除", exact: true }).click();
-      await expect(page.getByRole("dialog")).toContainText("已选的 2 项");
+      await actions.getByRole("button", { name: "移除", exact: true }).click();
+      await expect(page.getByRole("dialog")).toContainText("2 篇");
       await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).click();
       await expect(page.getByRole("checkbox").nth(0)).toBeChecked();
       await expect(page.getByRole("checkbox").nth(1)).toBeChecked();

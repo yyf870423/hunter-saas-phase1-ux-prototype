@@ -23,7 +23,13 @@ import { BatchMatchingSummary } from "./AutoMatching";
 import { importedPeople, importedPositions } from "./auto-matching-demo";
 import "./import-task-detail.css";
 
-function NameCompletion({ item, close, save }) {
+const completionText = {
+  name: { label: "姓名", description: "仅保存此条，其它已导入候选人不会重复创建。", save: "保存候选人", placeholder: "填写此条候选人的姓名", kept: "原始内容已保留，待姓名补齐后一并处理。其它资料均可缺失。" },
+  title: { label: "标题", description: "补上后会先和库里比对，没有才单独保存。", save: "保存", placeholder: "填写论文或专利的标题" },
+};
+
+function TextCompletion({ item, field, close, save }) {
+  const text = completionText[field];
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -45,15 +51,15 @@ function NameCompletion({ item, close, save }) {
       open
       close={close}
       closeDisabled={busy}
-      title={busy ? "正在处理" : "补充姓名"}
-      description="仅保存此条，其它已导入候选人不会重复创建。"
+      title={busy ? "正在处理" : `补充${text.label}`}
+      description={text.description}
       footer={
         <>
           <Button disabled={busy} onClick={close}>
             取消
           </Button>
           <Button tone="primary" loading={busy} disabled={!name.trim()} onClick={submit}>
-            {failed ? "重试保存" : "保存候选人"}
+            {failed ? "重试保存" : text.save}
           </Button>
         </>
       }
@@ -66,23 +72,23 @@ function NameCompletion({ item, close, save }) {
             description="本次保存未成功，输入已保留，可以重试保存。"
           />
         ) : null}
-        <FormField label="姓名" required>
+        <FormField label={text.label} required>
           <TextInput
             value={name}
             onChange={setName}
-            ariaLabel="姓名"
+            ariaLabel={text.label}
             disabled={busy}
-            placeholder="填写此条候选人的姓名"
+            placeholder={text.placeholder}
           />
         </FormField>
         <dl>
           <dt>原始位置</dt>
           <dd>{item.source}</dd>
           <dt>已有内容</dt>
-          <dd>原始内容已保留，待姓名补齐后一并处理。其它资料均可缺失。</dd>
+          <dd>{text.kept || item.raw}</dd>
         </dl>
         <p className="s4-import-prototype-note">
-          【原型说明，正式实现不展示】姓名填“保存失败”可查看失败与重试。
+          【原型说明，正式实现不展示】{text.label}填“保存失败”可查看失败与重试。
         </p>
       </form>
     </Modal>
@@ -114,7 +120,7 @@ function FieldPending({ item }) {
   );
 }
 
-function ItemDetail({ item, onCompleteName }) {
+function ItemDetail({ item, kind, onComplete, onAnswerTwin }) {
   return (
     <div className="s4-import-item-detail">
       <dl>
@@ -154,10 +160,40 @@ function ItemDetail({ item, onCompleteName }) {
       {item.fieldPending ? <FieldPending item={item} /> : null}
       {item.needsName ? (
         <div className="s4-import-item-actions">
-          <Button tone="primary" icon="edit" onClick={() => onCompleteName(item)}>
+          <Button tone="primary" icon="edit" onClick={() => onComplete(item)}>
             补充姓名
           </Button>
         </div>
+      ) : null}
+      {item.needsTitle ? (
+        <div className="s4-import-item-actions">
+          <Button tone="primary" icon="edit" onClick={() => onComplete(item)}>
+            补充标题
+          </Button>
+        </div>
+      ) : null}
+      {item.twinId ? (
+        <>
+          <div className="s4-duplicate-compare">
+            <article>
+              <small>你导入的</small>
+              <b>{item.name}</b>
+              <p>{item.raw.replace(item.name, "").trim()}</p>
+            </article>
+            <Icon name="refresh" />
+            <article>
+              <small>库里的</small>
+              <b>{item.twin.title}</b>
+              <p>{item.twin.number} · {item.twin.year} 年</p>
+            </article>
+          </div>
+          <div className="s4-import-item-actions">
+            <Button onClick={() => onAnswerTwin(item, false)}>不是，单独保存</Button>
+            <Button tone="primary" onClick={() => onAnswerTwin(item, true)}>
+              是同一{kind === "patents" ? "件" : "篇"}
+            </Button>
+          </div>
+        </>
       ) : null}
       {item.asset ? (
         <a
@@ -166,7 +202,7 @@ function ItemDetail({ item, onCompleteName }) {
           target="_blank"
           rel="noopener noreferrer"
         >
-          查看资产：{item.asset.label}
+          {kind ? `查看${kind === "papers" ? "论文" : "专利"}` : "查看资产"}：{item.asset.label}
           <Icon name="external" />
         </a>
       ) : null}
@@ -183,6 +219,9 @@ export function ImportTaskDetail({
   onOpenTask,
   onMatchingChange,
   onCompleteName,
+  onCompleteTitle,
+  onAnswerTwin,
+  onOpenImported,
   view = "ready",
 }) {
   const [status, setStatus] = useState("all");
@@ -344,6 +383,14 @@ export function ImportTaskDetail({
                     成功 {counts.success} · 失败 {counts.failed} · 待确认{" "}
                     {counts.pending} · 已跳过 {counts.skipped}
                   </p>
+                  {task.publication && counts.success ? (
+                    <p>
+                      成功 {counts.success}：库里已有 {counts.library}，单独保存 {counts.private}。
+                      <button type="button" className="s4-inline-link" onClick={() => onOpenImported(task.publication)}>
+                        查看我导入的{task.type}
+                      </button>
+                    </p>
+                  ) : null}
                   {counts.fieldPending ? (
                     <p>
                       成功 {counts.success}，其中 {counts.fieldPending} 条含字段待核（已计入成功，不额外增加人数）。
@@ -489,7 +536,7 @@ export function ImportTaskDetail({
                                 <td data-label="原始位置">{item.source}</td>
                                 <td data-label="状态">
                                   <StatusBadge tone={state.tone}>
-                                    {item.needsName ? "待补姓名" : state.label}
+                                    {item.needsName ? "待补姓名" : item.needsTitle ? "待补标题" : state.label}
                                   </StatusBadge>
                                   {item.fieldPending ? <small>含字段待核</small> : null}
                                 </td>
@@ -521,7 +568,10 @@ export function ImportTaskDetail({
                                       id={`${regionId}-${item.id}`}
                                       aria-label={`${item.name}的处理明细`}
                                     >
-                                      <ItemDetail item={item} onCompleteName={setNaming} />
+                                      <ItemDetail item={item} kind={task.publication} onComplete={setNaming} onAnswerTwin={(row, same) => {
+                                        onAnswerTwin(task, row, same);
+                                        notify(same ? "已换成库里的" : "已单独保存");
+                                      }} />
                                     </section>
                                   </td>
                                 </tr>
@@ -565,13 +615,15 @@ export function ImportTaskDetail({
         )}
       </div>
       {naming ? (
-        <NameCompletion
+        <TextCompletion
           item={naming}
+          field={naming.needsTitle ? "title" : "name"}
           close={() => setNaming(null)}
-          save={(name) => {
-            onCompleteName(task, naming.id, name);
+          save={(value) => {
+            if (naming.needsTitle) onCompleteTitle(task, naming, value);
+            else onCompleteName(task, naming.id, value);
             setNaming(null);
-            notify("候选人已保存。");
+            notify(naming.needsTitle ? "标题已补上。" : "候选人已保存。");
           }}
         />
       ) : null}

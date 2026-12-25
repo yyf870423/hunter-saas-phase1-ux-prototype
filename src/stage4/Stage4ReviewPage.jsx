@@ -141,15 +141,18 @@ const groups = [
   {
     number: "05",
     title: "论文与专利",
-    description: "成果身份、人物消歧和来源证据。",
+    description: "按方向从库里选、导入、和候选人关联。",
     links: [
-      ["论文列表", "/papers", "单列卡片、搜索筛选和批量操作"],
+      ["论文（第一次打开）", "/papers", "说一句话选方向，或直接导入"],
+      ["论文（已选好方向）", "/papers?state=filled", "切换方向、修改条件、我导入的"],
       [
         "论文详情",
         "/papers/paper-vla-survey",
-        "双语摘要、作者机构、身份和关系同步",
+        "双语摘要、作者机构、确认和解除关联",
       ],
-      ["专利列表", "/patents", "专利类型、发明人和权利人搜索"],
+      ["专利（已选好方向）", "/patents?state=filled", "专利类型、发明人和申请人搜索"],
+      ["导入论文", "/data/imports?type=papers", "上传文件或粘贴编号，六种结果"],
+      ["候选人的论文和专利", "/candidates/candidate-linhao?tab=relations&relation=outcomes", "可能是本人、已关联和依据"],
       [
         "专利详情",
         "/patents/patent-manipulation",
@@ -186,6 +189,9 @@ const stateLinks = [
   ["候选人权限受限", "/candidates?state=limited"],
   ["详情加载失败", "/candidates/candidate-linhao?state=error"],
   ["详情敏感信息受限", "/candidates/candidate-linhao?state=limited"],
+  ["论文加载中", "/papers?state=loading"],
+  ["论文加载失败", "/papers?state=error"],
+  ["论文权限受限", "/papers?state=limited"],
   ["知识图谱加载中", "/mappings?state=loading"],
   ["知识图谱空状态", "/mappings?state=empty"],
   ["知识图谱加载失败", "/mappings?state=error"],

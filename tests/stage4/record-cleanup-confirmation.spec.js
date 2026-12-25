@@ -118,7 +118,7 @@ test("跟进记录可加附件、看编辑历史，删除后从回收站恢复",
 test("回收站按删除时间筛选，批量恢复，同名公司需单独处理", async ({ page }) => {
   await page.goto("#/recycle-bin");
   const rows = page.locator(".s4-recycle-table > article");
-  await expect(rows).toHaveCount(6);
+  await expect(rows).toHaveCount(7);
   let current = "全部时间";
   const range = async (label) => {
     await page.locator(".s4-filter-bar").getByRole("button", { name: current, exact: true }).click();
@@ -128,7 +128,7 @@ test("回收站按删除时间筛选，批量恢复，同名公司需单独处�
   await range("近 24 小时");
   await expect(rows).toHaveCount(2);
   await range("近 7 天");
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(5);
   await range("全部时间");
   await page.getByRole("checkbox", { name: "选择沈明哲" }).click();
   await page.getByRole("checkbox", { name: "选择极光机器人" }).click();
@@ -136,12 +136,12 @@ test("回收站按删除时间筛选，批量恢复，同名公司需单独处�
   await expect(bar).toContainText("已选 2 项");
   await bar.getByRole("button", { name: "恢复所选" }).click();
   await expect(page.getByText("已恢复 1 项。“极光机器人”未恢复：已有同名公司，请单独恢复并核对。")).toBeVisible();
-  await expect(rows).toHaveCount(5);
+  await expect(rows).toHaveCount(6);
   await expect(bar).toContainText("已选 1 项");
   await page.getByRole("checkbox", { name: "选择极光机器人" }).click();
   await expect(bar).toHaveCount(0);
   await page.getByRole("checkbox", { name: "选择机器人感知算法工程师" }).click();
   await bar.getByRole("button", { name: "恢复所选" }).click();
   await expect(page.getByText("已恢复 1 项资产", { exact: true })).toBeVisible();
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(5);
 });

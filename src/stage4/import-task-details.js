@@ -6,10 +6,15 @@ export const importItemStates = {
   processing: { label: "处理中", tone: "info" },
   created: { label: "成功 · 新建", tone: "success" },
   updated: { label: "成功 · 更新", tone: "success" },
+  // 论文、专利不新建资产：库里有就用库里的，没有就单独保存。
+  library: { label: "成功 · 库里已有", tone: "success" },
+  private: { label: "成功 · 单独保存", tone: "success" },
   failed: { label: "失败", tone: "danger" },
   pending: { label: "待确认", tone: "warning" },
   skipped: { label: "已跳过", tone: "neutral" },
 };
+
+const successStates = ["created", "updated", "library", "private"];
 
 export function importCounts(task) {
   const counts = {
@@ -23,10 +28,12 @@ export function importCounts(task) {
     processing: 0,
   };
   for (const item of task.items) {
-    if (item.status === "created" || item.status === "updated")
-      counts.success++;
+    if (successStates.includes(item.status)) counts.success++;
     else counts[item.status]++;
   }
+  if (task.publication)
+    for (const status of ["library", "private"])
+      counts[status] = task.items.filter((item) => item.status === status).length;
   counts.needsName = task.items.filter((item) => item.needsName).length;
   counts.fieldPending = task.items.filter((item) => item.fieldPending?.length).length;
   counts.active = counts.queued + counts.processing;
@@ -61,7 +68,7 @@ export function filterImportItems(items, status = "all", query = "") {
       (status === "active"
         ? ["queued", "processing"].includes(item.status)
         : status === "success"
-          ? ["created", "updated"].includes(item.status)
+          ? successStates.includes(item.status)
           : item.status === status);
     return (
       matches &&
@@ -73,6 +80,13 @@ export function filterImportItems(items, status = "all", query = "") {
   });
 }
 
+const libraryTwin = {
+  id: "paper-tactile-slip",
+  title: "Slip Detection with High-Density Tactile Skin",
+  titleZh: "高密度触觉皮肤的滑移检测",
+  doi: "10.1126/scirobotics.adk2025",
+  year: 2025,
+};
 const paperTopics = [
   "多模态模型的机器人动作规划",
   "基于示范学习的灵巧操作",
@@ -144,7 +158,6 @@ function resumeItems() {
 
 function paperItems() {
   return Array.from({ length: 500 }, (_, index) => {
-    const paper = papers[index];
     // Put a representative of every outcome on the first page without changing totals.
     const swaps = {
       1: 340,
@@ -163,9 +176,9 @@ function paperItems() {
     const slot = swaps[index] ?? index;
     const status =
       slot < 324
-        ? "created"
+        ? "library"
         : slot < 332
-          ? "updated"
+          ? "private"
           : slot < 336
             ? "failed"
             : slot < 338
@@ -175,60 +188,48 @@ function paperItems() {
                 : slot < 342
                   ? "processing"
                   : "queued";
+    const paper = status === "library" ? papers[slot] : null;
     const retryable = status === "failed" && slot % 2 === 0;
-    const reason =
-      status === "created"
-        ? "论文已新建"
-        : status === "updated"
-          ? "相同 DOI，已补充原记录的摘要"
-          : status === "failed"
-            ? retryable
-              ? "写入服务暂时不可用，本条尚未写入"
-              : "标题字段为空，无法建立论文记录"
-            : status === "pending"
-              ? "DOI 对应标题与本行标题不一致，尚未写入"
-              : status === "skipped"
-                ? "与已有记录内容一致，无需重复写入"
-                : status === "processing"
-                  ? "正在查重，尚未写入"
-                  : "等待处理，尚未读取本行内容";
+    const needsTitle = status === "pending" && slot % 2 === 1;
+    const title =
+      paper?.title ||
+      `${paperTopics[index % paperTopics.length]} · 样例 ${String(index + 1).padStart(3, "0")}`;
+    const [reason, suggestion] = {
+      library: ["库里已有，直接显示库里的这一篇", "不用处理。"],
+      private: ["库里没有，已单独保存", "只有你能看到。可以在论文详情里删除。"],
+      failed: retryable
+        ? ["保存时服务中断，这一条还没有保存", "可以重试这一条，其他记录不受影响。"]
+        : ["这一行没有标题，也没有编号", "在原表格补上标题或编号后，重新导入这一行。"],
+      pending: needsTitle
+        ? ["库里没有这个编号，缺少标题", "补上标题就可以保存。"]
+        : ["标题和库里的一样，但编号不同", "看一下是不是同一篇。"],
+      skipped: ["已经导入过", "不用处理。"],
+      processing: ["正在和论文库比对", "关闭详情不影响导入。"],
+      queued: ["等待处理", "会依次处理。"],
+    }[status];
+    const twin = libraryTwin;
     return {
       id: `paper-row-${index + 2}`,
       name:
         status === "failed" && !retryable
-          ? "未提供标题"
-          : paper?.title ||
-            `${paperTopics[index % paperTopics.length]} · 样例 ${String(index + 1).padStart(3, "0")}`,
+          ? "没有内容的一行"
+          : needsTitle
+            ? "10.48999/unknown.2026.31"
+            : status === "pending"
+              ? twin.title
+              : title,
       source: `论文清单 · 第 ${index + 2} 行`,
+      raw: needsTitle ? "10.48999/unknown.2026.31" : status === "pending" ? `${twin.title} 10.48999/preprint.52` : title,
       status,
       stage:
-        status === "processing"
-          ? "身份查重"
-          : status === "queued"
-            ? "等待解析"
-            : "处理结束",
+        status === "processing" ? "比对论文库" : status === "queued" ? "等待处理" : "处理结束",
       reason,
       retryable,
-      updatedAt: ["queued", "processing"].includes(status)
-        ? "10:18:32"
-        : "10:18:20",
-      suggestion:
-        status === "failed"
-          ? retryable
-            ? "可重试此条；已成功、待确认和其他失败记录不受影响。"
-            : "补齐原表格的标题字段后，重新导入修正记录。"
-          : status === "pending"
-            ? "核实 DOI 和标题后，重新导入修正记录；不要直接覆盖已有论文。"
-            : status === "skipped"
-              ? "原记录保持不变，无需处理。"
-              : status === "queued"
-                ? "任务继续运行后将依次处理。"
-                : status === "processing"
-                  ? "等待当前步骤完成，关闭详情不影响后台任务。"
-                  : "可打开资产查看导入结果。",
-      ...(paper && ["created", "updated", "skipped"].includes(status)
-        ? { asset: { label: paper.title, path: `/papers/${paper.id}` } }
-        : {}),
+      needsTitle,
+      ...(status === "pending" && !needsTitle ? { twinId: twin.id, twin: { title: twin.titleZh, number: twin.doi, year: twin.year } } : {}),
+      updatedAt: ["queued", "processing"].includes(status) ? "10:18:32" : "10:18:20",
+      suggestion,
+      ...(paper ? { asset: { label: paper.titleZh, path: `/papers/${paper.id}` } } : {}),
     };
   });
 }
@@ -359,6 +360,7 @@ export function createImportDetailSamples() {
           : task.id === "import-papers"
             ? paperItems()
             : [],
+      ...(task.id === "import-papers" ? { publication: "papers" } : {}),
       ...(task.id === "import-resumes"
         ? { matching: { enabled: true, scope: "all", positions: [] } }
         : {}),
@@ -382,6 +384,15 @@ export function advanceImportSample(task) {
     if (!["queued", "processing"].includes(item.status) || remaining <= 0)
       return item;
     remaining--;
+    if (task.publication)
+      return {
+        ...item,
+        status: "library",
+        stage: "处理结束",
+        reason: "库里已有，直接显示库里的这一篇",
+        suggestion: "不用处理。",
+        updatedAt: "刚刚",
+      };
     return {
       ...item,
       status: "created",
@@ -459,6 +470,38 @@ export function createUploadedImportSample(type, files) {
     items,
   });
 }
+
+export function createPublicationImportTask(kind, entries, file) {
+  const type = kind === "papers" ? "论文" : "专利";
+  const id = `import-local-${crypto.randomUUID()}`;
+  return importTaskSummary({
+    id,
+    name: `${type}导入`,
+    type,
+    publication: kind,
+    file,
+    unit: "条",
+    time: "刚刚",
+    createdAt: "刚刚",
+    updatedAt: "刚刚",
+    items: entries.map((entry, index) => ({
+      ...entry,
+      id: `${id}-${index}`,
+      status: index ? "queued" : "processing",
+      stage: index ? "等待处理" : `比对${type}库`,
+      reason: index ? "等待处理" : `正在和${type}库比对`,
+      suggestion: "关闭详情不影响导入。",
+      updatedAt: "刚刚",
+    })),
+  });
+}
+
+export const replaceImportItem = (task, next) =>
+  importTaskSummary({
+    ...task,
+    updatedAt: "刚刚",
+    items: task.items.map((item) => (item.id === next.id ? next : item)),
+  });
 
 export function importFailureCsv(task) {
   const escapeCell = (value) =>

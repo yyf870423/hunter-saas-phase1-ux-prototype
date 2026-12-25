@@ -16,6 +16,7 @@ import {
   PostWriteMatchingNotice,
   PostWriteMatchingOptions,
   ProgressBar,
+  SegmentedControl,
   SelectMenu,
   StateBanner,
   StatusBadge,
@@ -32,7 +33,15 @@ import {
   createUploadedImportSample,
   retryImportSample,
 } from "./import-task-details";
-import { useImportTasks } from "./import-task-store";
+import {
+  answerImportTwin,
+  completeImportTitle,
+  finishPublicationImport,
+  startPublicationImport,
+  useImportTasks,
+} from "./import-task-store";
+import { readPastedLines, readUploadedFiles } from "./publication-import";
+import { collectedTwin, purgeWork, restoreWork, usePublications } from "./publication-store";
 import { forgetFiles } from "./attachment-demo";
 import { ManualRecordHistory } from "./ManualRecords";
 import {
@@ -100,6 +109,12 @@ export function ImportsPage() {
             : "候选人",
   );
   const [files, setFiles] = useState([]);
+  const [source, setSource] = useState("upload");
+  const [pasted, setPasted] = useState("");
+  const publicationKind = { 论文: "papers", 专利: "patents" }[type];
+  const pasting = Boolean(publicationKind) && source === "paste";
+  const entries = !publicationKind ? [] : pasting ? readPastedLines(publicationKind, pasted) : readUploadedFiles(publicationKind, files);
+  const hasInput = pasting ? entries.length > 0 : files.length > 0;
   const [busy, setBusy] = useState(false);
   const [localTasks, setLocalTasks] = useImportTasks();
   const [createdTask, setCreatedTask] = useState(null);
@@ -173,13 +188,13 @@ export function ImportsPage() {
     }
   }, [navigate, params]);
   const next = () => {
-    if (!files.length) return;
+    if (!hasInput) return;
     if (matching && !matching.validate()) return;
     setBusy(true);
     window.setTimeout(() => {
       setBusy(false);
       setStep(
-        files[0]?.name?.includes("错误")
+        !pasting && files[0]?.name?.includes("错误")
           ? "error"
           : type === "知识图谱"
             ? "duplicate"
@@ -191,6 +206,11 @@ export function ImportsPage() {
     setBusy(true);
     window.setTimeout(() => {
       setBusy(false);
+      if (publicationKind) {
+        setCreatedTask(startPublicationImport(publicationKind, entries, pasting ? `粘贴的 ${entries.length} 条` : files.map((file) => file.name).join("、")));
+        setStep("success");
+        return;
+      }
       const task = { ...createUploadedImportSample(type, files), ...(matching ? { matching: matching.value } : {}) };
       setLocalTasks((current) => [task, ...current]);
       setCreatedTask(task);
@@ -198,10 +218,13 @@ export function ImportsPage() {
       notify("导入处理已开始，当前页面会持续更新状态", "info");
     }, 750);
   };
+  const openImported = (kind) => navigate(`/${kind}?scope=imported`);
+  const createdNow = localTasks.find((task) => task.id === createdTask?.id) || createdTask;
   const closeWizard = () => {
     setWizardOpen(false);
     setStep("file");
     setFiles([]);
+    setPasted("");
     setCreatedTask(null);
   };
   return (
@@ -305,18 +328,24 @@ export function ImportsPage() {
                 ? "发现同名知识图谱"
                 : step === "error"
                   ? "文件格式校验失败"
-                  : "导入处理已开始"
+                  : publicationKind && createdNow?.status !== "处理中"
+                    ? "导入完成"
+                    : "导入处理已开始"
         }
         description={
           step === "file"
-            ? "选择资产类型和文件，系统会先校验格式再解析内容"
+            ? publicationKind
+              ? `先和 Hunter 的${type}库比对：库里有就直接用，没有才给你单独存一份`
+              : "选择资产类型和文件，系统会先校验格式再解析内容"
             : step === "confirm"
-              ? "确认文件和导入设置；开始后可在任务详情查看处理结果"
+              ? pasting ? "确认内容；开始后可以在导入记录里看每一条的结果" : "确认文件和导入设置；开始后可在任务详情查看处理结果"
               : step === "duplicate"
                 ? "“具身智能 VLA 核心知识图谱”已存在于当前工作空间"
                 : step === "error"
                   ? "未通过格式校验的文件不能进入长时间解析"
-                  : "可以关闭窗口，任务会继续在后台运行"
+                  : publicationKind && createdNow?.status !== "处理中"
+                    ? undefined
+                    : "可以关闭窗口，任务会继续在后台运行"
         }
         footer={
           step === "file" ? (
@@ -325,10 +354,10 @@ export function ImportsPage() {
               <Button
                 tone="primary"
                 loading={busy}
-                disabled={!files.length}
+                disabled={!hasInput}
                 onClick={next}
               >
-                校验并解析
+                {pasting ? "下一步" : "校验并解析"}
               </Button>
             </>
           ) : step === "confirm" || step === "duplicate" ? (
@@ -354,15 +383,18 @@ export function ImportsPage() {
               </Button>
             </>
           ) : (
-            <Button
-              tone="primary"
-              onClick={() => {
-                closeWizard();
-                if (createdTask) setDetail(createdTask);
-              }}
-            >
-              查看任务详情
-            </Button>
+            <>
+              {publicationKind ? <Button onClick={() => openImported(publicationKind)}>去看我导入的{type}</Button> : null}
+              <Button
+                tone="primary"
+                onClick={() => {
+                  closeWizard();
+                  if (createdTask) setDetail(createdTask);
+                }}
+              >
+                {publicationKind ? "查看每条结果" : "查看任务详情"}
+              </Button>
+            </>
           )
         }
       >
@@ -376,7 +408,30 @@ export function ImportsPage() {
                 onChange={setType}
               />
             </FormField>
-            <FileDrop
+            {publicationKind ? (
+              <SegmentedControl
+                label="导入方式"
+                value={source}
+                onChange={setSource}
+                options={[
+                  { value: "upload", label: "上传文件" },
+                  { value: "paste", label: "粘贴编号、链接或标题" },
+                ]}
+              />
+            ) : null}
+            {pasting ? (
+              <FormField label={`一行一${publicationKind === "papers" ? "篇" : "件"}`}>
+                <TextArea
+                  ariaLabel="粘贴内容"
+                  rows={7}
+                  value={pasted}
+                  onChange={setPasted}
+                  placeholder={publicationKind === "papers"
+                    ? "10.1109/ICRA.2026.2204512\narXiv:2604.02219\n论文标题"
+                    : "CN118902211A\n专利名称"}
+                />
+              </FormField>
+            ) : <FileDrop
               files={files}
               onFiles={setFiles}
               accept={
@@ -384,14 +439,21 @@ export function ImportsPage() {
                   ? "XLSX、MM、FreeMind"
                   : type === "候选人"
                     ? "PDF、DOCX、ZIP、XLSX"
-                    : "PDF、DOCX、XLSX"
+                    : publicationKind
+                      ? "PDF、XLSX、CSV"
+                      : "PDF、DOCX、XLSX"
               }
               multiple={type !== "知识图谱"}
               maxFiles={type === "候选人" ? 100 : undefined}
               sizeLabel={type === "候选人" ? "20 MB" : undefined}
-            />
+            />}
             {matching ? <PostWriteMatchingOptions {...matching.optionProps} /> : null}
-            {type === "候选人" ? <CandidateImportExampleLink /> : <a
+            {publicationKind ? (
+              <p className="s4-import-prototype-note">
+                【原型说明，正式实现不展示】表格固定演示六种结果；PDF 按文件名当标题。可以粘贴 {publicationKind === "papers" ? "10.1109/ICRA.2026.2204512" : "CN118902211A"}（库里有）和任意新标题试试。
+              </p>
+            ) : null}
+            {pasting ? null : type === "候选人" ? <CandidateImportExampleLink /> : <a
               href="#sample"
               onClick={(event) => {
                 event.preventDefault();
@@ -403,7 +465,15 @@ export function ImportsPage() {
           </div>
         ) : null}
         {step === "confirm" ? (
-          <div className="s4-import-summary">
+          publicationKind ? <div className="s4-import-summary">
+            <div className="s4-import-result-list">
+              {(pasting ? entries : files).slice(0, 50).map((entry, index) => <article key={`${entry.name}-${index}`}>
+                <StatusBadge tone="neutral">{pasting ? entry.recognized : "待处理"}</StatusBadge>
+                <span><b>{entry.name}</b>{pasting ? null : <small>{/\.pdf$/i.test(entry.name) ? `一份文件算一${publicationKind === "papers" ? "篇" : "件"}` : `按行导入${type}`}</small>}</span>
+              </article>)}
+            </div>
+            {pasting && entries.length > 50 ? <p className="s4-import-muted">还有 {entries.length - 50} 条没有列出，会一起导入。</p> : null}
+          </div> : <div className="s4-import-summary">
             <dl>
               <div>
                 <dt>待处理文件</dt>
@@ -480,12 +550,15 @@ export function ImportsPage() {
             <i>
               <Icon name="check" />
             </i>
-            <h3>导入任务已创建</h3>
+            <h3>{publicationKind ? (createdNow?.status === "处理中" ? `正在和${type}库比对` : `${createdNow?.items.length} 条都处理完了`) : "导入任务已创建"}</h3>
             <p>
-              Hunter
-              将继续完成查重、身份分析和写入门禁；遇到需要用户决定的内容会发送通知。
+              {publicationKind
+                ? "导入的都在“我导入的”里，并且会自动和你的候选人比对。"
+                : "Hunter 将继续完成查重、身份分析和写入门禁；遇到需要用户决定的内容会发送通知。"}
             </p>
-            <ProgressBar value={createdTask?.progress || 0} label={`已接收 ${createdTask?.items.length || 0} 份文件，等待处理结果`} />
+            {publicationKind
+              ? <ProgressBar value={createdNow?.progress || 0} label={createdNow?.result} />
+              : <ProgressBar value={createdTask?.progress || 0} label={`已接收 ${createdTask?.items.length || 0} 份文件，等待处理结果`} />}
           </div>
         ) : null}
       </Modal>
@@ -511,12 +584,17 @@ export function ImportsPage() {
               ),
             )
           }
+          onCompleteTitle={completeImportTitle}
+          onAnswerTwin={answerImportTwin}
+          onOpenImported={openImported}
           onRefresh={(task) =>
-            setLocalTasks((current) =>
-              current.map((item) =>
-                item.id === task.id ? advanceImportSample(item) : item,
-              ),
-            )
+            task.publication && task.id.startsWith("import-local-")
+              ? finishPublicationImport(task.id)
+              : setLocalTasks((current) =>
+                  current.map((item) =>
+                    item.id === task.id ? advanceImportSample(item) : item,
+                  ),
+                )
           }
           onRetry={(task) => {
             if (task.retryTaskId) return;
@@ -536,6 +614,9 @@ export function ImportsPage() {
     </div>
   );
 }
+
+// 论文、专利只能导出自己用到的，不能把整个库导走。
+const exportRanges = (scope) => ["论文", "专利"].includes(scope) ? ["已关联候选人的", "我导入的"] : ["当前筛选结果", "全部数据", "手动选择"];
 
 export function ExportsPage() {
   const notify = useToast();
@@ -648,6 +729,7 @@ export function ExportsPage() {
               ]}
               onChange={(value) => {
                 setScope(value);
+                setRange(exportRanges(value)[0]);
                 setFileName(`${value}_20260821`);
               }}
             />
@@ -664,7 +746,7 @@ export function ExportsPage() {
             <SelectMenu
               label="选择范围"
               value={range}
-              options={["当前筛选结果", "全部数据", "手动选择"]}
+              options={exportRanges(scope)}
               onChange={setRange}
             />
           </FormField>
@@ -688,6 +770,7 @@ export function RecycleBinPage() {
   const [bulkError, setBulkError] = useState("");
   const contactState = useCompanyContacts();
   const graphs = useTopicGraphs();
+  const publications = usePublications();
   const lifecycle = useOpportunityState();
   const [removedDemoIds, setRemovedDemoIds] = useState([]);
   const [types, setTypes] = useState([]);
@@ -775,6 +858,16 @@ export function RecycleBinPage() {
         deletedAt: graph.deletedAt.slice(0, 10),
         remaining: "剩余 30 天",
       })),
+    ...publications.trash.map((work) => ({
+      id: work.id,
+      type: work.kind === "papers" ? "论文" : "专利",
+      name: work.title,
+      publication: work,
+      reason: "单独保存的，从“我导入的”移除",
+      operator: "沈岚",
+      deletedAt: work.deletedAt,
+      remaining: `剩余 ${work.remaining} 天`,
+    })),
     ...recycleItems.filter((item) => !removedDemoIds.includes(item.id)),
   ].filter(
     (item) =>
@@ -789,6 +882,7 @@ export function RecycleBinPage() {
     else if (item.localGraph) restoreGraph(item.id, false, name);
     else if (item.local) await restoreCompanyContact(item);
     else if (item.localRecord) restoreRecord(item.id);
+    else if (item.publication) restoreWork(item.id);
     else setRemovedDemoIds((current) => [...current, item.id]);
   };
   const selectedRows = rows.filter((item) => selected.has(item.id) && !recordCleanup[item.id]);
@@ -1011,9 +1105,13 @@ export function RecycleBinPage() {
           <div className="s4-restore-impact">
             <Icon name="refresh" />
             <span>
-              <b>{restoreTarget?.recordKind ? "恢复原记录" : "恢复关系上下文"}</b>
+              <b>{restoreTarget?.recordKind ? "恢复原记录" : restoreTarget?.publication ? `回到“我导入的”` : "恢复关系上下文"}</b>
               <p>
-                {restoreTarget?.recordKind
+                {restoreTarget?.publication
+                  ? collectedTwin(publications, restoreTarget.publication)
+                    ? `库里已经收录了同一${restoreTarget.type === "论文" ? "篇" : "件"}，恢复后直接显示库里的，内容更全。`
+                    : "单独保存的内容、文件和候选人关联一起恢复。"
+                  : restoreTarget?.recordKind
                   ? `原正文、发生时间、编辑历史与仍有效附件将恢复到“${restoreTarget.parentName}”，不会启动任务或发送消息。`
                   : "删除前的正式关系会在满足当前门禁后恢复；已删除或冲突关系会进入待确认。"}
               </p>
@@ -1043,6 +1141,8 @@ export function RecycleBinPage() {
                     restoreGraph(deleteTarget.id, true);
                   else if (deleteTarget.local)
                     await restoreCompanyContact(deleteTarget, true);
+                  else if (deleteTarget.publication)
+                    purgeWork(deleteTarget.id);
                   else
                     setRemovedDemoIds((current) => [
                       ...current,
@@ -1080,6 +1180,8 @@ export function RecycleBinPage() {
               ? "将永久删除这条记录、编辑历史及附件，删除后无法恢复。"
               : deleteTarget?.type === "公司"
                 ? "将永久删除该公司、本次一并删除的联系人及相关文件，删除后无法恢复。"
+              : deleteTarget?.publication
+                ? `将永久删除单独保存的这一${deleteTarget.type === "论文" ? "篇" : "件"}和它的文件，删除后无法恢复。Hunter 的${deleteTarget.type}库不受影响。`
                 : `将永久删除该${deleteTarget?.type || "数据"}及其相关文件，删除后无法恢复。`}
           </p>
         )}

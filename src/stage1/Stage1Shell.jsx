@@ -344,7 +344,7 @@ function AssetCreateDialog({ open, close, onSelect }) {
         ))}
       </div>
       <p className="s1-asset-create-note">
-        论文和专利通过数据管理导入，避免手动录入缺少必要标识与来源证据。
+        论文和专利不用新建：在论文、专利页按方向从库里选，或导入自己的。
       </p>
     </Modal>
   );

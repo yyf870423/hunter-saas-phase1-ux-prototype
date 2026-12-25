@@ -49,7 +49,7 @@ export const pendingUpdateGroups = [
         field: "论文成果",
         before: "已关联 1 篇论文",
         after: "新增 2 篇 VLA 与机器人操作论文，其中 1 篇为第一作者",
-        source: "新简历第 5 页、OpenAlex",
+        source: "新简历第 5 页、论文库",
         evidence:
           "标题、作者顺序和机构一致；作者身份已通过工作经历和公开主页交叉核实。",
       },

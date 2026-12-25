@@ -27,7 +27,7 @@ for (const width of [1440, 871, 390]) {
   test(`${width}px 公共分页工具同高且仍可切换条数`, async ({ page }, info) => {
     const check = trackConsoleErrors(page);
     await page.setViewportSize({ width, height: 1000 });
-    for (const route of ["candidates", "companies", "positions", "opportunities", "papers", "patents", "data/imports", "data/exports"]) {
+    for (const route of ["candidates", "companies", "positions", "opportunities", "papers?state=filled", "patents?state=filled", "data/imports", "data/exports"]) {
       await page.goto(`#/${route}`);
       const pagination = page.getByRole("navigation", { name: "分页", exact: true });
       await expect(pagination).toBeVisible();

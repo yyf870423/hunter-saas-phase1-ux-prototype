@@ -37,15 +37,9 @@ export const enrichmentSources = [
     tone: "warning",
   },
   {
-    name: "OpenAlex",
-    status: "已读取",
+    name: "论文库",
+    status: "已比对",
     detail: "作者及论文机构信息",
-    tone: "success",
-  },
-  {
-    name: "Semantic Scholar",
-    status: "已读取",
-    detail: "论文作者与公开作品交叉核对",
     tone: "success",
   },
   {
@@ -107,7 +101,7 @@ export function candidateEnrichmentGroups(candidate) {
     "维护机器人策略评测与失败样本回流工具；个人主页链接回机构介绍。",
   );
   const academic = evidence(
-    "OpenAlex",
+    "论文库",
     "作者及机构记录",
     "香港科技大学，计算机科学博士；研究方向为机器人学习。",
     "作者主页与已知公开主页互链",
@@ -279,7 +273,7 @@ export function candidateEnrichmentGroups(candidate) {
           [],
           [
             evidence(
-              "Semantic Scholar",
+              "论文库",
               "同名作者线索",
               "作者姓名相同，但机构及就读时间不能对齐。",
               "尚未确认同一人",

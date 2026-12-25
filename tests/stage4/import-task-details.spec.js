@@ -52,7 +52,7 @@ test("列表入口与逐项状态、原因筛选及分页", async ({ page }) => 
   await tabs.getByRole("tab", { name: "失败 4" }).click();
   await dialog
     .getByPlaceholder("搜索名称、文件名、行号或原因")
-    .fill("标题字段为空");
+    .fill("没有标题，也没有编号");
   await expect(dialog.locator("[data-import-item]")).toHaveCount(2);
   await dialog
     .locator("[data-import-item]")
@@ -60,7 +60,7 @@ test("列表入口与逐项状态、原因筛选及分页", async ({ page }) => 
     .getByRole("button")
     .click();
   await expect(
-    dialog.getByText("补齐原表格的标题字段后，重新导入修正记录。", {
+    dialog.getByText("在原表格补上标题或编号后，重新导入这一行。", {
       exact: true,
     }),
   ).toBeVisible();
@@ -129,7 +129,7 @@ test("可下载逐项失败报告", async ({ page }) => {
   for await (const chunk of stream) chunks.push(chunk);
   const csv = Buffer.concat(chunks).toString("utf8");
   expect(csv.split("\r\n")).toHaveLength(5);
-  expect(csv).toContain("标题字段为空");
+  expect(csv).toContain("没有标题，也没有编号");
   expect(csv).not.toContain("论文已新建");
 });
 

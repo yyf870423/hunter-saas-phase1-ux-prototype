@@ -25,7 +25,7 @@ const screens = [
   ["opportunity-files", "opportunities/opportunity-xinglan?tab=files"], ["opportunity-activity", "opportunities/opportunity-xinglan?tab=history"],
   ["graphs", "mappings"], ["graph-new", "mappings/new"], ["graph", "mappings/mapping-embodied"],
   ["graph-table", "mappings/mapping-embodied?view=table"], ["graph-import", "mappings/mapping-embodied?panel=import"],
-  ["papers", "papers"], ["paper", "papers/paper-vla-survey"], ["patents", "patents"], ["patent", "patents/patent-manipulation"],
+  ["papers", "papers"], ["papers-filled", "papers?state=filled"], ["paper", "papers/paper-vla-survey"], ["patents", "patents?state=filled"], ["patent", "patents/patent-manipulation"],
   ["imports", "data/imports"], ["import-new", "data/imports", "import-new"],
   ["exports", "data/exports"], ["export-new", "data/exports", "export-new"], ["recycle", "recycle-bin"],
   ["identity-review", "reviews/identity/candidate-linhao"], ["fields-review", "reviews/fields/candidate-linhao"],

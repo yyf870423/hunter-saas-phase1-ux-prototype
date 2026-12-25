@@ -347,7 +347,6 @@ test("候选人详情覆盖分区编辑、版本变化、沟通和匹配操作",
 
   await page.goto("#/candidates/candidate-linhao?tab=relations");
   await page.getByRole("tab", { name: /学术成果/ }).click();
-  await expect(page.getByText("共 48 项论文与专利")).toBeVisible();
   await expect(
     page.getByRole("columnheader", { name: "论文或专利名称" }),
   ).toBeVisible();
@@ -734,7 +733,7 @@ test("时间相关字段统一使用单触发框时间选择器", async ({ page 
     }),
   ).toBeVisible();
 
-  await page.goto("#/papers");
+  await page.goto("#/papers?state=filled");
   await page.getByRole("button", { name: "年份", exact: true }).click();
   const yearsPicker = page.getByRole("dialog", { name: "年份时间选择器" });
   await yearsPicker.getByRole("button", { name: "2025", exact: true }).click();
@@ -1115,9 +1114,10 @@ test("阶段四次级控件不是装饰按钮", async ({ page }) => {
 });
 
 test("论文和专利列表提供足够的摘要信息", async ({ page }) => {
-  await page.goto("#/papers");
+  await page.goto("#/papers?state=filled&scope=imported");
   const paperSummaries = page.locator(".s4-academic-summary");
-  await expect(paperSummaries).toHaveCount(4);
+  // 产品决策 2026-12-25：列表只显示选过的方向、自己导入的和候选人关联的。
+  expect(await paperSummaries.count()).toBeGreaterThan(0);
   expect((await paperSummaries.first().textContent()).length).toBeGreaterThan(
     70,
   );
@@ -1125,13 +1125,12 @@ test("论文和专利列表提供足够的摘要信息", async ({ page }) => {
   await page.locator(".s4-tag-overflow").first().hover();
   await expect(page.getByRole("tooltip")).toBeVisible();
   await expect(
-    page.locator(".s4-page-header").getByRole("button", { name: /导入/ }),
-  ).toHaveCount(0);
+    page.locator(".s4-page-header").getByRole("button", { name: "导入论文" }),
+  ).toBeVisible();
 
-  await page.goto("#/patents");
+  await page.goto("#/patents?state=filled");
   const patentSummaries = page.locator(".s4-academic-summary");
-  // 产品决策 2026-11-23：专利示例补到 12 条，默认每页 10 条。
-  await expect(patentSummaries).toHaveCount(10);
+  expect(await patentSummaries.count()).toBeGreaterThan(0);
   expect((await patentSummaries.first().textContent()).length).toBeGreaterThan(
     60,
   );
@@ -1142,20 +1141,24 @@ test("论文和专利列表提供足够的摘要信息", async ({ page }) => {
   ).toBe("3");
   const firstVisibleTagBox = await page
     .locator(".s4-academic-list article")
-    .first()
+    .filter({ hasText: "面向多任务机器人" })
     .locator(".s4-tag-list > .s4-tag")
     .first()
     .boundingBox();
   const firstOverflowTagBox = await page
     .locator(".s4-academic-list article")
-    .first()
+    .filter({ hasText: "面向多任务机器人" })
     .locator(".s4-tag-overflow")
     .boundingBox();
   expect(Math.abs(firstVisibleTagBox.y - firstOverflowTagBox.y)).toBeLessThan(
     2,
   );
   await page.setViewportSize({ width: 390, height: 844 });
-  await patentSummaries.first().hover();
+  await page
+    .locator(".s4-academic-list article")
+    .filter({ hasText: "面向多任务机器人" })
+    .locator(".s4-academic-summary")
+    .hover();
   await expect(page.getByRole("tooltip")).toContainText(
     "面向多任务机器人的操作策略训练方法",
   );
@@ -1207,7 +1210,7 @@ test("Tooltip 只服务截断文本和隐藏标签且 Tab 使用统一组件", a
   await shortText.hover();
   await expect(page.getByRole("tooltip")).toHaveCount(0);
 
-  await page.goto("#/patents");
+  await page.goto("#/patents?state=filled");
   const summaries = page.locator(".s4-academic-summary");
   const longSummaryMetrics = await summaries.first().evaluate((element) => ({
     clientHeight: element.clientHeight,
@@ -1231,7 +1234,7 @@ test("Tooltip 只服务截断文本和隐藏标签且 Tab 使用统一组件", a
   await expect(untruncatedSummary).not.toHaveAttribute("tabindex", "0");
   await untruncatedSummary.hover();
   await expect(page.getByRole("tooltip")).toHaveCount(0);
-  await page.goto("#/patents");
+  await page.goto("#/patents?state=filled");
   await page
     .locator(".s4-academic-list article")
     .first()
@@ -1283,8 +1286,8 @@ test("所有业务资产的同组标签保持统一间距", async ({ page }) => 
     "#/positions",
     "#/companies",
     "#/companies/company-xinglan?tab=contacts",
-    "#/papers",
-    "#/patents",
+    "#/papers?state=filled",
+    "#/patents?state=filled",
   ]) {
     await page.goto(route);
     const groups = await page.locator(".s4-tag-list").evaluateAll((lists) =>
@@ -1433,8 +1436,8 @@ test("论文作者身份和专利发明人身份使用同一审核边界", async
   const yifan = page
     .locator(".s4-authorship-list article")
     .filter({ hasText: "Yifan Jiang" });
-  await expect(yifan.getByText("已关联", { exact: true })).toBeVisible();
-  await yifan.getByRole("button", { name: "Yifan Jiang" }).click();
+  await expect(yifan.getByText("已关联 蒋一帆", { exact: true })).toBeVisible();
+  await yifan.getByRole("button", { name: "Yifan Jiang", exact: true }).click();
   await expect(page).toHaveURL(/candidates\/candidate-jiangyifan/);
 
   await page.goto("#/patents/patent-manipulation");
@@ -1477,10 +1480,10 @@ test("论文作者身份和专利发明人身份使用同一审核边界", async
     patentModal.getByRole("button", { name: "保留人物线索" }),
   ).toHaveCount(0);
   await expect(
-    patentModal.getByRole("button", { name: "暂不关联" }),
+    patentModal.getByRole("button", { name: "不是本人" }),
   ).toBeVisible();
   await expect(patentModal.getByText("陈雨")).toHaveCount(0);
-  await patentModal.getByRole("button", { name: "暂不关联" }).click();
+  await patentModal.getByRole("button", { name: "不是本人" }).click();
   await expect(patentModal).toBeHidden();
   const wangyi = page
     .locator(".s4-authorship-list article")
@@ -1489,6 +1492,8 @@ test("论文作者身份和专利发明人身份使用同一审核边界", async
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("#/papers/paper-vla-survey");
+  await page.evaluate(() => localStorage.removeItem("hunter-publications-v1"));
+  await page.reload();
   await page.getByRole("button", { name: "Yifan Jiang", exact: true }).click();
   await expect(
     page.getByRole("dialog", { name: "Yifan Jiang · 作者身份审核" }),

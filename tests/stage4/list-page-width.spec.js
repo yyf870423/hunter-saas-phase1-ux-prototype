@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-const lists = ["/companies", "/candidates", "/positions", "/opportunities", "/mappings", "/papers", "/patents",
+const lists = ["/companies", "/candidates", "/positions", "/opportunities", "/mappings", "/papers", "/patents", "/papers?state=filled", "/patents?state=filled",
   "/data/imports", "/data/exports", "/recycle-bin", "/signals"];
 
 for (const width of [2560, 1920, 1440, 390]) {

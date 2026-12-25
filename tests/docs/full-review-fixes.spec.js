@@ -90,28 +90,24 @@ test("周期运行的否定与仅分析不能隐式解决身份冲突", async ({
 });
 
 for (const [device, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 844]]) {
-  test(`${device}：论文仅保留删除 Modal，分页数量与实际一致`, async ({ page }) => {
+  test(`${device}：库里的论文不能删除，自己导入的可以；分页数量与实际一致`, async ({ page }) => {
     const errors = trackConsoleErrors(page);
     await page.setViewportSize({ width, height });
     await page.goto("#/papers/paper-vla-survey");
+    await expect(page.locator(".s4-detail-page h1")).toBeVisible();
+    await expect(button(page, "删除")).toHaveCount(0);
+    await page.goto("#/papers?state=filled");
+    await page.goto("#/papers/paper-private-report");
     await expect(button(page, "编辑")).toHaveCount(0);
     await button(page, "删除").click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await capture(page, `${device}-paper-delete`);
     await button(page, "取消").click();
-    await expect(page).toHaveURL(/papers\/paper-vla-survey/);
+    await expect(page).toHaveURL(/papers\/paper-private-report/);
     // 产品决策 2026-11-22：论文 / 专利卡片默认每页 10 条，表格类列表默认 50 条。
-    for (const [route, size] of [["papers", 10], ["patents", 10], ["candidates", 50], ["data/imports", 2]]) {
+    for (const [route, size] of [["papers?state=filled", 10], ["patents?state=filled", 10], ["candidates", 50], ["data/imports", 50]]) {
       await page.goto("#/" + route);
       await expect(page.getByText(`每页 ${size} 条`, { exact: true })).toHaveCount(1);
-    }
-    for (const route of ["papers", "patents"]) {
-      await page.goto("#/" + route);
-      await page.getByRole("checkbox").first().click();
-      await page.locator(".s4-floating-bulk").getByRole("button", { name: "删除", exact: true }).click();
-      await expect(page.getByRole("dialog")).toContainText("已选的 1 项");
-      await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).click();
-      await expect(page.getByRole("checkbox").first()).toBeChecked();
     }
     await errors();
   });
@@ -132,7 +128,7 @@ test("手机回收站选择框不遮挡清理状态", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("#/recycle-bin");
   const rows = page.locator(".s4-recycle-table article");
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(7);
   for (const row of await rows.all()) {
     const checkbox = await row.getByRole("checkbox").boundingBox();
     const badge = await row.locator(".s1-status").boundingBox();

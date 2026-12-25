@@ -1401,7 +1401,7 @@ export function Pagination({
   );
 }
 
-export function AssetListState({ state, label, onRetry, children }) {
+export function AssetListState({ state, label, onRetry, creatable = true, children }) {
   if (state === "loading") {
     return (
       <div className="s4-list-loading" aria-label={`${label}正在加载`}>
@@ -1443,7 +1443,7 @@ export function AssetListState({ state, label, onRetry, children }) {
         icon="warning"
         title="当前账号只能查看摘要"
         description={`你没有查看${label}详细资料的权限，可以联系工作空间管理员。`}
-        action={<Button disabled>新建{label}</Button>}
+        action={creatable ? <Button disabled>新建{label}</Button> : null}
       />
     );
   }

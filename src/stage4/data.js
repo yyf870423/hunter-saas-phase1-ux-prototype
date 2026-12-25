@@ -1560,15 +1560,6 @@ export const recycleItems = [
     "08-12 11:20",
     "剩余 21 天",
   ],
-  [
-    "paper-old",
-    "论文",
-    "Learning Dexterous Manipulation from Human Videos",
-    "重复导入",
-    "系统",
-    "08-08 09:12",
-    "剩余 17 天",
-  ],
 ].map(([id, type, name, reason, operator, deletedAt, remaining, recordKind, parentName]) => ({
   id,
   type,

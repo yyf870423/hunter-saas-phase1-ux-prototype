@@ -80,6 +80,8 @@ import {
 } from "./data";
 
 import { AssetRelatedTasks } from "./AssetRelatedTasks";
+import { CandidateDirectionSummary, CandidateOutcomes } from "./CandidatePublications";
+import { candidateLinks, usePublications } from "./publication-store";
 import { candidateAiHistoryVisible, candidateRelationEvidenceVisible, isAssetDetailTabVisible } from "./asset-detail-visibility";
 import { openFilePreview } from "./file-preview";
 import { CandidateOtherFiles } from "./AttachmentFiles";
@@ -109,33 +111,6 @@ const academicRelationNames = [
   "魏清远",
   "顾思源",
 ];
-
-const academicOutcomeTitles = [
-  "Vision-Language-Action Learning for Generalizable Robotic Manipulation",
-  "Open-World Robot Learning with Multimodal Foundation Models",
-  "面向真机策略学习的数据闭环方法与系统",
-  "Cross-Embodiment Policy Transfer for Dexterous Manipulation",
-  "Learning Long-Horizon Mobile Manipulation from Human Videos",
-  "多模态机器人任务规划与执行方法",
-  "Scalable Data Curation for Vision-Language-Action Models",
-  "Tactile-Guided Policy Adaptation in Unstructured Environments",
-];
-
-const candidateAcademicOutcomes = Array.from({ length: 48 }, (_, index) => ({
-  id: `academic-outcome-${index}`,
-  type: index % 5 === 2 ? "专利" : "论文",
-  title: academicOutcomeTitles[index % academicOutcomeTitles.length],
-  institution:
-    index % 3 === 0
-      ? "上海人工智能实验室"
-      : index % 3 === 1
-        ? "清华大学智能产业研究院"
-        : "拓界机器人",
-  relation:
-    index % 7 === 0 ? "第一作者" : index % 4 === 0 ? "通讯作者" : "共同作者",
-  updatedAt: `${2021 + (index % 6)} 年`,
-  path: index % 5 === 2 ? "/patents/patent-data" : "/papers/paper-vla-survey",
-}));
 
 const candidateResumeClaims = [
   { id: "resume-claim-demo-1", type: "论文线索", title: "多任务机器人策略评测与数据闭环", institution: "—", relation: "简历声明（未核实）", updatedAt: "2025 年", sourceIndex: 1, rawCitation: "H. Lin; S. Chen. 多任务机器人策略评测与数据闭环. 技术报告, 2025.\n附录：机器人策略的数据建设、离线评测与真机验证结果。", source: "原型示例简历 · 第2页 · 编号1" },
@@ -424,7 +399,7 @@ const candidateAiSuggestions = [
       "新增关联论文《Data-Centric Robot Learning with Failure Replay》；作者单位和履历时间一致，但存在同名作者可能，建议保留为待确认关联。",
     reason:
       "作者姓名、单位和研究方向均匹配，但缺少邮箱或 ORCID 等稳定标识，不能直接确认是同一人。",
-    source: "OpenAlex · 论文主页 · 当前候选人资料",
+    source: "论文库 · 当前候选人资料",
   },
 ];
 
@@ -939,6 +914,10 @@ function ProfileTab({ candidate }) {
           </p>
         </div>
       </FieldGroup>
+      <CandidateDirectionSummary
+        candidateId={candidate.id}
+        onOpen={(direction) => navigate(`/candidates/${candidate.id}?tab=relations&relation=outcomes${direction ? `&direction=${encodeURIComponent(direction)}` : ""}`)}
+      />
       <FieldGroup
         title="公开资料链接"
         action={
@@ -1665,128 +1644,65 @@ function MatchingTab({ candidate, onEditProfile, onMatched }) {
   );
 }
 
-function CandidateAcademicRelationsTable({ mode, candidateId }) {
+function CandidateAcademicRelationsTable() {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
-  const [claimDetails, setClaimDetails] = useState(null);
   const pageSize = 8;
-  const source =
-    mode === "collaborators"
-      ? candidateAcademicCollaborators
-      : [...(candidateProfileOverrides(candidateId).resumeDeclarations || []).map((item, index) => ({ id: `demo-adopted:${item.item_key || index}`, type: "论文线索", title: item.title || "", rawCitation: item.raw_citation, institution: "未记录", relation: "简历声明（未核实）", updatedAt: "未记录", source: "本次采纳的虚构原型简历" })), ...candidateResumeClaims, ...candidateAcademicOutcomes];
-  const filtered = useMemo(
-    () =>
-      source.filter((item) => {
-        const keyword = query.trim().toLowerCase();
-        return (
-          !keyword ||
-          (mode === "collaborators"
-            ? [
-                item.person,
-                item.collaborationType,
-                item.workName,
-                item.institution,
-              ]
-            : [item.title, item.rawCitation, item.type, item.institution, item.relation]
-          )
-            .join(" ")
-            .toLowerCase()
-            .includes(keyword)
-        );
-      }),
-    [mode, query, source],
-  );
+  const filtered = useMemo(() => {
+    const keyword = query.trim().toLowerCase();
+    return candidateAcademicCollaborators.filter((item) =>
+      !keyword || [item.person, item.collaborationType, item.workName, item.institution].join(" ").toLowerCase().includes(keyword));
+  }, [query]);
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const rows = filtered.slice((page - 1) * pageSize, page * pageSize);
-  useEffect(() => setPage(1), [mode, query]);
+  useEffect(() => setPage(1), [query]);
   return (
     <div className="s4-large-relations">
       <div className="s4-large-relations-toolbar">
         <div className="s4-inline-search">
           <Icon name="search" />
           <input
-            aria-label={
-              mode === "collaborators" ? "搜索合作人" : "搜索学术成果"
-            }
+            aria-label="搜索合作人"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={
-              mode === "collaborators"
-                ? "搜索合作人、合作类型、成果或机构"
-                : "搜索论文、专利、机构或作者身份"
-            }
+            placeholder="搜索合作人、合作类型、成果或机构"
           />
         </div>
-        <span className="s4-table-count">
-          {filtered.length} {mode === "collaborators" ? "位合作人" : "项学术成果与声明"}
-        </span>
+        <span className="s4-table-count">{filtered.length} 位合作人</span>
       </div>
       <div className="s4-large-relations-scroll">
         <table>
           <thead>
             <tr>
-              {mode === "collaborators" ? (
-                <>
-                  <th>合作人</th>
-                  <th>合作类型</th>
-                  <th>合作论文或专利</th>
-                  <th>合作人机构</th>
-                  <th>合作时间</th>
-                  <th>操作</th>
-                </>
-              ) : (
-                <>
-                  <th>类型</th>
-                  <th>论文或专利名称</th>
-                  <th>所属机构</th>
-                  <th>作者身份</th>
-                  <th>年份</th>
-                  <th>操作</th>
-                </>
-              )}
+              <th>合作人</th>
+              <th>合作类型</th>
+              <th>合作论文或专利</th>
+              <th>合作人机构</th>
+              <th>合作时间</th>
+              <th>操作</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((item) => (
               <tr key={item.id}>
-                {mode === "collaborators" ? (
-                  <>
-                    <td>
-                      <b>{item.person}</b>
-                    </td>
-                    <td>
-                      <StatusBadge tone="info">
-                        {item.collaborationType}
-                      </StatusBadge>
-                    </td>
-                    <td>
-                      <TooltipText tip={item.workName} clampLines={2}>
-                        {item.workName}
-                      </TooltipText>
-                    </td>
-                    <td>{item.institution}</td>
-                    <td>{item.updatedAt}</td>
-                  </>
-                ) : (
-                  <>
-                    <td>
-                      <StatusBadge
-                        tone={item.type === "专利" ? "info" : "neutral"}
-                      >
-                        {item.type}
-                      </StatusBadge>
-                    </td>
-                    <td>
-                      {item.rawCitation ? <AssetLongText value={item.rawCitation} /> : <TooltipText tip={item.title} clampLines={2}>{item.title}</TooltipText>}
-                    </td>
-                    <td>{item.institution}</td>
-                    <td>{item.relation}</td>
-                    <td>{item.updatedAt}</td>
-                  </>
-                )}
                 <td>
-                  {item.rawCitation ? <Button size="xs" onClick={() => setClaimDetails(item)}>查看原文与来源</Button> : item.path ? (
+                  <b>{item.person}</b>
+                </td>
+                <td>
+                  <StatusBadge tone="info">
+                    {item.collaborationType}
+                  </StatusBadge>
+                </td>
+                <td>
+                  <TooltipText tip={item.workName} clampLines={2}>
+                    {item.workName}
+                  </TooltipText>
+                </td>
+                <td>{item.institution}</td>
+                <td>{item.updatedAt}</td>
+                <td>
+                  {item.path ? (
                     <Button size="xs" onClick={() => navigate(item.path)}>
                       打开详情
                     </Button>
@@ -1805,10 +1721,6 @@ function CandidateAcademicRelationsTable({ mode, candidateId }) {
         pageSize={pageSize}
         onChange={setPage}
       />
-      <Modal open={Boolean(claimDetails)} close={() => setClaimDetails(null)} title="简历论文声明" description={claimDetails?.source} footer={<Button onClick={() => setClaimDetails(null)}>关闭</Button>}>
-        <StatusBadge tone="neutral">简历声明，未外部核实</StatusBadge>
-        <AssetLongText value={claimDetails?.rawCitation || ""} />
-      </Modal>
     </div>
   );
 }
@@ -1998,9 +1910,23 @@ function ContactPathTab() {
   );
 }
 
-function RelationsTab({ processingRecords, onOpenProcessing, candidateId }) {
+function RelationsTab({ processingRecords, onOpenProcessing, candidateId, candidateName }) {
   const navigate = useNavigate();
-  const [relationView, setRelationView] = useState("employment");
+  const [params, setParams] = useSearchParams();
+  const requestedView = params.get("relation");
+  const relationView = ["outcomes", "collaborators"].includes(requestedView) ? requestedView : "employment";
+  const setRelationView = (view) => setParams((current) => {
+    const next = new URLSearchParams(current);
+    if (view === "employment") next.delete("relation"); else next.set("relation", view);
+    next.delete("direction");
+    return next;
+  }, { replace: true });
+  const publications = usePublications();
+  const linkedWorks = candidateLinks(publications, candidateId, "linked").length;
+  const claims = useMemo(() => [
+    ...(candidateProfileOverrides(candidateId).resumeDeclarations || []).map((item, index) => ({ id: `demo-adopted:${item.item_key || index}`, title: item.title || "", rawCitation: item.raw_citation, institution: "未记录", relation: "简历声明（未核实）", updatedAt: "未记录", source: "本次采纳的虚构原型简历" })),
+    ...(candidateId === candidateDetail.id ? candidateResumeClaims : []),
+  ], [candidateId, publications]);
   const runningRecord = processingRecords.find(
     (record) => record.state === "running",
   );
@@ -2014,10 +1940,9 @@ function RelationsTab({ processingRecords, onOpenProcessing, candidateId }) {
     },
     outcomes: {
       label: "学术成果",
-      count: 48,
+      count: linkedWorks + claims.length,
       title: "学术成果",
-      description:
-        "共 48 项论文与专利，按成果名称、机构、作者身份和年份独立查看。",
+      description: "在整个论文库和专利库里自动找，姓名和单位都对得上的直接关联。",
     },
     collaborators: {
       label: "合作人",
@@ -2086,8 +2011,10 @@ function RelationsTab({ processingRecords, onOpenProcessing, candidateId }) {
             </header>
             {relationView === "employment" ? (
               <CandidateEmploymentRelationsTable />
+            ) : relationView === "outcomes" ? (
+              <CandidateOutcomes candidateId={candidateId} candidateName={candidateName} claims={claims} />
             ) : (
-              <CandidateAcademicRelationsTable mode={relationView} candidateId={candidateId} />
+              <CandidateAcademicRelationsTable />
             )}
           </section>
         </div>
@@ -2501,6 +2428,7 @@ export function CandidateDetailPage() {
       {tab === "relations" ? (
         <RelationsTab
           candidateId={candidate.id}
+          candidateName={candidate.name}
           processingRecords={processingRecords}
           onOpenProcessing={(record) =>
             updateQuery({ tab: "profile", panel: record.state === "review" ? "review" : null, process: record.id })
@@ -3323,9 +3251,9 @@ export function SourceEvidencePage() {
       count: 2,
       sources: [
         {
-          title: "OpenAlex 作者与论文记录",
+          title: "论文库里的署名记录",
           description: "作者、机构、标题和 DOI 与候选人公开主页一致",
-          meta: "OpenAlex · 2026-08-20 获取",
+          meta: "论文库 · 2026-08-20 比对",
           status: "已验证",
           icon: "paper",
         },

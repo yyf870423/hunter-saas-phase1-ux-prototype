@@ -57,6 +57,14 @@ const groups = [
     ],
   },
   {
+    title: "论文专利收录",
+    description: "用户单独保存、库里没有的论文和专利，由运营决定是否收录。",
+    links: [
+      ["收录名单", "/ops/publications"],
+      ["收录空状态", "/ops/publications?state=empty"],
+    ],
+  },
+  {
     title: "支持与审计",
     description: "支持记录、诊断包、审计和安全事件。",
     links: [

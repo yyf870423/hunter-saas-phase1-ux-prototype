@@ -29,6 +29,8 @@ test("各状态互斥，统计由完整条目派生而非当前页派生", () =>
     all: 500,
     active: 160,
     success: 332,
+    library: 324,
+    private: 8,
     failed: 4,
     pending: 2,
     needsName: 0,
@@ -46,7 +48,7 @@ test("状态与名称、原始位置、错误原因组合筛选", () => {
   const task = createImportDetailSamples()[1];
   assert.equal(filterImportItems(task.items, "active").length, 160);
   assert.equal(
-    filterImportItems(task.items, "failed", "标题字段为空").length,
+    filterImportItems(task.items, "failed", "没有标题，也没有编号").length,
     2,
   );
   assert.equal(
@@ -54,7 +56,7 @@ test("状态与名称、原始位置、错误原因组合筛选", () => {
     "paper-row-5",
   );
   assert.equal(
-    filterImportItems(task.items, "success", "服务暂时不可用").length,
+    filterImportItems(task.items, "success", "服务中断").length,
     0,
   );
 });
@@ -89,7 +91,7 @@ test("失败报告仅含失败项并对 CSV 公式/分隔符转义", () => {
   const task = createImportDetailSamples()[1];
   const csv = importFailureCsv(task);
   assert.equal(csv.split("\r\n").length, 5);
-  assert.equal(csv.includes("论文已新建"), false);
+  assert.equal(csv.includes("库里已有"), false);
   const unsafe = importFailureCsv({
     items: [
       {

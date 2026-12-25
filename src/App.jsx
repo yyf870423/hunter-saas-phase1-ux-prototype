@@ -45,12 +45,8 @@ import {
   ImportsPage,
   RecycleBinPage,
 } from "./stage4/DataManagementPages";
-import {
-  PaperDetailPage,
-  PapersListPage,
-  PatentDetailPage,
-  PatentsListPage,
-} from "./stage4/LandscapeAcademicPages";
+import { PaperDetailPage, PatentDetailPage } from "./stage4/PublicationDetailPages";
+import { PapersListPage, PatentsListPage } from "./stage4/PublicationListPage";
 import {
   MappingCreatePage,
   MappingDetailPage,
@@ -85,6 +81,7 @@ import {
   TasksPage,
 } from "./stage6/SystemOperationsPages";
 import { OperationsReviewPage } from "./stage6/OperationsReviewPage";
+import { PublicationIntakePage } from "./stage6/PublicationIntakePage";
 import { OpportunityDemoPage, OpportunityDemoSourcePage } from "./stage4/OpportunityDemoPage";
 
 export default function App() {
@@ -110,6 +107,7 @@ export default function App() {
         <Route path="/ops/tasks" element={<TasksPage />} />
         <Route path="/ops/tasks/:taskId" element={<TaskDetailPage />} />
         <Route path="/ops/capabilities" element={<CapabilitiesPage />} />
+        <Route path="/ops/publications" element={<PublicationIntakePage />} />
         <Route path="/ops/support" element={<SupportPage />} />
       </Route>
       <Route path="/not-activated" element={<NotActivatedPage />} />
